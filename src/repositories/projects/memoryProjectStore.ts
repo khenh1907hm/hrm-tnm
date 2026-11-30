@@ -10,7 +10,7 @@ import type { MonthRecord } from "../../modules/projects/attendanceMonth";
 import { requestIssue, type AttendanceRequest } from "../../modules/projects/attendanceRequests";
 import {
   DEFAULT_LABOR_SETTINGS, DEFAULT_SITE_SETTINGS, type ProjectFinance, type Holiday, type LaborRate, type LaborSettings, type MemberRate, type PeriodLock, type Project, type ProjectBudget,
-  type ProjectExpense, type ProjectMember, type Subcontract, type SubcontractPayment, type Timesheet, type TimesheetCost,
+  type ProjectExpense, type ProjectMember, type PurchaseAccess, type Subcontract, type SubcontractPayment, type Timesheet, type TimesheetCost,
 } from "../../modules/projects/types";
 
 export type ProjectData = {
@@ -33,6 +33,7 @@ export type ProjectData = {
   dailyReports?: DailyReport[];
   checks: AttendanceCheck[];
   requests: AttendanceRequest[];
+  purchaseAccess?: (PurchaseAccess & { projectId: string })[];
 };
 
 export const emptyProjectData = (): ProjectData => ({
@@ -215,6 +216,20 @@ export function createMemoryProjectStore(options: { initial?: ProjectData; persi
       persist();
     },
 
+    async listPurchaseAccess(projectId) { return clone((data.purchaseAccess ?? []).filter((item) => item.projectId === projectId).map((item): PurchaseAccess => ({ employeeId: item.employeeId, displayName: item.displayName, employeeCode: item.employeeCode, canView: item.canView, canBuy: item.canBuy, cc: item.cc }))); },
+    async setPurchaseAccess(projectId, access) {
+      const rest = (data.purchaseAccess ?? []).filter((item) => !(item.projectId === projectId && item.employeeId === access.employeeId));
+      data.purchaseAccess = access.canView || access.canBuy || access.cc ? [...rest, { ...access, projectId }] : rest;
+      persist();
+    },
+    async myProjectAccess(projectId) {
+      const project = data.projects.find((item) => item.id === projectId);
+      const isPm = Boolean(actingAs && (project?.pmEmployeeId === actingAs || data.members.some((member) => member.projectId === projectId && member.employeeId === actingAs && member.role === "pm")));
+      // Bản thử (không đăng nhập): chưa chọn "đóng vai" ai thì coi như Admin
+      const listed = (data.purchaseAccess ?? []).some((item) => item.projectId === projectId && item.employeeId === actingAs && item.canBuy);
+      return { canBuy: !actingAs || isPm || listed, canManage: !actingAs || isPm };
+    },
+    async myCcProjects() { return (data.purchaseAccess ?? []).filter((item) => item.cc && item.employeeId === actingAs).map((item) => item.projectId); },
     async listMembers(projectId) { return clone(data.members.filter((member) => member.projectId === projectId)); },
     async listMembershipsFor(employeeIds) { const wanted = new Set(employeeIds); return clone(data.members.filter((member) => wanted.has(member.employeeId))); },
     async listMembershipsOf(employeeId) { return clone(data.members.filter((member) => member.employeeId === employeeId)); },

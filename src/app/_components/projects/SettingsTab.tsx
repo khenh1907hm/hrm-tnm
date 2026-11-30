@@ -1,11 +1,13 @@
 "use client";
-import { useState } from "react";
-import { HardHat, Pencil, Plus, Save, UserCog, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { HardHat, KeyRound, Pencil, Plus, Save, UserCog, X } from "lucide-react";
 import { isLink } from "../../../lib/mapsLink";
-import { MEMBER_ROLE_LABELS, PROJECT_STATUS_LABELS, type MemberRole, type ProjectMember } from "../../../modules/projects/types";
+import { MEMBER_ROLE_LABELS, PROJECT_STATUS_LABELS, type MemberRole, type MyProjectAccess, type ProjectMember, type PurchaseAccess } from "../../../modules/projects/types";
+import type { ProjectStore } from "../../../modules/projects/store";
+import type { Notify } from "../Toast";
 import type { TabProps } from "./ProjectDetail";
 import { EmployeePicker, formatDateVn } from "./ProjectsPage";
-import { errorMessage, type EmployeeOption } from "./projectShared";
+import { errorMessage, type EmployeeOption, type EmployeeSource } from "./projectShared";
 
 const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const active = (member: ProjectMember, today: string) => !member.leftOn || member.leftOn >= today;
@@ -167,6 +169,8 @@ export function SettingsTab(props: TabProps & { onEditInfo: () => void }) {
         </div>
       </section>
 
+      <PurchaseAccessPanel store={store} projectId={project.id} employees={props.employees} setNotice={setNotice} />
+
       <section className="panel pj-section" aria-labelledby="ps-info-title">
         <div className="pj-section-head">
           <h2 id="ps-info-title">Thông tin chung</h2>
@@ -178,5 +182,82 @@ export function SettingsTab(props: TabProps & { onEditInfo: () => void }) {
         {project.note && <p className="muted">Ghi chú: {project.note}</p>}
       </section>
     </div>
+  );
+}
+
+type Flag = "canView" | "canBuy" | "cc";
+const FLAGS: readonly { key: Flag; label: string; hint: string }[] = [
+  { key: "canView", label: "Xem", hint: "Xem dự án và toàn bộ quy trình mua của dự án" },
+  { key: "canBuy", label: "Đặt mua", hint: "Được lập phiếu YCVT / PO mới cho dự án" },
+  { key: "cc", label: "CC", hint: "Theo dõi quy trình: đơn hiện ở Việc của tôi → Công việc cần theo dõi, nhận thông báo khi đơn chuyển bước" },
+];
+
+/**
+ * Quyền mua hàng của dự án: ai được xem, ai được đặt mua (lập YCVT / PO mới), ai được CC theo dõi quy trình.
+ * Chỉ PM của dự án, Admin, Giám đốc thêm / bỏ quyền; ba người này luôn đủ quyền.
+ */
+function PurchaseAccessPanel(props: { store: ProjectStore; projectId: string; employees: EmployeeSource; setNotice: Notify }) {
+  const { store, projectId, setNotice } = props;
+  const [list, setList] = useState<PurchaseAccess[] | null>(null);
+  const [mine, setMine] = useState<MyProjectAccess | null>(null);
+  const [picked, setPicked] = useState<EmployeeOption | null>(null);
+  const [draft, setDraft] = useState<Record<Flag, boolean>>({ canView: true, canBuy: false, cc: false });
+  const [pickerKey, setPickerKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => Promise.all([store.listPurchaseAccess(projectId), store.myProjectAccess(projectId)]).then(([rows, access]) => { setList(rows); setMine(access); }), [store, projectId]);
+  useEffect(() => { void load().catch((error: unknown) => { setList([]); setMine({ canBuy: false, canManage: false }); setNotice(errorMessage(error), "error"); }); }, [load, setNotice]);
+  const canManage = Boolean(mine?.canManage);
+
+  const save = async (access: PurchaseAccess, done: string) => {
+    setBusy(true);
+    try { await store.setPurchaseAccess(projectId, access); await load(); setNotice(done, "success"); }
+    catch (error) { setNotice(errorMessage(error), "error"); } finally { setBusy(false); }
+  };
+  const add = async () => {
+    if (!picked) return;
+    if (!draft.canView && !draft.canBuy && !draft.cc) { setNotice("Chọn ít nhất một quyền.", "error"); return; }
+    await save({ employeeId: picked.id, displayName: picked.name, employeeCode: picked.code, ...draft }, `Đã cấp quyền cho ${picked.name}.`);
+    setPicked(null); setDraft({ canView: true, canBuy: false, cc: false }); setPickerKey((value) => value + 1);
+  };
+
+  return (
+    <section className="panel pj-section" aria-labelledby="ps-access-title">
+      <div className="pj-section-head"><h2 id="ps-access-title"><KeyRound className="ico" size={18} aria-hidden="true" /> Quyền mua hàng</h2></div>
+      <p className="muted">Ai được <b>xem</b> quy trình mua, ai được <b>đặt mua</b> (lập YCVT / PO mới), ai được <b>CC</b> theo dõi và nhận thông báo. PM của dự án, Admin và Giám đốc luôn đủ quyền{canManage ? "" : "; chỉ họ mới thêm / bỏ quyền được"}.</p>
+      {!list ? <p className="muted">Đang tải…</p> : (
+        <div className="table-scroll">
+          <table className="pj-table">
+            <thead><tr><th>Người</th>{FLAGS.map((flag) => <th key={flag.key} title={flag.hint} style={{ textAlign: "center" }}>{flag.label}</th>)}{canManage && <th aria-label="Bỏ" />}</tr></thead>
+            <tbody>
+              {!list.length && <tr><td colSpan={canManage ? 5 : 4} className="muted">Chưa cấp quyền cho ai. Hiện chỉ PM, Admin, Giám đốc được đặt mua.</td></tr>}
+              {list.map((row) => (
+                <tr key={row.employeeId}>
+                  <td><b>{row.displayName || row.employeeCode || row.employeeId}</b> {row.employeeCode && <small className="muted">{row.employeeCode}</small>}</td>
+                  {FLAGS.map((flag) => (
+                    <td key={flag.key} style={{ textAlign: "center" }}>
+                      <input type="checkbox" aria-label={`${flag.label}: ${row.displayName}`} title={flag.hint} checked={row[flag.key]} disabled={!canManage || busy}
+                        onChange={(event) => void save({ ...row, [flag.key]: event.target.checked }, `Đã cập nhật quyền của ${row.displayName}.`)} />
+                    </td>
+                  ))}
+                  {canManage && <td><button type="button" className="icon-link" disabled={busy} aria-label={`Bỏ quyền của ${row.displayName}`} title="Bỏ mọi quyền"
+                    onClick={() => { if (window.confirm(`Bỏ mọi quyền mua hàng của ${row.displayName} trong dự án này?`)) void save({ ...row, canView: false, canBuy: false, cc: false }, `Đã bỏ quyền của ${row.displayName}.`); }}><X size={15} aria-hidden="true" /></button></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {canManage && list && (
+        <div className="ps-role-edit" style={{ marginTop: 12 }}>
+          <EmployeePicker key={pickerKey} label="Thêm người" source={props.employees} exclude={new Set(list.map((row) => row.employeeId))} onPick={setPicked} />
+          <div className="button-row">
+            {FLAGS.map((flag) => (
+              <label key={flag.key} className="toolbar-check" title={flag.hint}><input type="checkbox" checked={draft[flag.key]} onChange={(event) => setDraft((current) => ({ ...current, [flag.key]: event.target.checked }))} /> {flag.label}</label>
+            ))}
+            <button type="button" className="button primary" disabled={!picked || busy} onClick={() => void add()}><Plus className="ico" size={15} aria-hidden="true" /> Cấp quyền</button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

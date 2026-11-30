@@ -55,3 +55,21 @@ describe("memory project store", () => {
     await expect(store.saveProject({ ...projectInput, code: " da-2026-001 " })).rejects.toThrow("PROJECT_CODE_DUPLICATE");
   });
 });
+
+describe("quyền mua hàng theo dự án", () => {
+  it("PM đủ quyền; người được cấp Đặt mua mới lập được; CC hiện ở danh sách dự án được theo dõi; bỏ hết quyền thì xóa dòng", async () => {
+    const { store, project } = await setup();
+    const memory = store as typeof store & { actAs(employeeId: string | null): void };
+    memory.actAs("e-pm");
+    expect(await store.myProjectAccess(project.id)).toEqual({ canBuy: true, canManage: true });
+    await store.setPurchaseAccess(project.id, { employeeId: "e2", displayName: "Kỹ sư B", employeeCode: "TNM002", canView: true, canBuy: false, cc: true });
+    memory.actAs("e2");
+    expect(await store.myProjectAccess(project.id)).toEqual({ canBuy: false, canManage: false });
+    expect(await store.myCcProjects()).toEqual([project.id]);
+    await store.setPurchaseAccess(project.id, { employeeId: "e2", displayName: "Kỹ sư B", employeeCode: "TNM002", canView: true, canBuy: true, cc: false });
+    expect((await store.myProjectAccess(project.id)).canBuy).toBe(true);
+    expect(await store.myCcProjects()).toEqual([]);
+    await store.setPurchaseAccess(project.id, { employeeId: "e2", displayName: "Kỹ sư B", employeeCode: "TNM002", canView: false, canBuy: false, cc: false });
+    expect(await store.listPurchaseAccess(project.id)).toEqual([]);
+  });
+});

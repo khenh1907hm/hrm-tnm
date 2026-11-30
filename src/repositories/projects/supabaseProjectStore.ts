@@ -7,7 +7,7 @@ import type { MonthRecord } from "../../modules/projects/attendanceMonth";
 import { reasonCodeOf, type AttendanceRequest } from "../../modules/projects/attendanceRequests";
 import {
   DEFAULT_LABOR_SETTINGS, type Holiday, type LaborRate, type LaborSettings, type PeriodLock, type Project, type ProjectBudget, type ProjectExpense,
-  type ProjectMember, type Subcontract, type SubcontractPayment, type Timesheet, type TimesheetCost, type TimesheetLine,
+  type MyProjectAccess, type ProjectMember, type PurchaseAccess, type Subcontract, type SubcontractPayment, type Timesheet, type TimesheetCost, type TimesheetLine,
 } from "../../modules/projects/types";
 
 type Row = Record<string, unknown>;
@@ -238,6 +238,19 @@ export function createSupabaseProjectStore(client: SupabaseClient): ProjectStore
       if (changes.length) await run(client.from("project_budget_changes").insert(changes.map((budget) => ({ project_id: projectId, category: budget.category, old_amount: current.find((item) => item.category === budget.category)?.amount ?? 0, new_amount: budget.amount, reason }))));
     },
 
+    async listPurchaseAccess(projectId) {
+      return (await rows(client.from("project_purchase_access").select("*").eq("project_id", projectId).order("display_name"))).map((row): PurchaseAccess => ({
+        employeeId: str(row.employee_id), displayName: str(row.display_name), employeeCode: str(row.employee_code), canView: Boolean(row.can_view), canBuy: Boolean(row.can_buy), cc: Boolean(row.cc),
+      }));
+    },
+    async setPurchaseAccess(projectId, access) {
+      await rpc("project_access_set", { p_project: projectId, p_employee: access.employeeId, p_name: access.displayName, p_code: access.employeeCode, p_view: access.canView, p_buy: access.canBuy, p_cc: access.cc });
+    },
+    async myProjectAccess(projectId) {
+      const value = (await rpc("my_project_access", { p_project: projectId })) as Partial<MyProjectAccess> | null;
+      return { canBuy: Boolean(value?.canBuy), canManage: Boolean(value?.canManage) };
+    },
+    async myCcProjects() { return (((await rpc("my_cc_projects", {})) ?? []) as unknown[]).map(str); },
     async listMembers(projectId) { return (await rows(client.from("project_members").select("*").eq("project_id", projectId))).map(memberFromRow); },
     async listMembershipsFor(employeeIds) { return employeeIds.length ? (await rows(client.from("project_members").select("*").in("employee_id", [...employeeIds]))).map(memberFromRow) : []; },
     async listMembershipsOf(employeeId) { return (await rows(client.from("project_members").select("*").eq("employee_id", employeeId))).map(memberFromRow); },

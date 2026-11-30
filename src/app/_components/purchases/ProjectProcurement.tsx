@@ -46,6 +46,13 @@ export function ProjectProcurement(props: TabProps & { stage: ProcurementStage; 
   const [payFilter, setPayFilter] = useState<"open" | "all">("open");
   const [newMaterial, setNewMaterial] = useState(0);
   const [materialBusy, setMaterialBusy] = useState(false);
+  // Chỉ người có quyền Đặt mua (tab Settings → Quyền mua hàng), PM, Admin, Giám đốc mới lập YCVT / PO mới
+  const [canBuy, setCanBuy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void store.myProjectAccess(data.project.id).then((access) => { if (active) setCanBuy(access.canBuy); }, () => { if (active) setCanBuy(false); });
+    return () => { active = false; };
+  }, [store, data.project.id]);
   const track = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
@@ -107,8 +114,9 @@ export function ProjectProcurement(props: TabProps & { stage: ProcurementStage; 
             <h2 id="pj-flow-title">Đơn hàng{group !== "all" ? ` · ${ORDER_GROUPS.find((item) => item.key === group)?.label}` : ""}</h2>
             <div className="button-row">
               {group !== "all" && <button type="button" className="button" onClick={() => setGroup("all")}>Xem tất cả</button>}
-              <button type="button" className="button primary" onClick={() => setNewMaterial((value) => value + 1)}><ClipboardList className="ico" size={16} aria-hidden="true" /> Phiếu YCVT mới</button>
-              <button type="button" className="button" onClick={() => setCreating(true)} title="PO lập tay, không từ phiếu yêu cầu vật tư"><Plus className="ico" size={16} aria-hidden="true" /> New PO Draft</button>
+              {canBuy && <button type="button" className="button primary" onClick={() => setNewMaterial((value) => value + 1)}><ClipboardList className="ico" size={16} aria-hidden="true" /> Phiếu YCVT mới</button>}
+              {canBuy && <button type="button" className="button" onClick={() => setCreating(true)} title="PO lập tay, không từ phiếu yêu cầu vật tư"><Plus className="ico" size={16} aria-hidden="true" /> New PO Draft</button>}
+              {!canBuy && <small className="muted" title="Nhờ PM cấp quyền ở tab Settings → Quyền mua hàng">Bạn chưa có quyền đặt mua cho dự án này</small>}
             </div>
           </div>
           <nav aria-label="Lọc đơn theo bước">

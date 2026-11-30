@@ -1,7 +1,7 @@
 import type { OrgChart } from "./orgChart";
 import type { DailyReport, DailyReportInput, DailyReportSaved } from "./dailyReport";
 import type {
-  Holiday, LaborRate, LaborSettings, MemberRate, PeriodLock, Project, ProjectBudget, ProjectExpense, ProjectFinance, ProjectInput, ProjectMember,
+  Holiday, LaborRate, LaborSettings, MemberRate, MyProjectAccess, PeriodLock, Project, PurchaseAccess, ProjectBudget, ProjectExpense, ProjectFinance, ProjectInput, ProjectMember,
   Subcontract, SubcontractPayment, Timesheet, TimesheetCost,
 } from "./types";
 import type { AttendanceCheck, AttendanceContext, GpsFix } from "./attendance";
@@ -25,6 +25,13 @@ export interface ProjectStore {
   saveBudgets(projectId: string, budgets: readonly ProjectBudget[], reason: string): Promise<void>;
 
   listMembers(projectId: string): Promise<ProjectMember[]>;
+  /** Quyền mua hàng theo dự án (Xem / Đặt mua / CC). */
+  listPurchaseAccess(projectId: string): Promise<PurchaseAccess[]>;
+  /** Ghi quyền của một người; bỏ hết ba quyền thì xóa dòng. Chỉ PM, Admin, Giám đốc. */
+  setPurchaseAccess(projectId: string, access: PurchaseAccess): Promise<void>;
+  myProjectAccess(projectId: string): Promise<MyProjectAccess>;
+  /** Các dự án người đăng nhập được CC. */
+  myCcProjects(): Promise<string[]>;
   /** Mọi dự án có người này (để biết tài khoản đang đăng nhập làm tổ trưởng ở đâu). */
   listMembershipsOf(employeeId: string): Promise<ProjectMember[]>;
   /** Mọi lần tham gia dự án của nhiều nhân sự một lượt (cột Dự án ở danh sách nhân sự). */

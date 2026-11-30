@@ -67,6 +67,13 @@ export type ProjectFinance = { capital: number; note: string };
 
 export type ProjectInput = Omit<Project, "id" | "updatedAt">;
 
+/**
+ * Quyền mua hàng của một người trong dự án (tab Settings): Xem quy trình mua, Đặt mua (lập YCVT / PO mới),
+ * CC (theo dõi + nhận thông báo khi đơn chuyển bước). PM, Admin, Giám đốc luôn đủ quyền và là người cấp quyền.
+ */
+export type PurchaseAccess = { employeeId: string; displayName: string; employeeCode: string; canView: boolean; canBuy: boolean; cc: boolean };
+export type MyProjectAccess = { canBuy: boolean; canManage: boolean };
+
 export type ProjectBudget = { category: BudgetCategory; amount: number; warnPct: number; plannedHours: number | null };
 
 export type MemberRole = "pm" | "commander" | "supervisor" | "engineer" | "leader" | "worker" | "member";

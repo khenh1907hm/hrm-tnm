@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { BellRing, Banknote, FileSignature, Inbox, PackageCheck, type LucideIcon } from "lucide-react";
+import { BellRing, Banknote, Eye, FileSignature, Inbox, ListTodo, PackageCheck, Send, type LucideIcon } from "lucide-react";
 import type { Actor } from "../../modules/auth/permissions";
 import type { ProjectStore } from "../../modules/projects/store";
 import type { PurchaseStore } from "../../modules/purchases/store";
@@ -11,15 +11,24 @@ import { canOpenView } from "./routes";
 import type { PageView } from "./shared";
 import type { Notify } from "./Toast";
 
+type WorkTab = "todo" | "assigned" | "follow";
+const WORK_TABS: readonly { key: WorkTab; label: string; hint: string; icon: LucideIcon }[] = [
+  { key: "todo", label: "Việc tôi cần làm", hint: "Phiếu chờ tôi duyệt, PO cần phát hành, khoản chờ chi, hàng chờ nhập kho", icon: ListTodo },
+  { key: "assigned", label: "Việc tôi đã giao", hint: "Đơn, phiếu tôi lập đang chờ người khác ký, xử lý", icon: Send },
+  { key: "follow", label: "Công việc cần theo dõi", hint: "Đơn của các dự án tôi được CC", icon: Eye },
+];
+
 type Tile = { key: string; label: string; hint: string; count: number; icon: LucideIcon; tone: "warn" | "bad" | "info"; go: () => void };
 
 /**
- * "Việc của tôi": trang mở đầu của mọi người. Ô tóm tắt những việc đang chờ người đăng nhập
- * (chứng chỉ cần chú ý, khoản chờ chi, PO cần phát hành, hàng về chờ nhập kho), bên dưới là bảng phiếu cần duyệt
- * và bảng tình trạng đơn hàng (đơn của tôi; người xem được mọi đơn chọn "Tất cả").
+ * "Việc của tôi": trang mở đầu của mọi người, 3 tab:
+ *  - Việc tôi cần làm: ô tóm tắt việc đang chờ (chứng chỉ, khoản chờ chi, PO cần phát hành, hàng chờ nhập kho) + bảng phiếu cần duyệt;
+ *  - Việc tôi đã giao: đơn, phiếu tôi lập (bảng tình trạng);
+ *  - Công việc cần theo dõi: đơn của các dự án tôi được CC (người xem được mọi đơn chọn thêm "Tất cả").
  */
 export function MyWorkPage(props: { live: boolean; actor: Actor; store: PurchaseStore; projectStore: ProjectStore | null; certCount: number; onNavigate: (view: PageView) => void; onOpenOrder: (orderId: string) => void; setNotice: Notify }) {
   const { store } = props;
+  const [tab, setTab] = useState<WorkTab>("todo");
   const [work, setWork] = useState<{ pay: number; po: number; stock: number; firstStock: string | null } | null>(null);
   useEffect(() => {
     let active = true;
@@ -51,23 +60,37 @@ export function MyWorkPage(props: { live: boolean; actor: Actor; store: Purchase
       <div className="page-head">
         <div><h1><Inbox className="ico" size={22} aria-hidden="true" /> Việc của tôi</h1><p>Những việc đang chờ bạn. Bấm một ô để mở.</p></div>
       </div>
-      {!work && <SkeletonTiles />}
-      {work && shown.length > 0 && (
-        <div className="mywork-tiles">
-          {shown.map((tile) => {
-            const Icon = tile.icon;
-            return (
-              <button key={tile.key} type="button" className={`mywork-tile tone-${tile.tone}${tile.count ? "" : " is-zero"}`} onClick={tile.go}>
-                <Icon size={20} aria-hidden="true" />
-                <span className="mywork-label">{tile.label}<small>{tile.hint}</small></span>
-                <b>{tile.count}</b>
-              </button>
-            );
-          })}
-        </div>
-      )}
-      <ApprovalBoardPage live={props.live} setNotice={props.setNotice} />
-      <MyOrdersBoard store={store} projectStore={props.projectStore} onOpenOrder={props.onOpenOrder} />
+      <div className="pc-tabs" role="tablist" aria-label="Việc của tôi">
+        {WORK_TABS.map((item) => {
+          const Icon = item.icon;
+          const count = item.key === "todo" && work ? shown.reduce((sum, tile) => sum + (tile.key === "certs" ? 0 : tile.count), 0) : 0;
+          return (
+            <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={tab === item.key ? "is-on" : undefined} title={item.hint} onClick={() => setTab(item.key)}>
+              <Icon size={16} aria-hidden="true" /><span>{item.label}</span>{count > 0 && <b className="pc-count">{count}</b>}
+            </button>
+          );
+        })}
+      </div>
+      {tab === "todo" && <>
+        {!work && <SkeletonTiles />}
+        {work && shown.length > 0 && (
+          <div className="mywork-tiles">
+            {shown.map((tile) => {
+              const Icon = tile.icon;
+              return (
+                <button key={tile.key} type="button" className={`mywork-tile tone-${tile.tone}${tile.count ? "" : " is-zero"}`} onClick={tile.go}>
+                  <Icon size={20} aria-hidden="true" />
+                  <span className="mywork-label">{tile.label}<small>{tile.hint}</small></span>
+                  <b>{tile.count}</b>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <ApprovalBoardPage live={props.live} setNotice={props.setNotice} />
+      </>}
+      {tab === "assigned" && <MyOrdersBoard key="mine" store={store} projectStore={props.projectStore} mode="mine" onOpenOrder={props.onOpenOrder} />}
+      {tab === "follow" && <MyOrdersBoard key="follow" store={store} projectStore={props.projectStore} mode="follow" onOpenOrder={props.onOpenOrder} />}
     </>
   );
 }
