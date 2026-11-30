@@ -119,6 +119,9 @@ export function stepStates(order: StepOrder, payments: readonly Pick<PurchasePay
     }
     if (cancelled) { states[key] = "todo"; continue; }
     if (key === "received" && order.status === "received") { states.received = "done"; continue; }
+    // Thanh toán trước khi nhận hàng: đã đặt hàng thì bước Theo dõi coi như xong; việc đang chờ là đề nghị / chi thanh toán trước giao,
+    // chi xong thì chờ Nhận hàng (thanh không quay ngược về bước Theo dõi đứng trước các bước đã xong)
+    if (key === "ordered" && order.status === "ordered" && order.prepayRequired) { states.ordered = "done"; continue; }
     if (key === "stocked") {
       states.stocked = order.stockedAt || completed ? "done" : order.status === "received" ? "current" : "todo";
       continue;
@@ -128,8 +131,9 @@ export function stepStates(order: StepOrder, payments: readonly Pick<PurchasePay
       states.final = order.docsCollectedAt || completed ? (pending ? "current" : "done") : order.status === "received" && order.stockedAt ? "current" : "todo";
       continue;
     }
-    // Đơn dự án: đã phát hành PO thì bước Duyệt đã xong, bước PO là bước hiện tại
-    if (key === "approved" && order.usesChain && order.poIssuedAt) { states.approved = "done"; continue; }
+    // Đơn đã được duyệt (status approved trở đi) thì bước Duyệt đã xong; bước đang dừng là bước sau (PO / tạm ứng / đặt hàng),
+    // tránh hai bước cùng sáng "đang ở" (Duyệt và PO)
+    if (key === "approved" && rank >= ORDER_RANK.approved) { states.approved = "done"; continue; }
     states[key] = rank > STEP_RANK[key] || completed ? "done" : rank === STEP_RANK[key] ? "current" : "todo";
   }
   return states;
