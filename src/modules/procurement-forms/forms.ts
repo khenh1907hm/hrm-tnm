@@ -11,6 +11,7 @@ import { lineD, lineE, type ExplanatoryReport } from "../purchases/explanatory";
 import { cheapestByItem, quoteTotal, type MaterialQuote, type MaterialRequest } from "../purchases/materials";
 import type { PurchaseOrder, PurchasePayment } from "../purchases/types";
 import { deliveryText } from "../purchases/delivery";
+import { paymentSplit } from "../purchases/flow";
 import { vndInWords } from "./vndWords";
 import { TNM_COMPANY, TNM_HEADER_LINES } from "../company/tnm";
 
@@ -292,10 +293,16 @@ export type OrderFormInput = {
   hasComparison?: boolean;
 };
 
-export function paymentTermsText(order: Pick<PurchaseOrder, "advanceRequired" | "advancePct" | "prepayRequired">): string {
-  if (order.advanceRequired) return `Tạm ứng ${order.advancePct ?? 0}% sau khi NCC ký xác nhận PO; phần còn lại thanh toán trước khi giao hàng (theo đề nghị thanh toán được duyệt).`;
-  if (order.prepayRequired) return "Thanh toán trước khi giao hàng (theo đề nghị thanh toán được duyệt).";
-  return "Thanh toán sau khi nhận hàng, có biên bản giao nhận hai bên ký và hóa đơn GTGT.";
+export function paymentTermsText(order: Pick<PurchaseOrder, "advanceRequired" | "advancePct" | "prepayRequired"> & Partial<Pick<PurchaseOrder, "prepayPct">>): string {
+  const split = paymentSplit(order);
+  const pct = (value: number) => `${value.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`;
+  const parts = [
+    ...(split.advance ? [`Tạm ứng ${pct(split.advance)} sau khi NCC ký xác nhận PO`] : []),
+    ...(split.prepay ? [`thanh toán ${pct(split.prepay)} trước khi giao hàng (theo đề nghị thanh toán được duyệt)`] : []),
+    ...(split.final ? [`thanh toán ${pct(split.final)} sau khi nhận hàng, có biên bản giao nhận hai bên ký và hóa đơn GTGT`] : []),
+  ];
+  const text = parts.join("; ");
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 const itemsSummary = (order: PurchaseOrder) => order.items.map((item) => `${item.name}${item.spec ? ` (${item.spec})` : ""}: ${item.quantity.toLocaleString("vi-VN")} ${item.unit}`).join("; ").slice(0, 400);
 

@@ -92,6 +92,23 @@
 .po-term span { display: grid; gap: 2px; }
 .po-term small { color: var(--muted); }
 .po-term-pct { max-width: 220px; margin: 0 0 0 28px; }
+/* Chia % thanh toán: tạm ứng + trước nhận hàng (nhập %), sau nhận hàng tự tính */
+.po-split { display: grid; gap: 6px; }
+.po-split-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 110px 140px; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.po-split-row.is-on { border-color: var(--accent, #2563eb); background: color-mix(in srgb, var(--accent, #2563eb) 6%, transparent); }
+.po-split-row.is-auto { cursor: default; background: var(--soft); }
+.po-split-row.is-bad { border-color: var(--bad, #dc2626); }
+.po-split-row > input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+.po-split-lock { font-weight: 700; text-align: center; color: var(--muted); }
+.po-split-text { display: grid; gap: 2px; min-width: 0; }
+.po-split-text small { color: var(--muted); }
+.po-split-pct { display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.po-split-pct input { width: 72px; text-align: right; }
+.po-split-money { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .po-split-row { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .po-split-money { grid-column: 2 / -1; text-align: left; }
+}
 .po-terms-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
 .ap-chain-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ap-chain-head > span { display: inline-flex; align-items: center; gap: 6px; }

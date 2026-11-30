@@ -62,7 +62,7 @@ export function MyOrdersBoard(props: { store: PurchaseStore; projectStore: Proje
       </div>
       {data && mode === "follow" && tab === "cc" && !data.ccProjects.length && <p className="muted">Bạn chưa được CC ở dự án nào. PM của dự án thêm bạn ở tab Settings → Quyền mua hàng (ô CC).</p>}
       {data && mode === "mine" && shown.length === 0 && <p className="muted">Chưa có đơn, phiếu nào bạn lập.</p>}
-      {!data ? <SkeletonBoard /> : <PurchaseBoard orders={shown} projects={data.projects} pending={data.pending} onOpen={props.onOpenOrder} hideProject={kind === "office"} />}
+      {!data ? <SkeletonBoard /> : <PurchaseBoard orders={shown} projects={data.projects} pending={data.pending} onOpen={props.onOpenOrder} hideProject={kind === "office"} resetKey={`${tab}|${kind}`} />}
     </section>
   );
 }

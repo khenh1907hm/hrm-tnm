@@ -13,6 +13,7 @@ import { SkeletonTable } from "../Skeleton";
 import { ProjectOrderDetail, useProjectOrder } from "./ProjectOrderDetail";
 import { PurchaseFormModal } from "./PurchaseFormModal";
 import { PurchaseList } from "./PurchasesPage";
+import { MoreRows, useIncremental } from "../IncrementalList";
 import { getPurchaseStore } from "./usePurchaseStore";
 import "./purchases.css";
 
@@ -58,12 +59,12 @@ export function ProjectProcurement(props: TabProps & { stage: ProcurementStage; 
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [all, requests, pays] = await Promise.all([purchases.listOrders(), purchases.listMaterialRequests(data.project.id).catch(() => [] as MaterialRequest[]), purchases.listPendingPayments().catch(() => [] as PurchasePayment[])]);
-      const orders = all.filter((order) => order.projectId === data.project.id);
-      const withPays = await Promise.all(orders.map(async (order) => {
-        const list = await purchases.listPayments(order.id).catch(() => [] as PurchasePayment[]);
-        return { order, payments: list, group: orderGroup(order, list) };
-      }));
+      // Chỉ đơn của dự án này; đề nghị thanh toán của mọi đơn lấy một lượt (trước: mỗi đơn một lần gọi)
+      const [orders, requests, pays] = await Promise.all([purchases.listOrders({ projectId: data.project.id }), purchases.listMaterialRequests(data.project.id).catch(() => [] as MaterialRequest[]), purchases.listPendingPayments().catch(() => [] as PurchasePayment[])]);
+      const allPays = await purchases.listPaymentsFor(orders.map((order) => order.id)).catch(() => [] as PurchasePayment[]);
+      const byOrder = new Map<string, PurchasePayment[]>();
+      for (const payment of allPays) byOrder.set(payment.orderId, [...(byOrder.get(payment.orderId) ?? []), payment]);
+      const withPays = orders.map((order) => { const list = byOrder.get(order.id) ?? []; return { order, payments: list, group: orderGroup(order, list) }; });
       return { withPays, requests, pays };
     })().then(({ withPays, requests, pays }) => { if (active) { setRows(withPays); setMaterials(requests); setPending(pays); } },
       (error: unknown) => { if (active) { setNotice(errorMessage(error), "error"); setRows([]); } });
@@ -139,7 +140,7 @@ export function ProjectProcurement(props: TabProps & { stage: ProcurementStage; 
             const shown = all.filter((row) => group === "all" || row.group === group).map((row) => row.order);
             return <>
               <small className="muted">{shown.length} đơn · {formatVnd(shown.reduce((sum, order) => sum + (order.totalActual ?? order.totalEstimate), 0))}. Bấm một đơn để xem tiến độ, chuỗi ký và tệp của đơn.</small>
-              <PurchaseList orders={shown} projects={[data.project]} pending={pending} onOpen={(id) => open(id)} hideProject />
+              <PurchaseList orders={shown} projects={[data.project]} pending={pending} onOpen={(id) => open(id)} hideProject resetKey={group} />
             </>;
           })()}
         </section>
@@ -165,33 +166,7 @@ export function ProjectProcurement(props: TabProps & { stage: ProcurementStage; 
                 <div className="pj-kpi"><span>Đã chi</span><b>{formatVnd(sum("paid"))}</b></div>
               </div>
               {!shown.length ? <p className="muted">{payFilter === "open" ? "Không có đề nghị nào đang chờ." : "Chưa có đề nghị thanh toán nào."}</p> : (
-                <div className="table-scroll">
-                  <table className="pj-table">
-                    <thead><tr><th>Đề nghị</th><th>Đơn / PO</th><th>Loại</th><th>Người nhận</th><th className="pj-num">Giá trị</th><th>Tiến độ</th></tr></thead>
-                    <tbody>{shown.map(({ payment, order }) => {
-                      const [requestStep, payStep] = PAY_STEP[payment.kind];
-                      const step = payment.status === "approved" || payment.status === "paid" ? payStep : requestStep;
-                      const stage = payment.status === "rejected" ? -1 : payment.status === "requested" ? 1 : payment.status === "approved" ? 2 : 3;
-                      return (
-                        <tr key={payment.id} className="mr-row" onClick={() => open(order.id, step)}>
-                          <td><button type="button" className="link-button" onClick={(event) => { event.stopPropagation(); open(order.id, step); }}><b>{payment.rfpNo || "—"}</b></button><br /><small className="muted">{dmy(payment.requestedAt)}</small></td>
-                          <td>{order.poNo || order.code}<br /><small className="muted">{order.title}</small></td>
-                          <td>{PAYMENT_KIND_LABELS[payment.kind]}</td>
-                          <td>{payment.payee || order.supplier || "—"}</td>
-                          <td className="pj-num"><b>{formatVnd(payment.amount + payment.vatAmount)}</b>{payment.vatAmount ? <><br /><small className="muted">VAT {formatVnd(payment.vatAmount)}</small></> : null}</td>
-                          <td>
-                            <div className="op-mini">
-                              <div className="op-mini-bar" role="img" aria-label={PURCHASE_PAYMENT_STATUS_LABELS[payment.status]}>
-                                {["Đề nghị, ký", "Duyệt", "Chi"].map((label, index) => <span key={label} className={stage < 0 ? "is-todo" : index + 1 < stage || stage === 3 ? "is-done" : index + 1 === stage ? "is-current" : "is-todo"} />)}
-                              </div>
-                              <small className={stage < 0 ? "warn-text" : undefined}><span className={`pill ${PAY_TONE[payment.status]}`}>{PURCHASE_PAYMENT_STATUS_LABELS[payment.status]}</span>{payment.paidAt ? ` · chi ${dmy(payment.paidAt)}` : ""}</small>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}</tbody>
-                  </table>
-                </div>
+                <PaymentsTable rows={shown} resetKey={payFilter} onOpen={open} />
               )}
             </>;
           })()}
@@ -200,5 +175,40 @@ export function ProjectProcurement(props: TabProps & { stage: ProcurementStage; 
 
       {creating && <PurchaseFormModal store={purchases} projects={[data.project]} initial={null} defaultProjectId={data.project.id} lockProject onClose={() => setCreating(false)} onSaved={(order, submitted) => { setCreating(false); setNotice(submitted ? `Đã lập đơn ${order.code}, gửi ký duyệt.` : `Đã lưu nháp ${order.code}.`, "success"); open(order.id); }} />}
     </>
+  );
+}
+
+/** Bảng đề nghị thanh toán của dự án: hiện 30 dòng, lướt tới cuối thì hiện thêm. */
+function PaymentsTable(props: { rows: readonly { payment: PurchasePayment; order: PurchaseOrder }[]; resetKey: string; onOpen: (orderId: string, step: PathKey) => void }) {
+  const list = useIncremental(props.rows, { resetKey: props.resetKey });
+  return (
+    <div className="table-scroll">
+      <table className="pj-table">
+        <thead><tr><th>Đề nghị</th><th>Đơn / PO</th><th>Loại</th><th>Người nhận</th><th className="pj-num">Giá trị</th><th>Tiến độ</th></tr></thead>
+        <tbody>{list.visible.map(({ payment, order }) => {
+          const [requestStep, payStep] = PAY_STEP[payment.kind];
+          const step = payment.status === "approved" || payment.status === "paid" ? payStep : requestStep;
+          const stage = payment.status === "rejected" ? -1 : payment.status === "requested" ? 1 : payment.status === "approved" ? 2 : 3;
+          return (
+            <tr key={payment.id} className="mr-row" onClick={() => props.onOpen(order.id, step)}>
+              <td><button type="button" className="link-button" onClick={(event) => { event.stopPropagation(); props.onOpen(order.id, step); }}><b>{payment.rfpNo || "—"}</b></button><br /><small className="muted">{dmy(payment.requestedAt)}</small></td>
+              <td>{order.poNo || order.code}<br /><small className="muted">{order.title}</small></td>
+              <td>{PAYMENT_KIND_LABELS[payment.kind]}</td>
+              <td>{payment.payee || order.supplier || "—"}</td>
+              <td className="pj-num"><b>{formatVnd(payment.amount + payment.vatAmount)}</b>{payment.vatAmount ? <><br /><small className="muted">VAT {formatVnd(payment.vatAmount)}</small></> : null}</td>
+              <td>
+                <div className="op-mini">
+                  <div className="op-mini-bar" role="img" aria-label={PURCHASE_PAYMENT_STATUS_LABELS[payment.status]}>
+                    {["Đề nghị, ký", "Duyệt", "Chi"].map((label, index) => <span key={label} className={stage < 0 ? "is-todo" : index + 1 < stage || stage === 3 ? "is-done" : index + 1 === stage ? "is-current" : "is-todo"} />)}
+                  </div>
+                  <small className={stage < 0 ? "warn-text" : undefined}><span className={`pill ${PAY_TONE[payment.status]}`}>{PURCHASE_PAYMENT_STATUS_LABELS[payment.status]}</span>{payment.paidAt ? ` · chi ${dmy(payment.paidAt)}` : ""}</small>
+                </div>
+              </td>
+            </tr>
+          );
+        })}
+        <MoreRows list={list} cols={6} /></tbody>
+      </table>
+    </div>
   );
 }

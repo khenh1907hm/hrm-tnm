@@ -14,6 +14,7 @@ import { errorMessage, viewerFor, type EmployeeSource } from "../projects/projec
 import { PurchaseDetail } from "./PurchaseDetail";
 import { OrderMiniPath } from "./OrderProgress";
 import { PurchaseFormModal } from "./PurchaseFormModal";
+import { MoreRows, useIncremental } from "../IncrementalList";
 import { MyApprovals } from "./ApprovalChain";
 import { DEPARTMENTS, emptyDepartments, ROLE_LABELS, type Department, type DepartmentMembers } from "../../../modules/purchases/approval";
 import { projectOrderPath, projectPath, routePath } from "../routes";
@@ -64,15 +65,24 @@ function needsMe(order: PurchaseOrder, context: Context, pending: readonly Purch
 }
 
 /** Danh sách đơn hàng (dùng ở trang Đặt hàng và tab Đặt hàng của dự án). */
-export function PurchaseList(props: { orders: PurchaseOrder[]; projects: readonly Project[]; pending: readonly PurchasePayment[]; onOpen: (id: string) => void; hideProject?: boolean }) {
+export function PurchaseList(props: { orders: PurchaseOrder[]; projects: readonly Project[]; pending: readonly PurchasePayment[]; onOpen: (id: string) => void; hideProject?: boolean; /** Đổi (bộ lọc, tab) thì quay về 30 dòng đầu. */ resetKey?: string }) {
+  // Danh sách dài: hiện 30 dòng, lướt tới cuối thì hiện thêm
+  const list = useIncremental(props.orders, { resetKey: props.resetKey });
+  const projectById = useMemo(() => new Map(props.projects.map((project) => [project.id, project])), [props.projects]);
+  const paysByOrder = useMemo(() => {
+    const map = new Map<string, PurchasePayment[]>();
+    for (const payment of props.pending) map.set(payment.orderId, [...(map.get(payment.orderId) ?? []), payment]);
+    return map;
+  }, [props.pending]);
   if (!props.orders.length) return <p className="muted">Không có đơn hàng nào.</p>;
+  const cols = props.hideProject ? 5 : 6;
   return (
     <div className="table-scroll">
       <table className="pj-table">
         <thead><tr><th>Mã</th><th>Nội dung</th>{!props.hideProject && <th>Cho</th>}<th>Người lập</th><th className="pj-num">Tổng</th><th>Tiến độ</th></tr></thead>
-        <tbody>{props.orders.map((order) => {
-          const project = order.projectId ? props.projects.find((item) => item.id === order.projectId) : null;
-          const pays = props.pending.filter((payment) => payment.orderId === order.id);
+        <tbody>{list.visible.map((order) => {
+          const project = order.projectId ? projectById.get(order.projectId) ?? null : null;
+          const pays = paysByOrder.get(order.id) ?? [];
           return (
             <tr key={order.id} style={{ cursor: "pointer" }} onClick={() => props.onOpen(order.id)}>
               <td><button type="button" className="link-button" onClick={(event) => { event.stopPropagation(); props.onOpen(order.id); }}>{order.code}</button></td>
@@ -85,7 +95,8 @@ export function PurchaseList(props: { orders: PurchaseOrder[]; projects: readonl
                 {pays.some((payment) => payment.status === "approved") && <><br /><small className="warn-text">Có khoản chờ chi</small></>}</td>
             </tr>
           );
-        })}</tbody>
+        })}
+        <MoreRows list={list} cols={cols} /></tbody>
       </table>
     </div>
   );
@@ -199,7 +210,7 @@ export function PurchasesPage(props: { /** "project": Đặt hàng dự án (m�
         <select aria-label="Trạng thái" value={status} onChange={(event) => setStatus(event.target.value as PurchaseStatus | "*")}><option value="*">Mọi trạng thái</option>{(Object.keys(PURCHASE_STATUS_LABELS) as PurchaseStatus[]).map((key) => <option key={key} value={key}>{PURCHASE_STATUS_LABELS[key]}</option>)}</select>
       </div>
       {/* Bảng tình trạng đơn hàng đã chuyển sang trang Việc của tôi */}
-      <section className="panel pj-section"><PurchaseList orders={shown} projects={context.projects} pending={pending} onOpen={(id) => props.onOpen(id)} hideProject={!isProject} /></section>
+      <section className="panel pj-section"><PurchaseList orders={shown} projects={context.projects} pending={pending} onOpen={(id) => props.onOpen(id)} hideProject={!isProject} resetKey={`${tab}|${stage}|${status}|${query}`} /></section>
       </>}
       {creating && <PurchaseFormModal store={store} projects={context.projects} initial={null} fixedKind={props.scope} onClose={() => setCreating(false)} onSaved={(order, submitted) => { setCreating(false); setNotice(submitted ? `Đã lập đơn ${order.code}, gửi ${order.kind === "project" ? "ký duyệt" : "sếp duyệt"}.` : `Đã lưu nháp ${order.code}.`, "success"); void reload(); props.onOpen(order.id); }} />}
     </section>

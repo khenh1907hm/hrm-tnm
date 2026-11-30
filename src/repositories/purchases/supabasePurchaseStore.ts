@@ -33,7 +33,7 @@ const orderFromRow = (row: Row): PurchaseOrder => ({
   poNo: str(row.po_no), poIssuedAt: strOrNull(row.po_issued_at), supplierAcceptedAt: strOrNull(row.supplier_accepted_at), supplierAcceptNote: str(row.supplier_accept_note), receiptRecordNo: str(row.receipt_record_no),
   stockedAt: strOrNull(row.stocked_at), stockReceiptNo: str(row.stock_receipt_no), stockLocation: str(row.stock_location), stockNote: str(row.stock_note), stockedByName: str(row.stocked_by_name),
   docsCollectedAt: strOrNull(row.docs_collected_at), docsNote: str(row.docs_note),
-  advanceRequired: Boolean(row.advance_required), advancePct: row.advance_pct === null || row.advance_pct === undefined ? null : num(row.advance_pct), prepayRequired: Boolean(row.prepay_required),
+  advanceRequired: Boolean(row.advance_required), advancePct: row.advance_pct === null || row.advance_pct === undefined ? null : num(row.advance_pct), prepayPct: row.prepay_pct === null || row.prepay_pct === undefined ? null : num(row.prepay_pct), prepayRequired: Boolean(row.prepay_required),
 });
 const sheetFromRow = (row: Row): BudgetSheet => ({
   id: str(row.id), projectId: str(row.project_id), revision: num(row.revision), number: str(row.number), status: row.status as BudgetSheet["status"],
@@ -45,6 +45,20 @@ const sheetFromRow = (row: Row): BudgetSheet => ({
 const paymentFromRow = (row: Row): PurchasePayment => ({ id: str(row.id), orderId: str(row.order_id), kind: row.kind as PurchasePayment["kind"], amount: num(row.amount), payee: str(row.payee), note: str(row.note), status: row.status as PurchasePayment["status"], requestedAt: str(row.requested_at), approvedAt: strOrNull(row.approved_at), paidAt: strOrNull(row.paid_at), paidMethod: str(row.paid_method), decisionNote: str(row.decision_note),
   rfpNo: str(row.rfp_no), invoiceNo: str(row.invoice_no), invoiceDate: strOrNull(row.invoice_date), vatAmount: num(row.vat_amount), usesChain: Boolean(row.uses_chain) });
 const ORDER_COLUMNS = "*, purchase_items(*), material_requests(id, number)";
+/** Supabase trả tối đa 1000 dòng mỗi lần: đọc theo lô cho tới khi hết (danh sách dài không bị cắt mất phần cuối). */
+const PAGE = 1000;
+async function allRows(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: PostgrestError | null }>): Promise<Row[]> {
+  const out: Row[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) raise(error);
+    const rows = (data ?? []) as Row[];
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+/** Chia danh sách id thành từng nhóm nhỏ để câu lọc `in (...)` không quá dài. */
+const chunks = <T,>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, index) => list.slice(index * size, index * size + size));
 const bool = (value: unknown) => value === true || value === "true";
 const reportFromRow = (row: Row): ExplanatoryReport => {
   const attachments = (row.attachments ?? {}) as Record<string, unknown>;
@@ -99,10 +113,11 @@ export function createSupabasePurchaseStore(client: SupabaseClient): PurchaseSto
     async approvers() { return (((await rpc("purchase_approvers", {})) ?? []) as Row[]).map((row) => ({ employeeId: str(row.employee_id), name: str(row.name), hasAccount: Boolean(row.has_account) })); },
     async setApprovers(employeeIds) { await check(client.from("purchase_settings").update({ approver_employee_ids: employeeIds, updated_at: new Date().toISOString() }).eq("id", 1)); },
 
-    async listOrders() {
-      const { data, error } = await client.from("purchase_orders").select(ORDER_COLUMNS).order("created_at", { ascending: false });
-      if (error) raise(error);
-      return ((data ?? []) as Row[]).map(orderFromRow);
+    async listOrders(filter) {
+      return (await allRows((from, to) => {
+        const base = client.from("purchase_orders").select(ORDER_COLUMNS);
+        return (filter?.projectId ? base.eq("project_id", filter.projectId) : base).order("created_at", { ascending: false }).order("id").range(from, to);
+      })).map(orderFromRow);
     },
     async getOrder(id) {
       const { data, error } = await client.from("purchase_orders").select(ORDER_COLUMNS).eq("id", id).maybeSingle();
@@ -111,7 +126,7 @@ export function createSupabasePurchaseStore(client: SupabaseClient): PurchaseSto
     },
     async saveDraft(draft) {
       const payload = { kind: draft.kind, project_id: draft.kind === "project" ? draft.projectId : null, budget_code: draft.kind === "project" ? draft.budgetCode : null,
-        advance_required: draft.advanceRequired, advance_pct: draft.advanceRequired ? draft.advancePct : null, prepay_required: draft.prepayRequired, title: draft.title.trim(), department: draft.department.trim(), needed_by: draft.neededBy, delivery_address: draft.deliveryAddress.trim(), supplier: draft.supplier.trim(), supplier_contact: draft.supplierContact.trim(), supplier_address: draft.supplierAddress.trim(), supplier_phone: draft.supplierPhone.trim(), supplier_email: draft.supplierEmail.trim(), note: draft.note.trim() };
+        advance_required: draft.advanceRequired, advance_pct: draft.advanceRequired ? draft.advancePct : null, prepay_required: draft.prepayRequired, prepay_pct: draft.prepayRequired ? draft.prepayPct ?? null : null, title: draft.title.trim(), department: draft.department.trim(), needed_by: draft.neededBy, delivery_address: draft.deliveryAddress.trim(), supplier: draft.supplier.trim(), supplier_contact: draft.supplierContact.trim(), supplier_address: draft.supplierAddress.trim(), supplier_phone: draft.supplierPhone.trim(), supplier_email: draft.supplierEmail.trim(), note: draft.note.trim() };
       let id = draft.id;
       if (id) await check(client.from("purchase_orders").update(payload).eq("id", id));
       else {
@@ -131,10 +146,14 @@ export function createSupabasePurchaseStore(client: SupabaseClient): PurchaseSto
       if (error) raise(error);
       return ((data ?? []) as Row[]).map(paymentFromRow);
     },
+    async listPaymentsFor(orderIds) {
+      const ids = Array.from(new Set(orderIds));
+      const groups = await Promise.all(chunks(ids, 150).map((part) => allRows((from, to) =>
+        client.from("purchase_payments").select("*").in("order_id", part).order("requested_at").order("id").range(from, to))));
+      return groups.flat().map(paymentFromRow);
+    },
     async listPendingPayments() {
-      const { data, error } = await client.from("purchase_payments").select("*").in("status", ["requested", "approved"]).order("requested_at");
-      if (error) raise(error);
-      return ((data ?? []) as Row[]).map(paymentFromRow);
+      return (await allRows((from, to) => client.from("purchase_payments").select("*").in("status", ["requested", "approved"]).order("requested_at").order("id").range(from, to))).map(paymentFromRow);
     },
     async listEvents(orderId) {
       const { data, error } = await client.from("purchase_events").select("*").eq("order_id", orderId).order("at");
@@ -216,10 +235,10 @@ export function createSupabasePurchaseStore(client: SupabaseClient): PurchaseSto
     async deleteExplanatory(id) { await rpc("explanatory_delete", { p_id: id }); },
 
     async listMaterialRequests(projectId) {
-      const base = client.from("material_requests").select("*, material_request_items(*), purchase_orders(id)");
-      const { data, error } = await (projectId === null ? base.is("project_id", null) : base.eq("project_id", projectId)).order("created_at", { ascending: false });
-      if (error) raise(error);
-      return ((data ?? []) as Row[]).map(requestFromRow);
+      return (await allRows((from, to) => {
+        const base = client.from("material_requests").select("*, material_request_items(*), purchase_orders(id)");
+        return (projectId === null ? base.is("project_id", null) : base.eq("project_id", projectId)).order("created_at", { ascending: false }).order("id").range(from, to);
+      })).map(requestFromRow);
     },
     async saveMaterialRequest(draft) {
       return str(await rpc("material_request_save", { p_id: draft.id ?? null, p_project: draft.projectId, p_data: {

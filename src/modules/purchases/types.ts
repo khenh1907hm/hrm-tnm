@@ -71,6 +71,8 @@ export type PurchaseOrder = {
   advanceRequired: boolean;
   advancePct: number | null;
   prepayRequired: boolean;
+  /** % thanh toán trước khi nhận hàng (null ở đơn cũ: phần trước giao là toàn bộ phần còn lại sau tạm ứng). */
+  prepayPct?: number | null;
   /** PO chính thức (P-CC-08) do Hành chánh phát hành sau khi Lãnh đạo duyệt, và ngày NCC ký nhận PO (PO chỉ hiệu lực khi NCC ký bản sao gửi lại). */
   poNo: string;
   poIssuedAt: string | null;
@@ -89,7 +91,7 @@ export type PurchaseOrder = {
   docsNote: string;
 };
 
-export type PurchaseDraft = Pick<PurchaseOrder, "kind" | "projectId" | "title" | "department" | "neededBy" | "deliveryAddress" | "supplier" | "supplierContact" | "supplierAddress" | "supplierPhone" | "supplierEmail" | "note" | "budgetCode" | "advanceRequired" | "advancePct" | "prepayRequired"> & { items: Omit<PurchaseItem, "receivedQty" | "acceptedQty" | "inspectionNote">[] };
+export type PurchaseDraft = Pick<PurchaseOrder, "kind" | "projectId" | "title" | "department" | "neededBy" | "deliveryAddress" | "supplier" | "supplierContact" | "supplierAddress" | "supplierPhone" | "supplierEmail" | "note" | "budgetCode" | "advanceRequired" | "advancePct" | "prepayRequired" | "prepayPct"> & { items: Omit<PurchaseItem, "receivedQty" | "acceptedQty" | "inspectionNote">[] };
 
 export type PaymentKind = "advance" | "prepayment" | "final";
 export const PAYMENT_KIND_LABELS: Record<PaymentKind, string> = { advance: "Tạm ứng", prepayment: "Thanh toán trước", final: "Thanh toán còn lại" };

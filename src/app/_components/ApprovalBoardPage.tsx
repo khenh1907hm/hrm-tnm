@@ -1,4 +1,5 @@
 "use client";
+import { IncrementalCards } from "./IncrementalList";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ApprovalMobile } from "./ApprovalMobile";
 import { invalidatePurchaseCache } from "./purchases/usePurchaseStore";
@@ -121,11 +122,12 @@ export function ApprovalBoardPage(props: { live: boolean; setNotice: Notify }) {
                 <small className="muted ab-hint">{column.hint}</small>
                 <div className="ab-cards">
                   {!list.length && <p className="muted ab-empty">Không có phiếu.</p>}
-                  {list.map((card) => (
+                  {/* Nhiều phiếu: hiện 30 thẻ, lướt tới cuối cột thì hiện thêm */}
+                  <IncrementalCards items={list} resetKey={`${type}|${query}`} render={(card) => (
                     <BoardCardView key={`${card.docType}:${card.docId}`} card={card} isDirector={isDirector}
                       onDragStart={() => setDragging(card)} onDragEnd={() => { setDragging(null); setOver(null); }}
                       onAction={(action) => setPending({ card, action })} />
-                  ))}
+                  )} />
                 </div>
               </div>
             );

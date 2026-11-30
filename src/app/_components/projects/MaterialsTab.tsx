@@ -1,4 +1,5 @@
 "use client";
+import { MoreRows, useIncremental } from "../IncrementalList";
 import { SkeletonTable } from "../Skeleton";
 import { createPortal } from "react-dom";
 import { AsideSlotContext } from "./asideSlot";
@@ -104,6 +105,8 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
   }
   const busyView = Boolean(opened || editing);
   const shownList = (list ?? []).filter((request) => !openOnly || ["draft", "submitted", "approved", "rejected"].includes(request.status));
+  // Nhiều phiếu: hiện 30 dòng, lướt tới cuối thì hiện thêm
+  const pagedList = useIncremental(shownList);
   useEffect(() => { onOpenChange?.(busyView); }, [busyView, onOpenChange]);
   // Không còn hỏi giá ở phiếu: đơn giá, NCC điền thẳng trong PO nháp. Phiếu cũ đã có báo giá vẫn xem được bảng so sánh.
   const showQuotes = Boolean(opened && (opened.status === "approved" || opened.status === "ordered" || opened.status === "closed") && (canSeeMoney || canQuote));
@@ -266,7 +269,7 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
           <div className="table-scroll">
             <table className="pj-table mr-list">
               <thead><tr><th>Số phiếu</th><th>Người yêu cầu</th><th>Vật tư</th><th className="pj-num">Báo giá</th><th>PO</th><th>Tình trạng</th><th /></tr></thead>
-              <tbody>{shownList.map((request) => {
+              <tbody>{pagedList.visible.map((request) => {
                 const groups = office ? 0 : new Set(request.items.map((item) => item.budgetCode ?? "")).size;
                 return (
                   <tr key={request.id} className="mr-row" onClick={() => openRequest(request.id)}>
@@ -286,7 +289,8 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
                     </td>
                   </tr>
                 );
-              })}</tbody>
+              })}
+              <MoreRows list={pagedList} cols={7} /></tbody>
             </table>
           </div>
         )}

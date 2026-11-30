@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { FileSearch, Plus, ShoppingCart, Sparkles, Trash2 } from "lucide-react";
 import { formatVnd } from "../../../modules/projects/cost";
 import type { Project } from "../../../modules/projects/types";
-import { draftIssue, estimateTotal, lineTotal, paymentTermsLabel } from "../../../modules/purchases/flow";
+import { draftIssue, estimateTotal, lineTotal, paymentSplit, paymentTermsLabel, termsIssue } from "../../../modules/purchases/flow";
 import type { PurchaseStore } from "../../../modules/purchases/store";
 import { PURCHASE_KIND_LABELS, type PurchaseDraft, type PurchaseKind, type PurchaseOrder } from "../../../modules/purchases/types";
 import { errorMessage, moneyInput, parseMoney, projectText } from "../projects/projectShared";
@@ -23,9 +23,9 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
   const start = props.initial;
   const [draft, setDraft] = useState<Omit<PurchaseDraft, "items">>(() => start
     ? { kind: start.kind, projectId: start.projectId, title: start.title, department: start.department, neededBy: start.neededBy, deliveryAddress: start.deliveryAddress, supplier: start.supplier, supplierContact: start.supplierContact, supplierAddress: start.supplierAddress, supplierPhone: start.supplierPhone, supplierEmail: start.supplierEmail, note: start.note, budgetCode: start.budgetCode,
-      advanceRequired: start.advanceRequired, advancePct: start.advancePct, prepayRequired: start.prepayRequired }
+      advanceRequired: start.advanceRequired, advancePct: start.advancePct, prepayRequired: start.prepayRequired, prepayPct: start.prepayRequired ? start.prepayPct ?? paymentSplit(start).prepay : null }
     : { kind: props.fixedKind ?? (props.defaultProjectId ? "project" : "office"), projectId: props.defaultProjectId ?? null, title: "", department: "", neededBy: null,
-      deliveryAddress: deliveryAddressFor(props.fixedKind ?? (props.defaultProjectId ? "project" : "office"), props.projects.find((project) => project.id === props.defaultProjectId) ?? null), supplier: "", supplierContact: "", supplierAddress: "", supplierPhone: "", supplierEmail: "", note: "", budgetCode: null, advanceRequired: false, advancePct: null, prepayRequired: false });
+      deliveryAddress: deliveryAddressFor(props.fixedKind ?? (props.defaultProjectId ? "project" : "office"), props.projects.find((project) => project.id === props.defaultProjectId) ?? null), supplier: "", supplierContact: "", supplierAddress: "", supplierPhone: "", supplierEmail: "", note: "", budgetCode: null, advanceRequired: false, advancePct: null, prepayRequired: false, prepayPct: null });
   const [items, setItems] = useState<ItemDraft[]>(() => start?.items.map((item) => ({ id: item.id, name: item.name, spec: item.spec, unit: item.unit, quantity: item.quantity, unitPrice: item.unitPrice })) ?? [blankItem()]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,7 +60,8 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
         if (!current.title.trim()) { next.title = `Mua theo báo giá ${data.quoteNo || ""}${data.supplier ? ` – ${data.supplier}` : ""}`.replace(/\s+/g, " ").trim(); fields.add("title"); }
         // Ghi chú, lý do mua: người lập tự nhập, không lấy từ báo giá
         if (data.advancePct) { next.advanceRequired = true; next.advancePct = data.advancePct; fields.add("terms"); }
-        if (data.prepay) { next.prepayRequired = true; fields.add("terms"); }
+        // Báo giá ghi thanh toán trước giao: phần còn lại sau tạm ứng trả trước khi nhận hàng
+        if (data.prepay) { next.prepayRequired = true; next.prepayPct = Math.max(0, 100 - (next.advanceRequired ? next.advancePct ?? 0 : 0)) || null; fields.add("terms"); }
         return next;
       });
       // Chỉ lấy giá cuối cùng của báo giá: một dòng "Theo báo giá số …", chi tiết xem ở tệp báo giá đính kèm
@@ -135,7 +136,9 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
     if (problem) { setError(projectText(problem)); return; }
     if (submit && draft.kind === "project" && !draft.budgetCode) { setError(projectText("PO_BUDGET_CODE_REQUIRED")); return; }
     if (submit && check?.over) { setError(projectText("PO_OVER_BUDGET")); return; }
-    if (draft.advanceRequired && !(draft.advancePct !== null && draft.advancePct > 0 && draft.advancePct <= 100)) { setError(projectText("PO_ADVANCE_PCT")); return; }
+    // Điều kiện thanh toán: % hợp lệ, tạm ứng + trước nhận hàng không quá 100% (phần sau nhận hàng tự đủ 100%)
+    const terms = termsIssue(draft);
+    if (terms) { setError(projectText(terms)); return; }
     if (submit && draft.kind === "project" && draft.supplier.trim().length < 2) { setError(projectText("PO_SUPPLIER_REQUIRED")); return; }
     if (submit && draft.kind === "project" && live && ![...existing, ...pending].some((item) => item.kind === "signed_quote")) { setError(projectText("PO_ATTACH_REQUIRED")); return; }
     setBusy(true); setError("");
@@ -219,26 +222,38 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
           {check && <div style={{ gridColumn: "1 / -1" }}><BudgetCheckBox check={check} /></div>}
           <fieldset className={`po-terms${imported?.fields.has("terms") ? " po-ai-box" : ""}`} style={{ gridColumn: "1 / -1" }}>
             <legend>Điều kiện thanh toán của nhà cung cấp</legend>
-            {/* Hai câu hỏi độc lập: có tạm ứng không, và thanh toán (phần còn lại) trước hay sau khi nhận hàng; quyết định các bước của đơn trên thanh tiến trình */}
-            <div className="po-term-q">
-              <span className="po-term-q-label">1. Tạm ứng cho NCC</span>
-              <div className="po-term-row" role="radiogroup" aria-label="Tạm ứng">
-                <label className={`po-term${draft.advanceRequired ? " is-on" : ""}`}><input type="radio" name="po-advance" checked={draft.advanceRequired} onChange={() => setDraft((current) => ({ ...current, advanceRequired: true, advancePct: current.advancePct ?? 30 }))} />
-                  <span><b>Có tạm ứng</b><small>Lập đề nghị tạm ứng, chi xong mới đặt hàng.</small></span></label>
-                <label className={`po-term${!draft.advanceRequired ? " is-on" : ""}`}><input type="radio" name="po-advance" checked={!draft.advanceRequired} onChange={() => setDraft((current) => ({ ...current, advanceRequired: false, advancePct: null }))} />
-                  <span><b>Không tạm ứng</b><small>Đặt hàng ngay sau khi PO hiệu lực.</small></span></label>
-              </div>
-              {draft.advanceRequired && <label className="field po-term-pct"><span>Tạm ứng (%)</span><input type="number" min={1} max={100} step="any" value={draft.advancePct ?? ""} onChange={(event) => set("advancePct", event.target.value ? Number(event.target.value) : null)} /><small className="field-hint">≈ {formatVnd(Math.round(estimateTotal(items) * (draft.advancePct ?? 0) / 100))}</small></label>}
-            </div>
-            <div className="po-term-q">
-              <span className="po-term-q-label">2. {draft.advanceRequired ? "Thanh toán phần còn lại" : "Thanh toán"}</span>
-              <div className="po-term-row" role="radiogroup" aria-label="Thời điểm thanh toán">
-                <label className={`po-term${draft.prepayRequired ? " is-on" : ""}`}><input type="radio" name="po-pay-when" checked={draft.prepayRequired} onChange={() => setDraft((current) => ({ ...current, prepayRequired: true }))} />
-                  <span><b>Trước khi nhận hàng</b><small>Đề nghị thanh toán (kèm hóa đơn), ký duyệt, kế toán chi rồi NCC mới giao hàng.</small></span></label>
-                <label className={`po-term${!draft.prepayRequired ? " is-on" : ""}`}><input type="radio" name="po-pay-when" checked={!draft.prepayRequired} onChange={() => setDraft((current) => ({ ...current, prepayRequired: false }))} />
-                  <span><b>Sau khi nhận hàng</b><small>Nhận hàng, kiểm đếm, nhập kho, thu chứng từ rồi mới đề nghị thanh toán.</small></span></label>
-              </div>
-            </div>
+            {/* Chia 100% giá trị đơn: tạm ứng + trước nhận hàng (chọn cả hai được, nhập %); phần sau nhận hàng tự tính = 100% − hai phần kia */}
+            {(() => {
+              const total = estimateTotal(items);
+              const split = paymentSplit(draft);
+              const money = (pct: number) => formatVnd(Math.round(total * pct / 100));
+              const over = split.advance + split.prepay > 100;
+              return (
+                <div className="po-split">
+                  <label className={`po-split-row${draft.advanceRequired ? " is-on" : ""}`}>
+                    <input type="checkbox" checked={draft.advanceRequired} onChange={(event) => setDraft((current) => ({ ...current, advanceRequired: event.target.checked, advancePct: event.target.checked ? current.advancePct ?? 30 : null }))} />
+                    <span className="po-split-text"><b>Tạm ứng</b><small>Lập đề nghị tạm ứng sau khi NCC ký PO, chi xong mới đặt hàng.</small></span>
+                    <span className="po-split-pct"><input type="number" aria-label="% tạm ứng" min={0} max={100} step="any" disabled={!draft.advanceRequired} value={draft.advanceRequired ? draft.advancePct ?? "" : ""} onChange={(event) => set("advancePct", event.target.value === "" ? null : Number(event.target.value))} /> %</span>
+                    <span className="po-split-money">{draft.advanceRequired ? money(split.advance) : "—"}</span>
+                  </label>
+                  <label className={`po-split-row${draft.prepayRequired ? " is-on" : ""}`}>
+                    <input type="checkbox" checked={draft.prepayRequired} onChange={(event) => setDraft((current) => ({ ...current, prepayRequired: event.target.checked,
+                      // Bật lên: gợi ý phần còn lại sau tạm ứng
+                      prepayPct: event.target.checked ? current.prepayPct ?? Math.max(0, 100 - (current.advanceRequired ? current.advancePct ?? 0 : 0)) : null }))} />
+                    <span className="po-split-text"><b>Thanh toán trước khi nhận hàng</b><small>Đề nghị thanh toán (kèm hóa đơn), ký duyệt, kế toán chi rồi NCC mới giao hàng.</small></span>
+                    <span className="po-split-pct"><input type="number" aria-label="% thanh toán trước khi nhận hàng" min={0} max={100} step="any" disabled={!draft.prepayRequired} value={draft.prepayRequired ? draft.prepayPct ?? "" : ""} onChange={(event) => set("prepayPct", event.target.value === "" ? null : Number(event.target.value))} /> %</span>
+                    <span className="po-split-money">{draft.prepayRequired ? money(split.prepay) : "—"}</span>
+                  </label>
+                  <div className={`po-split-row is-auto${over ? " is-bad" : ""}`}>
+                    <span aria-hidden="true" className="po-split-lock">=</span>
+                    <span className="po-split-text"><b>Thanh toán sau khi nhận hàng</b><small>Tự tính = 100% − tạm ứng − trước nhận hàng. Nhận hàng, nhập kho, thu chứng từ rồi mới đề nghị.</small></span>
+                    <span className="po-split-pct"><b>{over ? "—" : split.final.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}</b> %</span>
+                    <span className="po-split-money">{over ? "—" : money(split.final)}</span>
+                  </div>
+                  {over && <p className="form-error" role="alert">{projectText("PO_TERMS_OVER_100")}</p>}
+                </div>
+              );
+            })()}
             <p className="po-term-summary">{paymentTermsLabel(draft)}</p>
           </fieldset>
           <label className="field" style={{ gridColumn: "1 / -1" }}><span>Ghi chú, lý do mua</span><input value={draft.note} placeholder="Người lập tự nhập: lý do mua, ghi chú cho người duyệt" onChange={(event) => set("note", event.target.value)} /></label>

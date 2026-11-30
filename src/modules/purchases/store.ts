@@ -17,11 +17,14 @@ export interface PurchaseStore {
   approvers(): Promise<PurchaseApprover[]>;
   setApprovers(employeeIds: readonly string[]): Promise<void>;
 
-  listOrders(): Promise<PurchaseOrder[]>;
+  /** Mọi đơn người xem thấy (tải theo lô nên không bị cắt ở 1000 dòng); có projectId thì chỉ đơn của dự án đó. */
+  listOrders(filter?: { projectId?: string }): Promise<PurchaseOrder[]>;
   getOrder(id: string): Promise<PurchaseOrder | null>;
   saveDraft(draft: PurchaseDraft & { id?: string }): Promise<PurchaseOrder>;
   deleteDraft(id: string): Promise<void>;
   listPayments(orderId: string): Promise<PurchasePayment[]>;
+  /** Đề nghị thanh toán của nhiều đơn trong một lượt (thay vì gọi listPayments cho từng đơn). */
+  listPaymentsFor(orderIds: readonly string[]): Promise<PurchasePayment[]>;
   /** Khoản chi đang chờ sếp duyệt hoặc chờ chi (trong các đơn người xem thấy). */
   listPendingPayments(): Promise<PurchasePayment[]>;
   listEvents(orderId: string): Promise<PurchaseEvent[]>;

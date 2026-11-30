@@ -7,7 +7,7 @@ import { ArrowLeft, Check, FolderCheck, PackageCheck, Pencil, Send, Truck, Wareh
 import { formatVnd } from "../../../modules/projects/cost";
 import { systemClock, todayVN } from "../../../lib/clock";
 import type { Project } from "../../../modules/projects/types";
-import { allowedActions, lineTotal, nextHint, orderBlock, orderPath, paymentIssue, receiveBlock, paymentSummary, stageDepartmentLabel, type EnforcedStage, type PathKey, type StageDepartments } from "../../../modules/purchases/flow";
+import { allowedActions, lineTotal, nextHint, orderBlock, orderPath, paymentIssue, paymentSplit, receiveBlock, paymentSummary, stageDepartmentLabel, type EnforcedStage, type PathKey, type StageDepartments } from "../../../modules/purchases/flow";
 import { OrderProgress } from "./OrderProgress";
 import { projectOrderPath, routePath } from "../routes";
 import { StepDetail } from "./StepDetail";
@@ -129,7 +129,11 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
   const stepExtra = (key: PathKey): ReactNode => {
     if (key === "draft" || key === "submitted" || key === "approved") return <>
       {itemsTable}
-      <p className="po-terms-line">Điều kiện NCC: <span className={`pill ${order.advanceRequired ? "warn" : ""}`}>{order.advanceRequired ? `Cần tạm ứng${order.advancePct ? ` ${order.advancePct}%` : ""}` : "Không tạm ứng"}</span> <span className={`pill ${order.prepayRequired ? "warn" : ""}`}>{order.prepayRequired ? "Thanh toán trước khi giao" : "Thanh toán sau khi nhận hàng"}</span>{order.note ? ` · ${order.note}` : ""}</p>
+      <p className="po-terms-line">Điều kiện NCC: {(() => { const split = paymentSplit(order); const pct = (value: number) => `${value.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`; return <>
+        <span className={`pill ${split.advance ? "warn" : ""}`}>{split.advance ? `Tạm ứng ${pct(split.advance)}` : "Không tạm ứng"}</span>
+        {split.prepay > 0 && <span className="pill warn">Trước nhận hàng {pct(split.prepay)}</span>}
+        {split.final > 0 && <span className="pill">Sau nhận hàng {pct(split.final)}</span>}
+      </>; })()}{order.note ? ` · ${order.note}` : ""}</p>
     </>;
     if (key === "po" || key === "ordered") return <p className="po-terms-line">NCC: <b>{order.supplier || "—"}</b>{supplierInfo ? ` · ${supplierInfo}` : ""} · Giao dự kiến {dmy(order.expectedDelivery)}{order.deliveryAddress ? ` · Giao tới ${deliveryText(order.deliveryAddress)}` : ""}</p>;
     if (key === "received" || key === "stocked") return itemsTable;
@@ -263,9 +267,16 @@ function OrderPanel(props: { order: PurchaseOrder; onCancel: () => void; onSubmi
 /** Đề nghị tạm ứng / thanh toán (P-CF-03): tiền trước thuế, thuế GTGT, số và ngày hóa đơn (tạm ứng ghi "tạm ứng"). */
 function PaymentPanel(props: { kinds: PaymentKind[]; order: PurchaseOrder; payments: readonly PurchasePayment[]; remaining: number; onCancel: () => void; onSubmit: (input: PaymentRequestInput) => Promise<void> }) {
   const { order } = props;
-  const advanceAmount = order.advancePct ? Math.round((order.totalActual ?? order.totalEstimate) * order.advancePct / 100) : props.remaining;
+  // Số gợi ý theo % đã chốt trên PO, trừ phần cùng loại đã đề nghị (không tính khoản bị trả về)
+  const basis = order.totalActual ?? order.totalEstimate;
+  const split = paymentSplit(order);
+  const used = (of: PaymentKind) => props.payments.filter((payment) => payment.kind === of && payment.status !== "rejected").reduce((sum, payment) => sum + payment.amount, 0);
+  const suggest = (of: PaymentKind) => {
+    const pct = of === "advance" ? split.advance : of === "prepayment" ? split.prepay : 0;
+    return pct > 0 ? Math.max(0, Math.min(Math.round(basis * pct / 100) - used(of), props.remaining)) : props.remaining;
+  };
   const [kind, setKind] = useState<PaymentKind>(props.kinds[0]!);
-  const [amount, setAmount] = useState(props.kinds[0] === "advance" ? Math.min(advanceAmount, props.remaining) : props.remaining);
+  const [amount, setAmount] = useState(suggest(props.kinds[0]!));
   const [vat, setVat] = useState(0);
   const [invoiceNo, setInvoiceNo] = useState("");
   const [invoiceDate, setInvoiceDate] = useState("");
@@ -275,7 +286,7 @@ function PaymentPanel(props: { kinds: PaymentKind[]; order: PurchaseOrder; payme
   const issue = paymentIssue(order, props.payments, { kind, amount, vatAmount: vat, invoiceNo });
   return (
     <div className="po-inline">
-      <label className="field"><span>Loại</span><select value={kind} onChange={(event) => { const next = event.target.value as PaymentKind; setKind(next); setAmount(next === "advance" ? Math.min(advanceAmount, props.remaining) : props.remaining); }}>{props.kinds.map((item) => <option key={item} value={item}>{PAYMENT_KIND_LABELS[item]}</option>)}</select></label>
+      <label className="field"><span>Loại</span><select value={kind} onChange={(event) => { const next = event.target.value as PaymentKind; setKind(next); setAmount(suggest(next)); }}>{props.kinds.map((item) => <option key={item} value={item}>{PAYMENT_KIND_LABELS[item]}</option>)}</select></label>
       <label className="field"><span>Số tiền trước thuế (VNĐ) *</span><input inputMode="numeric" autoFocus value={moneyInput(amount)} onChange={(event) => setAmount(parseMoney(event.target.value))} /><small className="field-hint">Còn có thể đề nghị {formatVnd(props.remaining)}</small></label>
       <label className="field"><span>Thuế GTGT (VNĐ)</span><input inputMode="numeric" value={moneyInput(vat)} onChange={(event) => setVat(parseMoney(event.target.value))} />
         <span className="button-row"><button type="button" className="link-button" onClick={() => setVat(Math.round(amount * 0.08))}>8%</button><button type="button" className="link-button" onClick={() => setVat(Math.round(amount * 0.1))}>10%</button></span></label>

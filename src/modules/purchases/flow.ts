@@ -197,7 +197,7 @@ export function orderBlock(order: Partial<Pick<PurchaseOrder, "advanceRequired" 
 }
 
 /** PRC-32: kiểm tra một đề nghị trước khi gửi: số tiền > 0, thuế không âm, có số hóa đơn (tạm ứng thì "tạm ứng"), tổng trước thuế không vượt giá trị đơn. */
-export function paymentIssue(order: Pick<PurchaseOrder, "totalEstimate" | "totalActual"> & Partial<Pick<PurchaseOrder, "advancePct">>, payments: readonly (Pick<PurchasePayment, "amount" | "status"> & Partial<Pick<PurchasePayment, "kind">>)[], input: { kind: PaymentKind; amount: number; vatAmount: number; invoiceNo: string }): string | null {
+export function paymentIssue(order: Pick<PurchaseOrder, "totalEstimate" | "totalActual"> & Partial<Pick<PurchaseOrder, "advanceRequired" | "advancePct" | "prepayRequired" | "prepayPct">>, payments: readonly (Pick<PurchasePayment, "amount" | "status"> & Partial<Pick<PurchasePayment, "kind">>)[], input: { kind: PaymentKind; amount: number; vatAmount: number; invoiceNo: string }): string | null {
   if (!(input.amount > 0) || !Number.isInteger(input.amount)) return "PO_BAD_AMOUNT";
   if (!(input.vatAmount >= 0) || !Number.isInteger(input.vatAmount)) return "PO_BAD_AMOUNT";
   if (input.kind !== "advance" && input.invoiceNo.trim().length < 1) return "PO_INVOICE_REQUIRED";
@@ -208,6 +208,11 @@ export function paymentIssue(order: Pick<PurchaseOrder, "totalEstimate" | "total
   if (input.kind === "advance" && order.advancePct && order.advancePct > 0) {
     const advanced = live.filter((payment) => payment.kind === "advance").reduce((sum, payment) => sum + payment.amount, 0);
     if (advanced + input.amount > Math.round(basis * order.advancePct / 100)) return "PO_ADVANCE_OVER_PCT";
+  }
+  // Thanh toán trước nhận hàng không vượt % đã chốt
+  if (input.kind === "prepayment" && order.prepayPct && order.prepayPct > 0) {
+    const prepaid = live.filter((payment) => payment.kind === "prepayment").reduce((sum, payment) => sum + payment.amount, 0);
+    if (prepaid + input.amount > Math.round(basis * order.prepayPct / 100)) return "PO_PREPAY_OVER_PCT";
   }
   return null;
 }
@@ -308,9 +313,36 @@ export const PATH_LABELS: Record<PathKey, string> = {
  * 1) Tạm ứng: có (bao nhiêu %) / không. 2) Thanh toán (phần còn lại nếu có tạm ứng): trước khi nhận hàng / sau khi nhận hàng.
  */
 export const payBeforeDelivery = (order: Partial<Pick<PurchaseOrder, "prepayRequired">>) => Boolean(order.prepayRequired);
-export function paymentTermsLabel(order: Partial<Pick<PurchaseOrder, "advanceRequired" | "advancePct" | "prepayRequired">>): string {
-  const when = payBeforeDelivery(order) ? "trước khi nhận hàng" : "sau khi nhận hàng";
-  return order.advanceRequired ? `Tạm ứng ${order.advancePct ?? 0}% · còn lại thanh toán ${when}` : `Không tạm ứng · Thanh toán ${when}`;
+
+type Terms = Partial<Pick<PurchaseOrder, "advanceRequired" | "advancePct" | "prepayRequired" | "prepayPct">>;
+const round2 = (value: number) => Math.round(value * 100) / 100;
+/**
+ * Chia 100% giá trị đơn thành 3 phần: tạm ứng, thanh toán trước khi nhận hàng, thanh toán sau khi nhận hàng.
+ * Phần sau nhận hàng tự tính = 100% − tạm ứng − trước nhận hàng. Đơn cũ chọn "trước khi nhận hàng" chưa ghi %:
+ * phần trước nhận hàng là toàn bộ phần còn lại sau tạm ứng.
+ */
+export function paymentSplit(order: Terms): { advance: number; prepay: number; final: number } {
+  const advance = order.advanceRequired ? Math.max(0, order.advancePct ?? 0) : 0;
+  const prepay = order.prepayRequired ? Math.max(0, order.prepayPct ?? round2(100 - advance)) : 0;
+  return { advance, prepay, final: Math.max(0, round2(100 - advance - prepay)) };
+}
+/** Điều kiện thanh toán hợp lệ: % tạm ứng / trước nhận hàng > 0 khi đã chọn, cộng lại không quá 100%. */
+export function termsIssue(order: Terms): string | null {
+  if (order.advanceRequired && !(order.advancePct !== null && order.advancePct !== undefined && order.advancePct > 0 && order.advancePct <= 100)) return "PO_ADVANCE_PCT";
+  if (order.prepayRequired && order.prepayPct !== undefined && !(order.prepayPct !== null && order.prepayPct > 0 && order.prepayPct <= 100)) return "PO_PREPAY_PCT";
+  const split = paymentSplit(order);
+  if (round2(split.advance + split.prepay) > 100) return "PO_TERMS_OVER_100";
+  return null;
+}
+const pctText = (value: number) => `${value.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`;
+export function paymentTermsLabel(order: Terms): string {
+  const split = paymentSplit(order);
+  const parts = [
+    split.advance ? `Tạm ứng ${pctText(split.advance)}` : "Không tạm ứng",
+    ...(split.prepay ? [`Trước nhận hàng ${pctText(split.prepay)}`] : []),
+    ...(split.final ? [`Sau nhận hàng ${pctText(split.final)}`] : []),
+  ];
+  return parts.join(" · ");
 }
 
 /**
@@ -318,7 +350,7 @@ export function paymentTermsLabel(order: Partial<Pick<PurchaseOrder, "advanceReq
  * Nháp → Gửi ký → Duyệt → [PO] → [Tạm ứng → Chi tạm ứng] → Theo dõi → [Đề nghị TT trước giao → Chi] → Nhận hàng → Nhập kho
  * → Hóa đơn, chứng từ cho kho → [Đề nghị thanh toán → Chi] → Hoàn tất. Bước trong [] chỉ có khi đơn cần (hoặc đã có khoản đó).
  */
-export function orderPath(order: StepOrder & Partial<Pick<PurchaseOrder, "advancePct">>, payments: readonly Pick<PurchasePayment, "kind" | "status">[]): PathStep[] {
+export function orderPath(order: StepOrder & Partial<Pick<PurchaseOrder, "advancePct" | "prepayPct">>, payments: readonly Pick<PurchasePayment, "kind" | "status">[]): PathStep[] {
   const states = stepStates(order, payments);
   const has = (kind: PaymentKind) => payments.some((payment) => payment.kind === kind && payment.status !== "rejected");
   const completed = order.status === "completed";
@@ -328,8 +360,8 @@ export function orderPath(order: StepOrder & Partial<Pick<PurchaseOrder, "advanc
   keys.push("ordered");
   if (order.prepayRequired || has("prepayment")) keys.push("prepayment", "prepayment_pay");
   keys.push("received", "stocked", "docs");
-  // Thanh toán sau nhận hàng luôn có; trả trước thì chỉ khi còn phần thanh toán cuối
-  if (!payBeforeDelivery(order) || has("final")) keys.push("final", "final_pay");
+  // Thanh toán sau nhận hàng: chỉ khi còn % sau nhận hàng (100% − tạm ứng − trước nhận hàng) hoặc đã có khoản đó
+  if (paymentSplit(order).final > 0 || has("final")) keys.push("final", "final_pay");
   keys.push("completed");
 
   const finalPays = payments.filter((payment) => payment.kind === "final" && payment.status !== "rejected");

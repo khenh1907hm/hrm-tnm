@@ -46,7 +46,7 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
   const done = () => { persist(); return Promise.resolve(); };
   // Đơn cũ trong localStorage chưa có các trường của quy trình mới
   data.orders = data.orders.map((order) => ({ ...order, budgetCode: order.budgetCode ?? null, budgetA: order.budgetA ?? null, budgetB: order.budgetB ?? null, usesChain: order.usesChain ?? false,
-    advanceRequired: order.advanceRequired ?? false, advancePct: order.advancePct ?? null, prepayRequired: order.prepayRequired ?? false,
+    advanceRequired: order.advanceRequired ?? false, advancePct: order.advancePct ?? null, prepayRequired: order.prepayRequired ?? false, prepayPct: order.prepayPct ?? null,
     poNo: order.poNo ?? "", poIssuedAt: order.poIssuedAt ?? null, supplierAcceptedAt: order.supplierAcceptedAt ?? null, supplierAcceptNote: order.supplierAcceptNote ?? "", receiptRecordNo: order.receiptRecordNo ?? "",
     stockedAt: order.stockedAt ?? (order.status === "completed" ? order.completedAt : null), stockReceiptNo: order.stockReceiptNo ?? "", stockLocation: order.stockLocation ?? "", stockNote: order.stockNote ?? "", stockedByName: order.stockedByName ?? "",
     docsCollectedAt: order.docsCollectedAt ?? (order.status === "completed" ? order.completedAt : null), docsNote: order.docsNote ?? "" }));
@@ -112,7 +112,7 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
     async approvers() { return clone(data.approvers); },
     async setApprovers(employeeIds) { data.approvers = employeeIds.map((employeeId) => data.approvers.find((item) => item.employeeId === employeeId) ?? { employeeId, name: employeeId, hasAccount: false }); return done(); },
 
-    async listOrders() { return clone(data.orders.map(withMaterial)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); },
+    async listOrders(filter) { return clone(data.orders.filter((order) => !filter?.projectId || order.projectId === filter.projectId).map(withMaterial)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); },
     async getOrder(id) { const order = data.orders.find((item) => item.id === id); return clone(order ? withMaterial(order) : null); },
     async saveDraft(draft) {
       const existing = draft.id ? orderOf(draft.id) : null;
@@ -132,6 +132,7 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
     },
     async deleteDraft(id) { expect(orderOf(id), "draft"); data.orders = data.orders.filter((order) => order.id !== id); return done(); },
     async listPayments(orderId) { return clone(data.payments.filter((payment) => payment.orderId === orderId)); },
+    async listPaymentsFor(orderIds) { const wanted = new Set(orderIds); return clone(data.payments.filter((payment) => wanted.has(payment.orderId))); },
     async listPendingPayments() { return clone(data.payments.filter((payment) => payment.status === "requested" || payment.status === "approved")); },
     async listEvents(orderId) { return clone(data.events.filter((event) => event.orderId === orderId)); },
 
