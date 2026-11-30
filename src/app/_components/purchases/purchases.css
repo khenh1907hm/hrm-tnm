@@ -74,7 +74,7 @@
 .ap-chain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ap-step { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .ap-step.skipped { opacity: .6; }
-.ap-step.signed { border-color: var(--ok-bg); background: color-mix(in srgb, var(--ok-bg) 45%, transparent); }
+.ap-step.signed { border-color: var(--ok-bg); background: var(--ok-bg); background: color-mix(in srgb, var(--ok-bg) 45%, transparent); }
 .ap-step.returned { border-color: var(--bad); }
 .ap-step.mine { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
 .ap-seq { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); font-weight: 700; }
@@ -95,7 +95,7 @@
 /* Chia % thanh toán: tạm ứng + trước nhận hàng (nhập %), sau nhận hàng tự tính */
 .po-split { display: grid; gap: 6px; }
 .po-split-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 110px 140px; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-.po-split-row.is-on { border-color: var(--accent, #2563eb); background: color-mix(in srgb, var(--accent, #2563eb) 6%, transparent); }
+.po-split-row.is-on { border-color: var(--accent, #2563eb); background: var(--brand-soft, #eff6ff); background: color-mix(in srgb, var(--accent, #2563eb) 6%, transparent); }
 .po-split-row.is-auto { cursor: default; background: var(--soft); }
 .po-split-row.is-bad { border-color: var(--bad, #dc2626); }
 .po-split-row > input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }

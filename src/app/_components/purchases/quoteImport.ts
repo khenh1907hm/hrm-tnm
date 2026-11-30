@@ -1,6 +1,7 @@
 "use client";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import { finalQuotePrice, parseQuoteRows, type QuoteData } from "../../../modules/purchases/quoteParse";
+import { loadPdfjs } from "../../../lib/pdfjs";
 
 /**
  * Đọc báo giá NCC: (1) PDF có chữ → dò ngay trên máy, không tốn gì; (2) không chắc / bản scan / ảnh → nhờ Gemini ở máy chủ.
@@ -13,8 +14,7 @@ type TextItem = { str: string; transform: number[] };
 
 /** Chữ của PDF xếp thành dòng (cùng tung độ), mỗi dòng các ô theo hoành độ. */
 async function pdfRows(file: Blob): Promise<{ rows: string[][]; images: string[] }> {
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
+  const pdfjs = await loadPdfjs();
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
   const pdf = await task.promise;
   try {
@@ -48,6 +48,23 @@ async function pdfRows(file: Blob): Promise<{ rows: string[][]; images: string[]
   } finally {
     await task.destroy();
   }
+}
+
+/** Nguyên tệp PDF dạng data URL: dự phòng khi trình duyệt không chạy được PDF.js, gửi thẳng cho AI đọc. */
+const MAX_PDF_BYTES = 4_000_000;
+async function pdfData(file: Blob): Promise<string> {
+  if (file.size > MAX_PDF_BYTES) throw new Error("Trình duyệt này không tự đọc được PDF và tệp lớn hơn 4 MB nên không gửi AI được. Dùng Chrome / Edge mới hơn hoặc chụp ảnh báo giá để tải lên.");
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^;]*;/, "data:application/pdf;"));
+    reader.onerror = () => reject(new Error("Không đọc được tệp PDF."));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Chữ trong PDF; null khi trình duyệt (vd. Chrome cũ trên Windows 7) không chạy được PDF.js. */
+async function pdfRowsSafe(file: Blob): Promise<{ rows: string[][]; images: string[] } | null> {
+  try { return await pdfRows(file); } catch (error) { console.warn("PDF.js không chạy được, gửi nguyên PDF cho AI", error); return null; }
 }
 
 async function imageData(file: Blob): Promise<string> {
@@ -85,7 +102,7 @@ export function normalizeAi(raw: unknown): QuoteData {
   };
 }
 
-async function askAiRaw(payload: { text?: string; images?: string[]; purpose?: "contract" }): Promise<unknown> {
+async function askAiRaw(payload: { text?: string; images?: string[]; pdf?: string; purpose?: "contract" }): Promise<unknown> {
   const client = getSupabaseClient();
   const token = client ? (await client.auth.getSession()).data.session?.access_token : null;
   if (!token) throw new Error("Cần đăng nhập để nhờ AI đọc báo giá.");
@@ -94,7 +111,7 @@ async function askAiRaw(payload: { text?: string; images?: string[]; purpose?: "
   if (!response.ok || !result?.ok) throw new Error(result?.error ?? "AI chưa đọc được báo giá.");
   return result.data;
 }
-const askAi = async (payload: { text?: string; images?: string[] }) => normalizeAi(await askAiRaw(payload));
+const askAi = async (payload: { text?: string; images?: string[]; pdf?: string }) => normalizeAi(await askAiRaw(payload));
 
 /** Chứng từ khách hàng cho Confirm Contract: báo giá TNM gửi khách, hoặc PO / hợp đồng khách gửi TNM. */
 export type CustomerDoc = {
@@ -115,7 +132,9 @@ function normalizeCustomer(raw: unknown): CustomerDoc {
 export async function readCustomerDoc(file: File): Promise<{ data: CustomerDoc; source: "text" | "ai" }> {
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
   if (!isPdf) return { data: normalizeCustomer(await askAiRaw({ images: [await imageData(file)], purpose: "contract" })), source: "ai" };
-  const { rows, images } = await pdfRows(file);
+  const read = await pdfRowsSafe(file);
+  if (!read) return { data: normalizeCustomer(await askAiRaw({ pdf: await pdfData(file), purpose: "contract" })), source: "ai" };
+  const { rows, images } = read;
   const all = rows.map((cells) => cells.join(" ")).join("\n");
   const parsed = parseQuoteRows(rows);
   const isQuote = /b[aá]o\s*gi[aá]|quotation/i.test(all);
@@ -138,7 +157,9 @@ export async function readCustomerDoc(file: File): Promise<{ data: CustomerDoc; 
 export async function readQuote(file: File): Promise<QuoteReadResult> {
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
   if (!isPdf) return { data: await askAi({ images: [await imageData(file)] }), source: "ai", problems: [] };
-  const { rows, images } = await pdfRows(file);
+  const read = await pdfRowsSafe(file);
+  if (!read) return { data: await askAi({ pdf: await pdfData(file) }), source: "ai", problems: [] };
+  const { rows, images } = read;
   const parsed = parseQuoteRows(rows);
   // Chỉ cần giá cuối cùng: dò được tên NCC và tổng cộng / tổng trước thuế là đủ, không cần đọc từng dòng
   const final = finalQuotePrice(parsed);

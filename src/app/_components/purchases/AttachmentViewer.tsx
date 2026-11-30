@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import type { Attachment, AttachmentApi } from "./purchaseFiles";
 import { downloadBytes } from "./FormExport";
+import { loadPdfjs } from "../../../lib/pdfjs";
 
 const isPdf = (name: string) => /\.pdf$/i.test(name);
 const isImage = (name: string) => /\.(png|jpe?g|webp|gif|bmp)$/i.test(name);
@@ -12,8 +13,7 @@ type Page = { url: string; width: number; height: number };
 
 /** Mỗi trang PDF (kể cả bản scan) vẽ thành một ảnh để xem / tải riêng từng trang. */
 async function pdfPages(bytes: Uint8Array, onPage: (page: Page, index: number, total: number) => void) {
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
+  const pdfjs = await loadPdfjs();
   const task = pdfjs.getDocument({ data: bytes.slice() });
   const pdf = await task.promise;
   try {

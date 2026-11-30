@@ -477,7 +477,7 @@ fieldset.field legend{font-weight:600;font-size:13px;margin-bottom:6px;color:var
 .preview-region.tone-print{border-style:dashed;pointer-events:none}
 .preview-region:hover{box-shadow:0 0 0 2px var(--tone)}
 .preview-region.is-dim{opacity:.25}
-.preview-region.is-active{opacity:1;z-index:2;border-width:3px;background:color-mix(in srgb,var(--tone) 35%,transparent);box-shadow:0 0 0 4px color-mix(in srgb,var(--tone) 35%,transparent)}
+.preview-region.is-active{opacity:1;z-index:2;border-width:3px;background:rgba(37,99,235,.2);background:color-mix(in srgb,var(--tone) 35%,transparent);box-shadow:0 0 0 4px color-mix(in srgb,var(--tone) 35%,transparent)}
 .preview-region.tone-print.is-active{background:transparent}
 .preview-region-label{position:absolute;left:0;bottom:100%;transform-origin:0 100%;white-space:nowrap;background:var(--tone);color:#fff;font:600 12px/1.4 system-ui,sans-serif;padding:1px 6px;border-radius:4px 4px 4px 0;pointer-events:none}
 .profile-editor .preview-flash{background:rgba(255,196,0,.3);box-shadow:0 0 0 3px rgba(255,196,0,.6);border-radius:6px}
@@ -691,3 +691,9 @@ details.ai-setup>[role=status]{padding:8px 14px 0}
 .active-switch.off .active-switch-track { background: #ef4444; }
 .ctype-modal{max-width:720px;margin-top:10vh}.ctype-modal .type-edit-form{padding:16px 20px}
 .ctype-modal .type-edit-form{border-top:0;margin-top:0}.ctype-modal .type-edit-form>.check-field{grid-column:1/-1}.ctype-modal .type-edit-form>.button{min-height:40px}
+
+/* Màn hình nhỏ: ô nhập / chọn / ảnh không được rộng hơn khung chứa (option dài như tên dự án làm select giãn ra) */
+input, select, textarea, img { max-width: 100%; }
+select { text-overflow: ellipsis; }
+.form-grid > *, .modal-card > * { min-width: 0; }
+@media (max-width: 860px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }

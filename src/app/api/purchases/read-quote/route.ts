@@ -41,11 +41,14 @@ export async function POST(request: Request) {
   if (!(await authorized(request))) return Response.json({ ok: false, error: "Cần đăng nhập." }, { status: 401 });
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return Response.json({ ok: false, error: "Máy chủ chưa cấu hình Gemini (GEMINI_API_KEY)." }, { status: 503 });
-  let body: { text?: unknown; images?: unknown; purpose?: unknown };
+  let body: { text?: unknown; images?: unknown; pdf?: unknown; purpose?: unknown };
   try { body = await request.json() as typeof body; } catch { return Response.json({ ok: false, error: "Dữ liệu gửi lên không hợp lệ." }, { status: 400 }); }
   const text = typeof body.text === "string" ? body.text.slice(0, 60_000) : "";
   const images = Array.isArray(body.images) ? body.images.filter((item): item is string => typeof item === "string").slice(0, 3) : [];
-  if (!text.trim() && !images.length) return Response.json({ ok: false, error: "Không có nội dung để đọc." }, { status: 400 });
+  // Nguyên tệp PDF (trình duyệt cũ không tách được chữ): Gemini đọc thẳng PDF
+  const pdf = typeof body.pdf === "string" ? body.pdf.match(/^data:application\/pdf;base64,(.+)$/)?.[1] ?? "" : "";
+  if (pdf.length > 6_000_000) return Response.json({ ok: false, error: "Tệp PDF quá lớn." }, { status: 413 });
+  if (!text.trim() && !images.length && !pdf) return Response.json({ ok: false, error: "Không có nội dung để đọc." }, { status: 400 });
   if (images.some((item) => item.length > 6_000_000)) return Response.json({ ok: false, error: "Ảnh quá lớn." }, { status: 413 });
 
   const parts: Record<string, unknown>[] = [{ text: body.purpose === "contract" ? CONTRACT_PROMPT : PROMPT }];
@@ -54,6 +57,7 @@ export async function POST(request: Request) {
     const match = image.match(/^data:(image\/(?:png|jpeg));base64,(.+)$/);
     if (match) parts.push({ inline_data: { mime_type: match[1], data: match[2] } });
   }
+  if (pdf) parts.push({ inline_data: { mime_type: "application/pdf", data: pdf } });
   const model = process.env.GEMINI_QUOTE_MODEL?.trim() || process.env.GEMINI_VISION_MODEL?.trim() || "gemini-flash-lite-latest";
   let response: Response;
   try {

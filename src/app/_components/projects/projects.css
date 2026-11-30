@@ -1,5 +1,7 @@
 /* Phân hệ Dự án. Màu chỉ dùng token trong globals.css (docs/design-system.md). */
-.pj-page { display: grid; gap: 16px; }
+.pj-page { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+/* Bảng / thanh công cụ rộng không được đẩy cả trang giãn ngang trên màn hình nhỏ */
+.pj-page > *, .pj-section > *, .panel > * { min-width: 0; }
 .pj-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .pj-toolbar input[type="search"], .pj-toolbar select, .pj-toolbar input[type="date"], .pj-toolbar input[type="month"] { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
 .pj-toolbar input[type="search"] { flex: 1; min-width: 200px; }

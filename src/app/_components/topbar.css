@@ -15,7 +15,7 @@
 .top-item:hover { background: var(--soft); }
 .top-item span { font-size: 13px; overflow-wrap: anywhere; }
 .top-item small { font-size: 12px; }
-.top-item.pending { border-color: var(--warn-bg); background: color-mix(in srgb, var(--warn-bg) 55%, transparent); }
+.top-item.pending { border-color: var(--warn-bg); background: var(--warn-bg); background: color-mix(in srgb, var(--warn-bg) 55%, transparent); }
 .top-item.unread { background: var(--soft); }
 .top-item.unread b::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); margin-right: 6px; vertical-align: middle; }
 .top-empty { margin: 4px 0; font-size: 13px; }

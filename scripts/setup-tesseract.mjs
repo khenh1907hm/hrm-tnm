@@ -20,6 +20,10 @@ await mkdir(tessdataDir, { recursive: true });
 await copyFile(workerSource, workerTarget);
 await mkdir(dirname(pdfWorkerTarget), { recursive: true });
 await copyFile(pdfWorkerSource, pdfWorkerTarget);
+// Bản legacy (có polyfill) cho trình duyệt cũ như Chrome 109 trên Windows 7: app dùng bản này để đọc PDF
+const pdfLegacyTarget = join(root, "public", "pdfjs", "legacy", "pdf.worker.min.mjs");
+await mkdir(dirname(pdfLegacyTarget), { recursive: true });
+await copyFile(join(root, "node_modules", "pdfjs-dist", "legacy", "build", "pdf.worker.min.mjs"), pdfLegacyTarget);
 for (const file of await readdir(coreSource)) {
   if (/^tesseract-core.*\.(?:js|wasm)$/.test(file)) await copyFile(join(coreSource, file), join(coreTarget, file));
 }

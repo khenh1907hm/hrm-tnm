@@ -1,4 +1,5 @@
 import { createWorker, PSM, type Worker } from "tesseract.js";
+import { loadPdfjs } from "../../lib/pdfjs";
 
 /** Số trang PDF đọc tối đa: thông tin chứng chỉ nằm ở 1–2 trang đầu (hợp đồng bảo hiểm có hạn ở trang 2). */
 const MAX_PDF_PAGES = 3;
@@ -32,8 +33,7 @@ async function imageToCanvases(file: Blob): Promise<HTMLCanvasElement[]> {
 
 /** Vẽ các trang đầu của PDF ra ảnh, đúng chiều xoay của trang (ảnh scan trong PDF hay lưu nằm ngang rồi xoay khi hiển thị). */
 async function pdfToCanvases(file: Blob): Promise<HTMLCanvasElement[]> {
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
+  const pdfjs = await loadPdfjs();
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
   const pdf = await task.promise;
   try {
