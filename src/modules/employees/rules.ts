@@ -8,11 +8,14 @@ import type { EmployeeInput } from "./types";
 export function validateEmployee(input: EmployeeInput, today: string, existing: { code: string; cccd: string; phone: string; id?: string; archivedAt?: string | null }[] = [], excludeId?: string, commanderIds: string[] = ["cmd-1", "cmd-2"]): { value: EmployeeInput; errors: Issue[]; warnings: Issue[] } {
   // SĐT không bắt buộc: bỏ trống vẫn tạo được hồ sơ, có nhập thì phải đúng định dạng
   const phoneResult = validatePhone(input.phone, false);
-  const value = { ...input, code: input.code.trim().toUpperCase(), companyStartDate: input.companyStartDate?.trim() || null, name: validateName(input.name).value, phone: phoneResult.value ?? normalizePhone(input.phone) };
+  // Email không bắt buộc: bỏ trống được, có nhập thì phải đúng định dạng (lưu chữ thường, bỏ khoảng trắng)
+  const email = (input.email ?? "").trim().toLowerCase();
+  const value = { ...input, email, code: input.code.trim().toUpperCase(), companyStartDate: input.companyStartDate?.trim() || null, name: validateName(input.name).value, phone: phoneResult.value ?? normalizePhone(input.phone) };
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
   const add = (items: Issue[]) => items.forEach((item) => (item.severity === "error" ? errors : warnings).push(item));
   if (!/^TNM\d{3,5}$/.test(value.code)) errors.push(issue("EMP_CODE_INVALID", "code"));
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) errors.push(issue("EMAIL_INVALID", "email"));
   if (existing.some((employee) => employee.code === value.code && employee.id !== excludeId)) errors.push(issue("EMP_CODE_DUPLICATE", "code"));
   add(validateName(input.name).issues);
   if (!isValidISODate(input.dob)) errors.push(issue("DATE_INVALID", "dob"));

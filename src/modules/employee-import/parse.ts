@@ -6,11 +6,11 @@ import { POSITIONS, type EmployeeInput, type EmploymentStatus, type Position } f
 /** Giá trị ô sau khi đã gỡ lớp vỏ của ExcelJS (công thức, chữ định dạng, liên kết). */
 export type PlainCell = string | number | boolean | Date | null;
 
-export const IMPORT_FIELDS = ["code", "name", "dob", "gender", "cccd", "phone", "home", "address", "currentAddress", "position", "group", "startDate", "companyStartDate", "status", "endDate"] as const;
+export const IMPORT_FIELDS = ["code", "name", "dob", "gender", "cccd", "phone", "email", "home", "address", "currentAddress", "position", "group", "startDate", "companyStartDate", "status", "endDate"] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
 
 export const IMPORT_FIELD_LABELS: Record<ImportField, string> = {
-  code: "Mã NV", name: "Họ và tên", dob: "Ngày sinh", gender: "Giới tính", cccd: "Số CCCD", phone: "Số điện thoại",
+  code: "Mã NV", name: "Họ và tên", dob: "Ngày sinh", gender: "Giới tính", cccd: "Số CCCD", phone: "Số điện thoại", email: "Email",
   home: "Nguyên quán", address: "Địa chỉ thường trú", currentAddress: "Nơi ở hiện tại", position: "Chức danh",
   group: "Nhóm ATLĐ", startDate: "Ngày làm nghề", companyStartDate: "Ngày vào TNM", status: "Tình trạng", endDate: "Ngày nghỉ việc",
 };
@@ -26,6 +26,7 @@ const HEADER_ALIASES: Record<ImportField, readonly string[]> = {
   gender: ["gioi tinh", "gt", "phai"],
   cccd: ["so cccd", "cccd", "can cuoc", "can cuoc cong dan", "so can cuoc", "cccd/cmnd", "cmnd/cccd", "so cmnd/cccd"],
   phone: ["so dien thoai", "dien thoai", "sdt", "so dt", "dt", "di dong"],
+  email: ["email", "e-mail", "e mail", "mail", "thu dien tu", "dia chi email"],
   home: ["nguyen quan", "que quan", "que"],
   address: ["dia chi thuong tru", "thuong tru", "noi thuong tru", "ho khau thuong tru", "dia chi"],
   currentAddress: ["noi o hien tai", "dia chi hien tai", "cho o hien tai", "tam tru"],
@@ -210,10 +211,12 @@ export function parseRow(row: readonly PlainCell[], columns: ColumnMap, rowNumbe
   const cells = row.map(cellText);
   if (errors.length || !dob || !startDate || !gender || !position || !status) return { rowNumber, cells, input: null, errors, notes };
   const currentAddress = cellText(get("currentAddress"));
+  const email = cellText(get("email")).trim().toLowerCase();
   const input: EmployeeInput = {
     code, name, dob, gender, cccd, phone,
     home: cellText(get("home")), address: cellText(get("address")),
     ...(currentAddress ? { currentAddress } : {}),
+    ...(email ? { email } : {}),
     position, group, startDate, companyStartDate, emergencyContactId: null, status, endDate: status === "resigned" ? endDate : null,
   };
   return { rowNumber, cells, input, errors, notes };

@@ -363,6 +363,7 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
     gender: selected.gender,
     cccd,
     phone: selected.phone,
+    email: selected.email ?? "",
     home: selected.home,
     address: selected.address,
     currentAddress: selected.currentAddress ?? "",

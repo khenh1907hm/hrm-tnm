@@ -308,6 +308,7 @@ export function EmployeeFormModal(props: { app: App; actor: Actor; editing: Empl
 
             <Field label="Nguyên quán" name="home" value={form.home} error={errors.home} fromOcr={ocrFilledFields.has("home")} onChange={(value) => { setForm({ ...form, home: value }); markOcrFieldTouched("home"); }} />
             <Field label="Điện thoại" name="phone" value={form.phone} error={errors.phone} fromOcr={ocrFilledFields.has("phone")} onChange={(value) => { setForm({ ...form, phone: value }); markOcrFieldTouched("phone"); }} />
+            <Field label="Email (không bắt buộc)" name="email" type="email" value={form.email ?? ""} error={errors.email} onChange={(value) => setForm({ ...form, email: value })} />
             <Field label="Địa chỉ thường trú" name="address" value={form.address} error={errors.address} fromOcr={ocrFilledFields.has("address")} onChange={(value) => { setForm({ ...form, address: value }); markOcrFieldTouched("address"); }} />
             <Field label="Địa chỉ hiện tại" name="currentAddress" value={form.currentAddress ?? ""} error={errors.currentAddress} fromOcr={ocrFilledFields.has("currentAddress")} onChange={(value) => { setForm({ ...form, currentAddress: value }); markOcrFieldTouched("currentAddress"); }} />
           </div>

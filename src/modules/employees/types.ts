@@ -6,6 +6,8 @@ export type Position = (typeof POSITIONS)[number];
 export type EmploymentStatus = "active" | "on_leave" | "inactive" | "resigned";
 export type EmployeeInput = {
   code: string; name: string; dob: string; gender: Gender; cccd: string; phone: string;
+  /** Email cá nhân / công việc, không bắt buộc (dùng khi kéo dữ liệu, gửi thông báo). */
+  email?: string;
   home: string; address: string; currentAddress?: string; position: Position; group: number | null;
   /** Ngày bắt đầu làm nghề — dùng để tính kinh nghiệm. */
   startDate: string;

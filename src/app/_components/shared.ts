@@ -10,7 +10,7 @@ export type SignatureRow = import("../../modules/signatures/types").Signature;
 export type ExpiringCertificateRow = { id: string; employeeId: string; employeeName?: string; employeeCode?: string; number: string; expiryDate: string; reminderSendDate: string; reminderSent: boolean; reminderSentDate?: string | null; type: string; displayName?: string; daysLeft: number; group: string };
 
 export const emptyEmployee: EmployeeInput = {
-  code: "", name: "", dob: "", gender: "Nam", cccd: "", phone: "", home: "", address: "", currentAddress: "",
+  code: "", name: "", dob: "", gender: "Nam", cccd: "", phone: "", email: "", home: "", address: "", currentAddress: "",
   position: "Nhân viên hiện trường", group: null, startDate: "", emergencyContactId: null, status: "active", endDate: null,
   photo: null,
 };

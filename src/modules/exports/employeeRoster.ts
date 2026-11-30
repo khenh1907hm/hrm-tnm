@@ -68,6 +68,7 @@ export async function buildEmployeeRosterWorkbook(data: RosterData): Promise<Uin
     { header: "Ngày sinh", key: "dob", width: 12, date: true },
     { header: "Số CCCD", key: "cccd", width: 15 },
     { header: "Điện thoại", key: "phone", width: 13 },
+    { header: "Email", key: "email", width: 26 },
     { header: "Quê quán", key: "home", width: 30 },
     { header: "Nơi thường trú", key: "address", width: 36 },
     { header: "Địa chỉ hiện tại", key: "currentAddress", width: 36 },
@@ -92,7 +93,7 @@ export async function buildEmployeeRosterWorkbook(data: RosterData): Promise<Uin
       ...(tones.includes("warn") ? [`${tones.filter((tone) => tone === "warn").length} sắp hết hạn`] : []),
     ];
     const row = sheet.addRow({
-      no: index + 1, code: employee.code, name: employee.name, gender: employee.gender, dob: toDate(employee.dob), cccd: employee.cccd, phone: employee.phone,
+      no: index + 1, code: employee.code, name: employee.name, gender: employee.gender, dob: toDate(employee.dob), cccd: employee.cccd, phone: employee.phone, email: employee.email ?? "",
       home: employee.home, address: employee.address, currentAddress: employee.currentAddress || employee.address, position: employee.position,
       group: employee.group ?? "", startDate: toDate(employee.startDate), companyStartDate: toDate(employee.companyStartDate ?? null), status: employee.archivedAt ? "Đã lưu trữ" : STATUS[employee.status], endDate: toDate(employee.endDate),
       health: problems.length ? problems.join("; ") : "Đầy đủ, còn hạn",
