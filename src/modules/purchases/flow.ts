@@ -148,7 +148,7 @@ export type PurchaseAction =
  * Người lập: sửa và lập đơn khi nháp / bị từ chối; đặt hàng, đề nghị chi, nhận hàng, hoàn tất. Sếp: duyệt đơn, duyệt khoản chi,
  * và làm được mọi việc của người lập trừ sửa đơn. Kế toán (payer): chi khoản đã duyệt. Hủy: người lập trước khi đặt hàng, sếp hoặc Admin khi chưa xong.
  */
-export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterId"> & Partial<Pick<PurchaseOrder, "usesChain" | "advanceRequired" | "prepayRequired" | "poIssuedAt" | "supplierAcceptedAt" | "stockedAt" | "docsCollectedAt">>, me: { userId: string; isAdmin: boolean; isProjectLead?: boolean; isPoIssuer?: boolean; /** Giai đoạn người xem làm được theo phòng ban được giao (purchase_stage_permissions). */ stages?: ReadonlySet<EnforcedStage> } & PurchaseRoles, payments: readonly (Pick<PurchasePayment, "status"> & Partial<Pick<PurchasePayment, "kind" | "usesChain">>)[] = []): Set<PurchaseAction> {
+export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterId"> & Partial<Pick<PurchaseOrder, "usesChain" | "advanceRequired" | "advancePct" | "prepayPct" | "prepayRequired" | "poIssuedAt" | "supplierAcceptedAt" | "stockedAt" | "docsCollectedAt">>, me: { userId: string; isAdmin: boolean; isProjectLead?: boolean; isPoIssuer?: boolean; /** Giai đoạn người xem làm được theo phòng ban được giao (purchase_stage_permissions). */ stages?: ReadonlySet<EnforcedStage> } & PurchaseRoles, payments: readonly (Pick<PurchasePayment, "status"> & Partial<Pick<PurchasePayment, "kind" | "usesChain">>)[] = []): Set<PurchaseAction> {
   const actions = new Set<PurchaseAction>();
   const mine = order.requesterId === me.userId;
   const handler = mine || me.isApprover || me.isAdmin;
@@ -170,7 +170,9 @@ export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterI
       const terms = order.advanceRequired !== undefined;
       if ((!terms || order.advanceRequired) && !poBlock(order)) actions.add("requestAdvance");
       if ((!terms || order.prepayRequired) && status !== "received") actions.add("requestPrepayment");
-      if (!paymentTimingIssue({ status, ...(order.usesChain !== undefined ? { usesChain: order.usesChain } : {}), ...(order.docsCollectedAt !== undefined ? { docsCollectedAt: order.docsCollectedAt } : {}) }, "final")) actions.add("requestFinal");
+      if (!paymentTimingIssue({ status, ...(order.usesChain !== undefined ? { usesChain: order.usesChain } : {}), ...(order.docsCollectedAt !== undefined ? { docsCollectedAt: order.docsCollectedAt } : {}) }, "final")
+        // Phần sau nhận hàng = 0% (đã trả hết trước) thì không có đề nghị thanh toán sau nhận hàng (đơn cũ chưa ghi điều kiện: vẫn cho)
+        && (order.advanceRequired === undefined || paymentSplit(order).final > 0)) actions.add("requestFinal");
     }
   }
   if ((handler || me.isProjectLead || may("received")) && (status === "ordered" || (status === "received" && !order.stockedAt)) && !receiveBlock(order, payments)) actions.add("receive");
@@ -318,7 +320,7 @@ export const PATH_LABELS: Record<PathKey, string> = {
  */
 export const payBeforeDelivery = (order: Partial<Pick<PurchaseOrder, "prepayRequired">>) => Boolean(order.prepayRequired);
 
-type Terms = Partial<Pick<PurchaseOrder, "advanceRequired" | "advancePct" | "prepayRequired" | "prepayPct">>;
+type Terms = Partial<Pick<PurchaseOrder, "advanceRequired" | "advancePct" | "prepayRequired" | "prepayPct" | "paymentDueMode" | "paymentDueDays">>;
 const round2 = (value: number) => Math.round(value * 100) / 100;
 /**
  * Chia 100% giá trị đơn thành 3 phần: tạm ứng, thanh toán trước khi nhận hàng, thanh toán sau khi nhận hàng.
@@ -336,7 +338,27 @@ export function termsIssue(order: Terms): string | null {
   if (order.prepayRequired && order.prepayPct !== undefined && !(order.prepayPct !== null && order.prepayPct > 0 && order.prepayPct <= 100)) return "PO_PREPAY_PCT";
   const split = paymentSplit(order);
   if (round2(split.advance + split.prepay) > 100) return "PO_TERMS_OVER_100";
+  if (split.final > 0 && order.paymentDueMode === "days" && !(order.paymentDueDays && Number.isInteger(order.paymentDueDays) && order.paymentDueDays > 0 && order.paymentDueDays <= 365)) return "PO_DUE_DAYS";
   return null;
+}
+/** Quy định Thiên Nhật Minh về hạn thanh toán (ghi chú trên form và PO). */
+export const TNM_PAYMENT_RULE = "Quy định Thiên Nhật Minh: đủ hóa đơn, chứng từ trong tháng (từ ngày 1 đến cuối tháng) thì chi vào ngày 15 tháng sau.";
+/**
+ * Hạn thanh toán phần sau nhận hàng (yyyy-mm-dd), tính từ ngày thu đủ chứng từ (giờ Việt Nam):
+ * quy định TNM → ngày 15 tháng sau (giữ nguyên ngày 15 kể cả cuối tuần / lễ); "sau n ngày" → ngày đủ chứng từ + n. Chưa đủ chứng từ → null.
+ */
+export function paymentDueDate(order: Partial<Pick<PurchaseOrder, "paymentDueMode" | "paymentDueDays" | "docsCollectedAt">>): string | null {
+  if (!order.docsCollectedAt) return null;
+  const anchor = new Date(new Date(order.docsCollectedAt).getTime() + 7 * 3_600_000); // giờ Việt Nam
+  const y = anchor.getUTCFullYear(), m = anchor.getUTCMonth(), d = anchor.getUTCDate();
+  const due = order.paymentDueMode === "days" && order.paymentDueDays && order.paymentDueDays > 0
+    ? new Date(Date.UTC(y, m, d + order.paymentDueDays))
+    : new Date(Date.UTC(y, m + 1, 15));
+  return due.toISOString().slice(0, 10);
+}
+/** Cách tính hạn thanh toán, viết gọn. */
+export function paymentDueLabel(order: Partial<Pick<PurchaseOrder, "paymentDueMode" | "paymentDueDays">>): string {
+  return order.paymentDueMode === "days" && order.paymentDueDays ? `sau ${order.paymentDueDays} ngày kể từ khi đủ chứng từ` : "ngày 15 tháng sau (quy định TNM)";
 }
 const pctText = (value: number) => `${value.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`;
 export function paymentTermsLabel(order: Terms): string {
@@ -344,7 +366,7 @@ export function paymentTermsLabel(order: Terms): string {
   const parts = [
     split.advance ? `Tạm ứng ${pctText(split.advance)}` : "Không tạm ứng",
     ...(split.prepay ? [`Trước nhận hàng ${pctText(split.prepay)}`] : []),
-    ...(split.final ? [`Sau nhận hàng ${pctText(split.final)}`] : []),
+    ...(split.final ? [`Sau nhận hàng ${pctText(split.final)} (${order.paymentDueMode === "days" && order.paymentDueDays ? `${order.paymentDueDays} ngày` : "chi ngày 15 tháng sau"})`] : []),
   ];
   return parts.join(" · ");
 }

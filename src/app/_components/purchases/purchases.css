@@ -109,6 +109,15 @@
   .po-split-row { grid-template-columns: 22px minmax(0, 1fr) auto; }
   .po-split-money { grid-column: 2 / -1; text-align: left; }
 }
+/* Hạn thanh toán phần sau nhận hàng */
+.po-due { display: grid; gap: 6px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; }
+.po-due-label { font-weight: 600; font-size: 13px; }
+.po-due-opt { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 4px 2px; }
+.po-due-opt > input { margin-top: 4px; width: 16px; height: 16px; flex: none; }
+.po-due-opt span { display: grid; gap: 2px; }
+.po-due-opt small { color: var(--muted); }
+.po-due-opt.is-on b { color: var(--brand); }
+.po-due-opt b input { width: 70px; margin: 0 6px; text-align: right; }
 .po-terms-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
 .ap-chain-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ap-chain-head > span { display: inline-flex; align-items: center; gap: 6px; }

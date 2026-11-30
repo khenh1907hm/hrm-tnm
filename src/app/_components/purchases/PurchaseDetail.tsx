@@ -7,7 +7,7 @@ import { ArrowLeft, Check, FolderCheck, PackageCheck, Pencil, Send, Truck, Wareh
 import { formatVnd } from "../../../modules/projects/cost";
 import { systemClock, todayVN } from "../../../lib/clock";
 import type { Project } from "../../../modules/projects/types";
-import { allowedActions, lineTotal, nextHint, orderBlock, orderPath, paymentIssue, paymentSplit, receiveBlock, paymentSummary, stageDepartmentLabel, type EnforcedStage, type PathKey, type StageDepartments } from "../../../modules/purchases/flow";
+import { allowedActions, lineTotal, nextHint, orderBlock, orderPath, paymentDueDate, paymentDueLabel, paymentIssue, paymentSplit, receiveBlock, paymentSummary, stageDepartmentLabel, type EnforcedStage, type PathKey, type StageDepartments } from "../../../modules/purchases/flow";
 import { OrderProgress } from "./OrderProgress";
 import { projectOrderPath, routePath } from "../routes";
 import { StepDetail } from "./StepDetail";
@@ -137,10 +137,22 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
     </>;
     if (key === "po" || key === "ordered") return <p className="po-terms-line">NCC: <b>{order.supplier || "—"}</b>{supplierInfo ? ` · ${supplierInfo}` : ""} · Giao dự kiến {dmy(order.expectedDelivery)}{order.deliveryAddress ? ` · Giao tới ${deliveryText(order.deliveryAddress)}` : ""}</p>;
     if (key === "received" || key === "stocked") return itemsTable;
+    // Hạn thanh toán phần sau nhận hàng: tính từ ngày đủ chứng từ (quy định TNM: ngày 15 tháng sau, hoặc sau n ngày)
+    const dueLine = (() => {
+      if (paymentSplit(order).final <= 0) return null;
+      const due = paymentDueDate(order);
+      const today = todayVN(systemClock);
+      const left = due ? Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000) : null;
+      return <p className="po-terms-line">Hạn thanh toán: {due
+        ? <><b className={left !== null && left < 0 ? "bad-text" : left !== null && left <= 3 ? "warn-text" : undefined}>{dmy(due)}</b>{left !== null && left < 0 ? ` (quá hạn ${-left} ngày)` : left === 0 ? " (hôm nay)" : left !== null ? ` (còn ${left} ngày)` : ""}</>
+        : <span className="muted">tính khi đủ hóa đơn, chứng từ</span>} · <small className="muted">{paymentDueLabel(order)}</small></p>;
+    })();
+    if (key === "docs") return dueLine;
     const kind = PAY_KIND[key];
     if (!kind) return null;
     const list = payments.filter((payment) => payment.kind === kind);
     return <>
+      {kind === "final" && dueLine}
       <p className="po-terms-line">Đã chi tạm ứng {formatVnd(summary.advance)} · Đã chi thanh toán {formatVnd(summary.prepayment + summary.final)} · Chờ duyệt / chờ chi {formatVnd(summary.pending)} · <b>Còn phải trả {formatVnd(summary.remaining)}</b></p>
       {!list.length ? <p className="muted">Chưa có đề nghị nào ở bước này.</p> : (
         <div className="table-scroll">

@@ -29,7 +29,9 @@ async function runDeliveryReminders(request: Request): Promise<void> {
   try {
     const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data } = await admin.rpc("purchase_delivery_reminders");
-    if (Number(data) > 0) await fetch(new URL("/api/notifications/approvals", request.url), { headers: { authorization: `Bearer ${secret}` } }).catch(() => undefined);
+    // Nhắc hạn thanh toán phần sau nhận hàng (quy định TNM: ngày 15 tháng sau / sau n ngày) cho người lập và Kế toán
+    const { data: due } = await admin.rpc("purchase_payment_due_reminders");
+    if (Number(data) + Number(due ?? 0) > 0) await fetch(new URL("/api/notifications/approvals", request.url), { headers: { authorization: `Bearer ${secret}` } }).catch(() => undefined);
   } catch { /* không làm hỏng nhắc hạn chứng chỉ */ }
 }
 

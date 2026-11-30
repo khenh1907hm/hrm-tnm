@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { FileSearch, Plus, ShoppingCart, Sparkles, Trash2 } from "lucide-react";
 import { formatVnd } from "../../../modules/projects/cost";
 import type { Project } from "../../../modules/projects/types";
-import { draftIssue, estimateTotal, lineTotal, paymentSplit, paymentTermsLabel, termsIssue } from "../../../modules/purchases/flow";
+import { draftIssue, estimateTotal, lineTotal, paymentSplit, paymentTermsLabel, termsIssue, TNM_PAYMENT_RULE } from "../../../modules/purchases/flow";
 import type { PurchaseStore } from "../../../modules/purchases/store";
 import { PURCHASE_KIND_LABELS, type PurchaseDraft, type PurchaseKind, type PurchaseOrder } from "../../../modules/purchases/types";
 import { errorMessage, moneyInput, parseMoney, projectText } from "../projects/projectShared";
@@ -29,9 +29,9 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
   const start = props.initial;
   const [draft, setDraft] = useState<Omit<PurchaseDraft, "items">>(() => start
     ? { kind: start.kind, projectId: start.projectId, title: start.title, department: start.department, neededBy: start.neededBy, deliveryAddress: start.deliveryAddress, supplier: start.supplier, supplierContact: start.supplierContact, supplierAddress: start.supplierAddress, supplierPhone: start.supplierPhone, supplierEmail: start.supplierEmail, note: start.note, budgetCode: start.budgetCode,
-      advanceRequired: start.advanceRequired, advancePct: start.advancePct, prepayRequired: start.prepayRequired, prepayPct: start.prepayRequired ? start.prepayPct ?? paymentSplit(start).prepay : null }
+      advanceRequired: start.advanceRequired, advancePct: start.advancePct, prepayRequired: start.prepayRequired, prepayPct: start.prepayRequired ? start.prepayPct ?? paymentSplit(start).prepay : null, paymentDueMode: start.paymentDueMode ?? "tnm", paymentDueDays: start.paymentDueDays ?? null }
     : { kind: props.fixedKind ?? (props.defaultProjectId ? "project" : "office"), projectId: props.defaultProjectId ?? null, title: "", department: "", neededBy: null,
-      deliveryAddress: deliveryAddressFor(props.fixedKind ?? (props.defaultProjectId ? "project" : "office"), props.projects.find((project) => project.id === props.defaultProjectId) ?? null), supplier: "", supplierContact: "", supplierAddress: "", supplierPhone: "", supplierEmail: "", note: "", budgetCode: null, advanceRequired: false, advancePct: null, prepayRequired: false, prepayPct: null });
+      deliveryAddress: deliveryAddressFor(props.fixedKind ?? (props.defaultProjectId ? "project" : "office"), props.projects.find((project) => project.id === props.defaultProjectId) ?? null), supplier: "", supplierContact: "", supplierAddress: "", supplierPhone: "", supplierEmail: "", note: "", budgetCode: null, advanceRequired: false, advancePct: null, prepayRequired: false, prepayPct: null, paymentDueMode: "tnm", paymentDueDays: null });
   const [items, setItems] = useState<ItemDraft[]>(() => start?.items.map((item) => ({ id: item.id, name: item.name, spec: item.spec, unit: item.unit, quantity: item.quantity, unitPrice: item.unitPrice })) ?? [blankItem()]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,6 +68,9 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
         if (data.advancePct) { next.advanceRequired = true; next.advancePct = data.advancePct; fields.add("terms"); }
         // Báo giá ghi thanh toán trước giao: phần còn lại sau tạm ứng trả trước khi nhận hàng
         if (data.prepay) { next.prepayRequired = true; next.prepayPct = Math.max(0, 100 - (next.advanceRequired ? next.advancePct ?? 0 : 0)) || null; fields.add("terms"); }
+        // Báo giá ghi hạn thanh toán "30 ngày" (công nợ) → chọn "Sau 30 ngày"; không ghi thì giữ quy định TNM
+        const dueDays = /(?:thanh\s*to[aá]n|c[oô]ng\s*n[oợ]|payment|net)[^.;\n]{0,40}?(\d{1,3})\s*(?:ng[aà]y|days?)/i.exec(data.paymentTerms ?? "");
+        if (dueDays && Number(dueDays[1]) > 0 && Number(dueDays[1]) <= 365 && !/giao/i.test(dueDays[0])) { next.paymentDueMode = "days"; next.paymentDueDays = Number(dueDays[1]); fields.add("terms"); }
         return next;
       });
       // Chỉ lấy giá cuối cùng của báo giá: một dòng "Theo báo giá số …", chi tiết xem ở tệp báo giá đính kèm
@@ -264,6 +267,23 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
                     <span className="po-split-money">{over ? "—" : money(split.final)}</span>
                   </div>
                   {over && <p className="form-error" role="alert">{projectText("PO_TERMS_OVER_100")}</p>}
+                  {/* Hạn thanh toán phần sau nhận hàng: mặc định quy định TNM (ngày 15 tháng sau tháng đủ chứng từ), hoặc sau n ngày */}
+                  {!over && split.final > 0 && (
+                    <div className="po-due">
+                      <span className="po-due-label">Hạn thanh toán phần sau nhận hàng (tính từ ngày đủ hóa đơn, chứng từ)</span>
+                      <label className={`po-due-opt${draft.paymentDueMode !== "days" ? " is-on" : ""}`}>
+                        <input type="radio" name="po-due" checked={draft.paymentDueMode !== "days"} onChange={() => setDraft((current) => ({ ...current, paymentDueMode: "tnm", paymentDueDays: null }))} />
+                        <span><b>Theo quy định Thiên Nhật Minh: chi ngày 15 tháng sau</b><small>{TNM_PAYMENT_RULE} Ví dụ: đủ chứng từ ngày 03/12 hay 31/12 đều chi ngày 15/01.</small></span>
+                      </label>
+                      <label className={`po-due-opt${draft.paymentDueMode === "days" ? " is-on" : ""}`}>
+                        <input type="radio" name="po-due" checked={draft.paymentDueMode === "days"} onChange={() => setDraft((current) => ({ ...current, paymentDueMode: "days", paymentDueDays: current.paymentDueDays ?? 30 }))} />
+                        <span><b>Sau
+                          <input type="number" aria-label="Số ngày thanh toán" min={1} max={365} step={1} disabled={draft.paymentDueMode !== "days"} value={draft.paymentDueMode === "days" ? draft.paymentDueDays ?? "" : ""}
+                            onChange={(event) => set("paymentDueDays", event.target.value === "" ? null : Math.round(Number(event.target.value)))} />
+                          ngày</b><small>Theo thỏa thuận với NCC: tính từ ngày nhận đủ hóa đơn, chứng từ.</small></span>
+                      </label>
+                    </div>
+                  )}
                 </div>
               );
             })()}

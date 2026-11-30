@@ -509,6 +509,7 @@ fieldset.field legend{font-weight:600;font-size:13px;margin-bottom:6px;color:var
 .ai-setup-actions{display:flex;gap:8px}
 .ai-setup-problems{margin:0;padding-left:0;list-style:none;display:grid;gap:3px;font-size:13px}
 .warn-text{color:var(--warn)}
+.bad-text{color:var(--bad)}
 .ok-text{color:var(--ok);margin:0}
 
 /* Mở rộng ảnh phiếu */

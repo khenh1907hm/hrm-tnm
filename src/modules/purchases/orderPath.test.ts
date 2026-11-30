@@ -8,7 +8,7 @@ describe("orderPath: các bước của đơn theo điều kiện thanh toán", 
     const steps = orderPath({ status: "approved", usesChain: true, advanceRequired: false, prepayRequired: false }, []);
     expect(keys(steps)).toEqual(["draft", "submitted", "approved", "po", "ordered", "received", "stocked", "docs", "final", "final_pay", "completed"]);
     expect(steps.find((step) => step.key === "po")?.state).toBe("current");
-    expect(paymentTermsLabel({ advanceRequired: false, prepayRequired: false })).toBe("Không tạm ứng · Sau nhận hàng 100%");
+    expect(paymentTermsLabel({ advanceRequired: false, prepayRequired: false })).toBe("Không tạm ứng · Sau nhận hàng 100% (chi ngày 15 tháng sau)");
   });
 
   it("thanh toán trước khi nhận hàng + tạm ứng: có bước tạm ứng và trả trước, không có thanh toán cuối", () => {
@@ -21,7 +21,7 @@ describe("orderPath: các bước của đơn theo điều kiện thanh toán", 
   it("tạm ứng, phần còn lại thanh toán sau khi nhận hàng: có tạm ứng và thanh toán cuối, không có trả trước", () => {
     const steps = orderPath({ status: "approved", usesChain: true, advanceRequired: true, advancePct: 30, prepayRequired: false, poIssuedAt: "x", supplierAcceptedAt: "x" }, []);
     expect(keys(steps)).toEqual(["draft", "submitted", "approved", "po", "advance", "advance_pay", "ordered", "received", "stocked", "docs", "final", "final_pay", "completed"]);
-    expect(paymentTermsLabel({ advanceRequired: true, advancePct: 30, prepayRequired: false })).toBe("Tạm ứng 30% · Sau nhận hàng 70%");
+    expect(paymentTermsLabel({ advanceRequired: true, advancePct: 30, prepayRequired: false })).toBe("Tạm ứng 30% · Sau nhận hàng 70% (chi ngày 15 tháng sau)");
     expect(paymentTermsLabel({ advanceRequired: false, prepayRequired: true })).toBe("Không tạm ứng · Trước nhận hàng 100%");
   });
 

@@ -33,7 +33,7 @@ const orderFromRow = (row: Row): PurchaseOrder => ({
   poNo: str(row.po_no), poIssuedAt: strOrNull(row.po_issued_at), supplierAcceptedAt: strOrNull(row.supplier_accepted_at), supplierAcceptNote: str(row.supplier_accept_note), receiptRecordNo: str(row.receipt_record_no),
   stockedAt: strOrNull(row.stocked_at), stockReceiptNo: str(row.stock_receipt_no), stockLocation: str(row.stock_location), stockNote: str(row.stock_note), stockedByName: str(row.stocked_by_name),
   docsCollectedAt: strOrNull(row.docs_collected_at), docsNote: str(row.docs_note),
-  advanceRequired: Boolean(row.advance_required), advancePct: row.advance_pct === null || row.advance_pct === undefined ? null : num(row.advance_pct), prepayPct: row.prepay_pct === null || row.prepay_pct === undefined ? null : num(row.prepay_pct), prepayRequired: Boolean(row.prepay_required),
+  advanceRequired: Boolean(row.advance_required), advancePct: row.advance_pct === null || row.advance_pct === undefined ? null : num(row.advance_pct), prepayPct: row.prepay_pct === null || row.prepay_pct === undefined ? null : num(row.prepay_pct), paymentDueMode: row.payment_due_mode === "days" ? "days" : "tnm", paymentDueDays: row.payment_due_days === null || row.payment_due_days === undefined ? null : num(row.payment_due_days), prepayRequired: Boolean(row.prepay_required),
 });
 const sheetFromRow = (row: Row): BudgetSheet => ({
   id: str(row.id), projectId: str(row.project_id), revision: num(row.revision), number: str(row.number), status: row.status as BudgetSheet["status"],
@@ -126,7 +126,7 @@ export function createSupabasePurchaseStore(client: SupabaseClient): PurchaseSto
     },
     async saveDraft(draft) {
       const payload = { kind: draft.kind, project_id: draft.kind === "project" ? draft.projectId : null, budget_code: draft.kind === "project" ? draft.budgetCode : null,
-        advance_required: draft.advanceRequired, advance_pct: draft.advanceRequired ? draft.advancePct : null, prepay_required: draft.prepayRequired, prepay_pct: draft.prepayRequired ? draft.prepayPct ?? null : null, title: draft.title.trim(), department: draft.department.trim(), needed_by: draft.neededBy, delivery_address: draft.deliveryAddress.trim(), supplier: draft.supplier.trim(), supplier_contact: draft.supplierContact.trim(), supplier_address: draft.supplierAddress.trim(), supplier_phone: draft.supplierPhone.trim(), supplier_email: draft.supplierEmail.trim(), note: draft.note.trim() };
+        advance_required: draft.advanceRequired, advance_pct: draft.advanceRequired ? draft.advancePct : null, prepay_required: draft.prepayRequired, prepay_pct: draft.prepayRequired ? draft.prepayPct ?? null : null, payment_due_mode: draft.paymentDueMode === "days" ? "days" : "tnm", payment_due_days: draft.paymentDueMode === "days" ? draft.paymentDueDays ?? null : null, title: draft.title.trim(), department: draft.department.trim(), needed_by: draft.neededBy, delivery_address: draft.deliveryAddress.trim(), supplier: draft.supplier.trim(), supplier_contact: draft.supplierContact.trim(), supplier_address: draft.supplierAddress.trim(), supplier_phone: draft.supplierPhone.trim(), supplier_email: draft.supplierEmail.trim(), note: draft.note.trim() };
       let id = draft.id;
       if (id) await check(client.from("purchase_orders").update(payload).eq("id", id));
       else {

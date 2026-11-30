@@ -6,8 +6,8 @@ describe("chia % thanh toán: tạm ứng + trước nhận hàng, sau nhận h�
   it("chọn cả tạm ứng và trước nhận hàng, phần sau nhận hàng = 100 − hai phần kia", () => {
     const order = { advanceRequired: true, advancePct: 30, prepayRequired: true, prepayPct: 40 };
     expect(paymentSplit(order)).toEqual({ advance: 30, prepay: 40, final: 30 });
-    expect(paymentTermsLabel(order)).toBe("Tạm ứng 30% · Trước nhận hàng 40% · Sau nhận hàng 30%");
-    expect(paymentTermsText(order)).toBe("Tạm ứng 30% sau khi NCC ký xác nhận PO; thanh toán 40% trước khi giao hàng (theo đề nghị thanh toán được duyệt); thanh toán 30% sau khi nhận hàng, có biên bản giao nhận hai bên ký và hóa đơn GTGT.");
+    expect(paymentTermsLabel(order)).toBe("Tạm ứng 30% · Trước nhận hàng 40% · Sau nhận hàng 30% (chi ngày 15 tháng sau)");
+    expect(paymentTermsText(order)).toBe("Tạm ứng 30% sau khi NCC ký xác nhận PO; thanh toán 40% trước khi giao hàng (theo đề nghị thanh toán được duyệt); thanh toán 30% sau khi nhận hàng, có biên bản giao nhận hai bên ký và hóa đơn GTGT, chi vào ngày 15 tháng sau tháng nhận đủ chứng từ (theo quy định thanh toán của Thiên Nhật Minh).");
     expect(termsIssue(order)).toBeNull();
   });
   it("tạm ứng + trước nhận hàng vượt 100% thì báo lỗi; % trước nhận hàng phải > 0", () => {

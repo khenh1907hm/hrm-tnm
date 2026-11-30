@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ClipboardList, Plus, Receipt, ShoppingCart } from "lucide-react";
 import { formatVnd } from "../../../modules/projects/cost";
-import { FLOW_GROUPS, orderGroup, type FlowGroup, type PathKey } from "../../../modules/purchases/flow";
+import { FLOW_GROUPS, orderGroup, paymentDueDate, type FlowGroup, type PathKey } from "../../../modules/purchases/flow";
 import type { MaterialRequest } from "../../../modules/purchases/materials";
 import { PAYMENT_KIND_LABELS, PURCHASE_PAYMENT_STATUS_LABELS, type PaymentKind, type PurchaseOrder, type PurchasePayment } from "../../../modules/purchases/types";
 import type { TabProps } from "../projects/ProjectDetail";
@@ -201,7 +201,8 @@ function PaymentsTable(props: { rows: readonly { payment: PurchasePayment; order
                   <div className="op-mini-bar" role="img" aria-label={PURCHASE_PAYMENT_STATUS_LABELS[payment.status]}>
                     {["Đề nghị, ký", "Duyệt", "Chi"].map((label, index) => <span key={label} className={stage < 0 ? "is-todo" : index + 1 < stage || stage === 3 ? "is-done" : index + 1 === stage ? "is-current" : "is-todo"} />)}
                   </div>
-                  <small className={stage < 0 ? "warn-text" : undefined}><span className={`pill ${PAY_TONE[payment.status]}`}>{PURCHASE_PAYMENT_STATUS_LABELS[payment.status]}</span>{payment.paidAt ? ` · chi ${dmy(payment.paidAt)}` : ""}</small>
+                  <small className={stage < 0 ? "warn-text" : undefined}><span className={`pill ${PAY_TONE[payment.status]}`}>{PURCHASE_PAYMENT_STATUS_LABELS[payment.status]}</span>{payment.paidAt ? ` · chi ${dmy(payment.paidAt)}` : ""}
+                    {payment.kind === "final" && payment.status !== "paid" && payment.status !== "rejected" && paymentDueDate(order) && <> · hạn chi <b>{dmy(paymentDueDate(order))}</b></>}</small>
                 </div>
               </td>
             </tr>

@@ -46,7 +46,7 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
   const done = () => { persist(); return Promise.resolve(); };
   // Đơn cũ trong localStorage chưa có các trường của quy trình mới
   data.orders = data.orders.map((order) => ({ ...order, budgetCode: order.budgetCode ?? null, budgetA: order.budgetA ?? null, budgetB: order.budgetB ?? null, usesChain: order.usesChain ?? false,
-    advanceRequired: order.advanceRequired ?? false, advancePct: order.advancePct ?? null, prepayRequired: order.prepayRequired ?? false, prepayPct: order.prepayPct ?? null,
+    advanceRequired: order.advanceRequired ?? false, advancePct: order.advancePct ?? null, prepayRequired: order.prepayRequired ?? false, prepayPct: order.prepayPct ?? null, paymentDueMode: order.paymentDueMode ?? "tnm", paymentDueDays: order.paymentDueDays ?? null,
     poNo: order.poNo ?? "", poIssuedAt: order.poIssuedAt ?? null, supplierAcceptedAt: order.supplierAcceptedAt ?? null, supplierAcceptNote: order.supplierAcceptNote ?? "", receiptRecordNo: order.receiptRecordNo ?? "",
     stockedAt: order.stockedAt ?? (order.status === "completed" ? order.completedAt : null), stockReceiptNo: order.stockReceiptNo ?? "", stockLocation: order.stockLocation ?? "", stockNote: order.stockNote ?? "", stockedByName: order.stockedByName ?? "",
     docsCollectedAt: order.docsCollectedAt ?? (order.status === "completed" ? order.completedAt : null), docsNote: order.docsNote ?? "" }));

@@ -290,13 +290,15 @@ export type OrderFormInput = {
   hasComparison?: boolean;
 };
 
-export function paymentTermsText(order: Pick<PurchaseOrder, "advanceRequired" | "advancePct" | "prepayRequired"> & Partial<Pick<PurchaseOrder, "prepayPct">>): string {
+export function paymentTermsText(order: Pick<PurchaseOrder, "advanceRequired" | "advancePct" | "prepayRequired"> & Partial<Pick<PurchaseOrder, "prepayPct" | "paymentDueMode" | "paymentDueDays">>): string {
   const split = paymentSplit(order);
   const pct = (value: number) => `${value.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`;
   const parts = [
     ...(split.advance ? [`Tạm ứng ${pct(split.advance)} sau khi NCC ký xác nhận PO`] : []),
     ...(split.prepay ? [`thanh toán ${pct(split.prepay)} trước khi giao hàng (theo đề nghị thanh toán được duyệt)`] : []),
-    ...(split.final ? [`thanh toán ${pct(split.final)} sau khi nhận hàng, có biên bản giao nhận hai bên ký và hóa đơn GTGT`] : []),
+    ...(split.final ? [`thanh toán ${pct(split.final)} sau khi nhận hàng, có biên bản giao nhận hai bên ký và hóa đơn GTGT, ${order.paymentDueMode === "days" && order.paymentDueDays
+      ? `trong vòng ${order.paymentDueDays} ngày kể từ ngày nhận đủ chứng từ`
+      : "chi vào ngày 15 tháng sau tháng nhận đủ chứng từ (theo quy định thanh toán của Thiên Nhật Minh)"}`] : []),
   ];
   const text = parts.join("; ");
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
