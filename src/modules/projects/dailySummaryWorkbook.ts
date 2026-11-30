@@ -9,7 +9,8 @@ export type DailySummaryWorkbookInput = {
   exportedBy: string;
   exportedOn: string;
   /** Công lũy kế từ đầu dự án đến hết kỳ (gồm số công nhập trước khi dùng hệ thống). */
-  cumulative?: { workdays: number; opening: number; openingAsOf: string | null } | null;
+  /** Giờ công lũy kế từ đầu dự án; opening = giờ nhập trước (cả dự án). */
+  cumulative?: { hours: number; opening: number; openingAsOf: string | null } | null;
 };
 
 const HEADER_FILL = "FF1E3A8A";
@@ -72,9 +73,10 @@ export async function buildDailySummaryWorkbook(input: DailySummaryWorkbookInput
     ws.getCell("A7").font = { color: { argb: "FFB91C1C" }, italic: true };
   }
   if (input.cumulative) {
-    const { workdays, opening, openingAsOf } = input.cumulative;
+    const { hours, opening, openingAsOf } = input.cumulative;
+    const vn = (value: number) => value.toLocaleString("vi-VN");
     ws.mergeCells("A8:J8");
-    ws.getCell("A8").value = `Công lũy kế từ đầu dự án đến ${dmy(input.summary.to)}: ${workdays}${opening ? ` (gồm ${opening} công nhập trước, tính đến ${openingAsOf ? dmy(openingAsOf) : "—"})` : ""}`;
+    ws.getCell("A8").value = `Giờ công lũy kế từ đầu dự án đến ${dmy(input.summary.to)}: ${vn(hours)} giờ${opening ? ` (gồm ${vn(opening)} giờ nhập trước, tính đến ${openingAsOf ? dmy(openingAsOf) : "—"})` : ""}`;
     ws.getCell("A8").font = { bold: true };
   }
   header(ws, 9, ["Ngày", "Thứ", "Tổng số", "Hiện diện", "Vắng", "SL tăng ca", "Giờ TC", "Giờ công", "Công việc", "Người lập"]);

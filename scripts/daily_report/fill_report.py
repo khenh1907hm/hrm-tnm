@@ -4,7 +4,7 @@
   python fill_report.py --data report.json --out bao-cao.xlsx [--photo a.jpg ...] [--template template.xlsx]
 
 report.json: {"projectName", "projectCode", "date": "YYYY-MM-DD", "total", "present", "absent", "absentNames": [..],
-              "otCount", "otHours", "cumulativeWorkdays", "cumulativeOtHours", "tasks": [{"no", "task", "leader", "members": [..]}]}
+              "otCount", "otHours", "cumulativeWorkdays", "cumulativeOtHours", "cumulativeHours", "openingHours", "openingAsOf", "tasks": [{"no", "task", "leader", "members": [..]}]}
 Ảnh được thu nhỏ (cạnh dài 1280 px, JPEG) chỉ trong bộ nhớ để file gửi Telegram nhẹ; không ghi ảnh ra đĩa.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
 from openpyxl.drawing.xdr import XDRPositiveSize2D
 from openpyxl.utils import column_index_from_string
 from openpyxl.utils.units import pixels_to_EMU
-from openpyxl.styles import Alignment, Border, Side
+from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.worksheet.pagebreak import Break
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -102,6 +102,16 @@ def fill(template: str, data: dict, photos: list[str], out: str) -> None:
     sheet["B2"] = dmy(data.get("date", ""))
     for cell, key in (("D2", "total"), ("F2", "present"), ("H2", "absent"), ("B3", "otCount"), ("D3", "otHours"), ("F3", "cumulativeWorkdays"), ("H3", "cumulativeOtHours")):
         sheet[cell] = number(data.get(key))
+
+    # Dòng 4 (trống trong mẫu): giờ công lũy kế cả dự án = giờ nhập trước (sổ ghi chép) + hiện diện × giờ chuẩn các ngày sau
+    if data.get("cumulativeHours") is not None:
+        sheet["A4"] = "Lũy kế giờ công:"
+        sheet["A4"].font = Font(bold=True)
+        sheet["C4"] = number(data.get("cumulativeHours"))
+        opening = number(data.get("openingHours"))
+        if opening:
+            sheet["E4"] = f"Gồm {opening:,} giờ nhập trước{(' (đến ' + dmy(data.get('openingAsOf') or '') + ')') if data.get('openingAsOf') else ''}".replace(",", ".")
+            sheet["E4"].font = Font(italic=True, size=9)
 
     # Chỉ ghi số vắng (ô H2), không ghi tên người vắng: dòng 4 của mẫu để trống
     wrap = Alignment(wrap_text=True, vertical="center")

@@ -205,7 +205,7 @@ export function createMemoryProjectStore(options: { initial?: ProjectData; persi
       if (data.projects.some((project) => project.id !== input.id && project.code.trim().toLowerCase() === code)) fail("PROJECT_CODE_DUPLICATE");
       const previous = data.projects.find((project) => project.id === input.id);
       // Form Sửa dự án không gửi số công nhập trước thì giữ số cũ
-      const saved: Project = { openingWorkdays: previous?.openingWorkdays, openingAsOf: previous?.openingAsOf, ...input, id: input.id ?? newId(), updatedAt: now() } as Project;
+      const saved: Project = { openingWorkdays: previous?.openingWorkdays, openingHours: previous?.openingHours, openingAsOf: previous?.openingAsOf, ...input, id: input.id ?? newId(), updatedAt: now() } as Project;
       data.projects = [...data.projects.filter((project) => project.id !== saved.id), saved];
       persist();
       return clone(saved);

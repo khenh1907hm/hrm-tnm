@@ -1,4 +1,6 @@
 "use client";
+import { addDays } from "../../../lib/dates";
+import { cumulativeFrom, cumulativeHours, openingHoursOf } from "../../../modules/projects/openingHours";
 import { SkeletonTable } from "../Skeleton";
 import { useCallback, useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { Camera, ClipboardList, Copy, Download, ImagePlus, PenLine, Plus, ScanText, Send, Trash2, X } from "lucide-react";
@@ -90,11 +92,17 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
     try {
       const input = toInput(draft, photos.length);
       const saved = await store.saveDailyReport(project.id, input);
+      // Giờ công lũy kế = giờ nhập trước (cả dự án, gồm kỹ sư) + hiện diện × giờ chuẩn của các BC ngày sau mốc tới hôm nay
+      const from = cumulativeFrom(project, addDays);
+      const after = from > input.date ? [] : await store.listDailyReports(project.id, { from, to: input.date }).catch(() => []);
+      const openingHours = openingHoursOf(project);
+      const hoursToDate = cumulativeHours(project, after.reduce((sum, report) => sum + (report.present ?? 0), 0));
       const body = new FormData();
       body.set("project", project.id);
       body.set("data", JSON.stringify({
         ...input, projectCode: saved.projectCode, projectName: saved.projectName, cumulativeWorkdays: saved.cumulativeWorkdays, cumulativeOtHours: saved.cumulativeOtHours,
-        caption: telegramCaption(input, { code: saved.projectCode, name: saved.projectName }, ""),
+        cumulativeHours: hoursToDate, openingHours, openingAsOf: project.openingAsOf ?? null,
+        caption: `${telegramCaption(input, { code: saved.projectCode, name: saved.projectName }, "")}\nGiờ công lũy kế: ${hoursToDate.toLocaleString("vi-VN")} giờ${openingHours ? ` (gồm ${openingHours.toLocaleString("vi-VN")} giờ nhập trước)` : ""}`.slice(0, 1000),
       }));
       for (const photo of photos) body.append("photos", await shrink(photo, 1280));
       const response = await fetch("/api/daily-report/send", { method: "POST", body, headers: await authHeader() });
@@ -115,7 +123,7 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
           document.body.appendChild(link); link.click(); link.remove();
         }
       }
-      const totals = `${input.present ?? 0} người hiện diện, ${input.otCount} người tăng ca ${input.otHours} giờ (lũy kế ${saved.cumulativeWorkdays} công, ${saved.cumulativeOtHours} giờ TC)`;
+      const totals = `${input.present ?? 0} người hiện diện, ${input.otCount} người tăng ca ${input.otHours} giờ (lũy kế ${hoursToDate.toLocaleString("vi-VN")} giờ công, ${saved.cumulativeOtHours} giờ TC)`;
       setNotice(result.sent
         ? `Đã gửi báo cáo: ${totals}. File Excel đã gửi vào nhóm Telegram.`
         : `Đã gửi báo cáo: ${totals}. Chưa gửi được Telegram (${result.telegramError}), file Excel đã tải về máy.`, result.sent ? "success" : "error");

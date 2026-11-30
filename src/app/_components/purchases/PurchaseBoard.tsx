@@ -1,6 +1,7 @@
 "use client";
-import { useMemo } from "react";
-import { ExternalLink } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ExternalLink, LayoutGrid, Maximize2 } from "lucide-react";
+import { PurchaseList } from "./PurchasesPage";
 import { MoreCards, useIncremental } from "../IncrementalList";
 import { formatVnd } from "../../../modules/projects/cost";
 import type { Project } from "../../../modules/projects/types";
@@ -29,24 +30,53 @@ export function PurchaseBoard(props: { orders: readonly PurchaseOrder[]; project
     for (const payment of props.pending) map.set(payment.orderId, [...(map.get(payment.orderId) ?? []), payment]);
     return map;
   }, [props.pending]);
+  // Bấm tiêu đề một cột: mở riêng cột đó thành danh sách rộng (đủ cột thông tin, lướt tải thêm); bấm lại / "Bảng tình trạng" để quay về
+  const [focus, setFocus] = useState<string | null>(null);
+  const ordersOf = (column: (typeof COLUMNS)[number]) => props.orders.filter((order) => column.statuses.includes(order.status));
+  const focused = COLUMNS.find((column) => column.key === focus) ?? null;
+  if (focused) {
+    const list = ordersOf(focused);
+    return (
+      <div className="po-board-focus">
+        <div className="po-focus-head">
+          <button type="button" className="button" onClick={() => setFocus(null)}><LayoutGrid className="ico" size={15} aria-hidden="true" /> Bảng tình trạng</button>
+          <div className="po-focus-tabs" role="tablist" aria-label="Cột tình trạng">
+            {COLUMNS.map((column) => (
+              <button key={column.key} type="button" role="tab" aria-selected={column.key === focused.key} className={`po-focus-tab po-col-${column.key}${column.key === focused.key ? " is-on" : ""}`} onClick={() => setFocus(column.key)}>
+                {titleOf(column, props.hideProject)} <span className="ab-count">{ordersOf(column).length}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <small className="muted">{hintOf(focused, props.hideProject)}</small>
+        <PurchaseList orders={[...list]} projects={props.projects} pending={props.pending} onOpen={props.onOpen} hideProject={Boolean(props.hideProject)} resetKey={`${focused.key}|${props.resetKey ?? ""}`} />
+      </div>
+    );
+  }
   return (
     <div className="ab-board po-board">
       {COLUMNS.map((column) => (
-        <BoardColumn key={column.key} column={column} orders={props.orders.filter((order) => column.statuses.includes(order.status))}
+        <BoardColumn key={column.key} column={column} orders={ordersOf(column)} onFocus={() => setFocus(column.key)}
           projectById={projectById} paysByOrder={paysByOrder} onOpen={props.onOpen} hideProject={props.hideProject} resetKey={props.resetKey} />
       ))}
     </div>
   );
 }
 
+const titleOf = (column: (typeof COLUMNS)[number], hideProject?: boolean) => column.key === "approved" && hideProject ? "Đã duyệt" : column.title;
+const hintOf = (column: (typeof COLUMNS)[number], hideProject?: boolean) => column.key === "approved" && hideProject ? "Sếp đã duyệt, chờ đặt hàng." : column.hint;
+
 /** Một cột: tiêu đề ghi đủ tổng số đơn, thẻ hiện dần (30 thẻ, lướt tới cuối cột thì hiện thêm). */
-function BoardColumn(props: { column: (typeof COLUMNS)[number]; orders: readonly PurchaseOrder[]; projectById: ReadonlyMap<string, Project>; paysByOrder: ReadonlyMap<string, PurchasePayment[]>; onOpen: (id: string) => void; hideProject?: boolean | undefined; resetKey?: string | undefined }) {
+function BoardColumn(props: { column: (typeof COLUMNS)[number]; orders: readonly PurchaseOrder[]; onFocus: () => void; projectById: ReadonlyMap<string, Project>; paysByOrder: ReadonlyMap<string, PurchasePayment[]>; onOpen: (id: string) => void; hideProject?: boolean | undefined; resetKey?: string | undefined }) {
   const { column } = props;
   const list = useIncremental(props.orders, { resetKey: props.resetKey });
   return (
     <div className={`ab-col po-col-${column.key}`}>
-      <header><b>{column.key === "approved" && props.hideProject ? "Đã duyệt" : column.title}</b><span className="ab-count">{list.total}</span></header>
-      <small className="ab-hint muted">{column.key === "approved" && props.hideProject ? "Sếp đã duyệt, chờ đặt hàng." : column.hint}</small>
+      <header>
+        <button type="button" className="po-col-open" title="Mở cột này thành danh sách rộng" onClick={props.onFocus}><b>{titleOf(column, props.hideProject)}</b><Maximize2 size={13} aria-hidden="true" /></button>
+        <span className="ab-count">{list.total}</span>
+      </header>
+      <small className="ab-hint muted">{hintOf(column, props.hideProject)}</small>
       <div className="ab-cards">
         {list.total ? list.visible.map((order) => {
           const project = order.projectId ? props.projectById.get(order.projectId) ?? null : null;

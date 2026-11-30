@@ -53,6 +53,8 @@ export type Project = {
    * tính đến hết ngày openingAsOf, báo cáo ngày sau mốc này cộng tiếp.
    */
   openingWorkdays?: number;
+  /** Giờ công đã làm trước khi dùng hệ thống (cả dự án, gồm kỹ sư), tính đến hết ngày openingAsOf. */
+  openingHours?: number;
   openingAsOf?: string | null;
   updatedAt: string;
 };

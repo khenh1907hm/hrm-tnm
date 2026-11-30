@@ -1,4 +1,5 @@
 "use client";
+import { cumulativeFrom, cumulativeHours, openingHoursOf } from "../../../modules/projects/openingHours";
 import { SkeletonLines } from "../Skeleton";
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, ChevronLeft, ChevronRight, Download, Pencil } from "lucide-react";
@@ -35,9 +36,10 @@ export function DailySummary({ store, data, viewer, setNotice, refreshKey, reloa
   const reports = loaded?.key === key ? loaded.reports : null;
 
   // Công lũy kế từ đầu dự án đến hết kỳ = công nhập trước (dự án chạy trước khi dùng hệ thống) + công các BC ngày sau mốc
-  const opening = project.openingWorkdays ?? 0;
+  // Giờ công lũy kế = giờ nhập trước (cả dự án, gồm kỹ sư) + hiện diện × giờ chuẩn của các BC ngày sau mốc
+  const opening = openingHoursOf(project);
   const openingAsOf = project.openingAsOf ?? null;
-  const cumFrom = openingAsOf ? addDays(openingAsOf, 1) : (project.actualStart ?? project.plannedStart);
+  const cumFrom = cumulativeFrom(project, addDays);
   const cumKey = `${cumFrom}|${range.to}|${refreshKey}`;
   const [cumulative, setCumulative] = useState<{ key: string; workdays: number } | null>(null);
   useEffect(() => {
@@ -51,18 +53,18 @@ export function DailySummary({ store, data, viewer, setNotice, refreshKey, reloa
   }, [store, project.id, cumFrom, range.to, cumKey]);
   // Kỳ đang xem nằm trước mốc nhập công cũ thì không tính lũy kế
   const afterOpening = cumFrom > range.to ? 0 : cumulative?.key === cumKey ? cumulative.workdays : null;
-  const cumulativeWorkdays = openingAsOf && openingAsOf > range.to ? null : afterOpening === null ? null : opening + afterOpening;
+  const cumulativeHoursValue = openingAsOf && openingAsOf > range.to ? null : afterOpening === null ? null : cumulativeHours(project, afterOpening);
   const canEditOpening = viewer.isLead || viewer.canEditProject;
-  const [editingOpening, setEditingOpening] = useState<{ workdays: string; asOf: string } | null>(null);
+  const [editingOpening, setEditingOpening] = useState<{ hours: string; asOf: string } | null>(null);
   const saveOpening = async () => {
     if (!editingOpening) return;
-    const workdays = Number(editingOpening.workdays.replace(",", "."));
-    if (!Number.isFinite(workdays) || workdays < 0) { setNotice("Số công nhập trước phải là số không âm.", "error"); return; }
-    if (workdays > 0 && !editingOpening.asOf) { setNotice("Chọn ngày: số công tính đến hết ngày nào.", "error"); return; }
+    const hours = Number(editingOpening.hours.replace(",", "."));
+    if (!Number.isFinite(hours) || hours < 0) { setNotice("Giờ công nhập trước phải là số không âm.", "error"); return; }
+    if (hours > 0 && !editingOpening.asOf) { setNotice("Chọn ngày: giờ công tính đến hết ngày nào.", "error"); return; }
     try {
-      await store.saveProject({ ...project, openingWorkdays: workdays, openingAsOf: workdays > 0 ? editingOpening.asOf : null });
+      await store.saveProject({ ...project, openingWorkdays: 0, openingHours: hours, openingAsOf: hours > 0 ? editingOpening.asOf : null });
       setEditingOpening(null);
-      setNotice("Đã lưu số công nhập trước.", "success");
+      setNotice("Đã lưu giờ công nhập trước.", "success");
       await reload();
     } catch (error) { setNotice(errorMessage(error), "error"); }
   };
@@ -73,7 +75,7 @@ export function DailySummary({ store, data, viewer, setNotice, refreshKey, reloa
     if (!summary) return;
     try {
       const bytes = await buildDailySummaryWorkbook({ project, kind, summary, exportedBy: viewer.isAdmin ? "Admin" : "PM / CHT", exportedOn: today,
-        cumulative: cumulativeWorkdays === null ? null : { workdays: cumulativeWorkdays, opening, openingAsOf } });
+        cumulative: cumulativeHoursValue === null ? null : { hours: cumulativeHoursValue, opening, openingAsOf } });
       downloadXlsx(bytes, `BC-${kind === "week" ? "tuan" : "thang"}-${project.code.replace(/[^\w.-]+/g, "-")}-${range.from}.xlsx`);
       setNotice(`Đã xuất ${periodTitle(kind, range).toLowerCase()}.`, "success");
     } catch (error) { setNotice(errorMessage(error), "error"); }
@@ -104,7 +106,7 @@ export function DailySummary({ store, data, viewer, setNotice, refreshKey, reloa
           <div className="dr-kpis">
             <div><span>Ngày có báo cáo</span><b>{summary.reportedDays}<small>/{summary.days.length}</small></b></div>
             <div><span>Tổng công</span><b>{summary.workdays}</b><small>trong kỳ</small></div>
-            <div><span>Công lũy kế</span><b>{cumulativeWorkdays ?? (openingAsOf && openingAsOf > range.to ? "—" : "…")}</b><small>{opening ? `gồm ${opening} công đến ${dmy(openingAsOf ?? "")}` : "từ đầu dự án"}{canEditOpening && <button type="button" className="link-button" style={{ marginLeft: 6 }} aria-label="Sửa số công nhập trước" title="Nhập số công đã làm trước khi dùng hệ thống" onClick={() => setEditingOpening({ workdays: String(opening || ""), asOf: openingAsOf ?? addDays(cumFrom, -1) })}><Pencil size={12} aria-hidden="true" /></button>}</small></div>
+            <div><span>Giờ công lũy kế</span><b>{cumulativeHoursValue === null ? (openingAsOf && openingAsOf > range.to ? "—" : "…") : cumulativeHoursValue.toLocaleString("vi-VN")}</b><small>{opening ? `gồm ${opening.toLocaleString("vi-VN")} giờ đến ${dmy(openingAsOf ?? "")}` : "từ đầu dự án"}{canEditOpening && <button type="button" className="link-button" style={{ marginLeft: 6 }} aria-label="Sửa giờ công nhập trước" title="Nhập tổng giờ công cả dự án đã làm trước khi dùng hệ thống" onClick={() => setEditingOpening({ hours: String(opening || ""), asOf: openingAsOf ?? addDays(cumFrom, -1) })}><Pencil size={12} aria-hidden="true" /></button>}</small></div>
             <div><span>Giờ công</span><b>{summary.regularHours}</b><small>{project.stdHours} giờ/công</small></div>
             <div><span>Tăng ca</span><b>{summary.otHours} giờ</b><small>{summary.otPersonDays} lượt người</small></div>
             <div><span>Hiện diện TB</span><b>{summary.avgPresent}</b><small>cao nhất {summary.maxPresent}</small></div>
@@ -113,13 +115,13 @@ export function DailySummary({ store, data, viewer, setNotice, refreshKey, reloa
 
           {editingOpening && (
             <div className="bs-head" role="group" aria-label="Công nhập trước">
-              <label className="field"><span>Số công đã làm trước (người × ngày)</span><input inputMode="decimal" autoFocus value={editingOpening.workdays} placeholder="vd: 1250" onChange={(event) => setEditingOpening({ ...editingOpening, workdays: event.target.value })} /></label>
+              <label className="field"><span>Giờ công đã làm trước (giờ, cả dự án gồm kỹ sư)</span><input inputMode="decimal" autoFocus value={editingOpening.hours} placeholder="vd: 10000" onChange={(event) => setEditingOpening({ ...editingOpening, hours: event.target.value })} /></label>
               <label className="field"><span>Tính đến hết ngày</span><input type="date" value={editingOpening.asOf} onChange={(event) => setEditingOpening({ ...editingOpening, asOf: event.target.value })} /></label>
               <div className="button-row" style={{ alignSelf: "end" }}>
                 <button type="button" className="button" onClick={() => setEditingOpening(null)}>Hủy</button>
                 <button type="button" className="button primary" onClick={() => void saveOpening()}>Lưu</button>
               </div>
-              <small className="muted" style={{ gridColumn: "1 / -1" }}>Dùng cho dự án chạy trước khi có hệ thống: công lũy kế = số này + công của các báo cáo ngày sau ngày đã chọn.</small>
+              <small className="muted" style={{ gridColumn: "1 / -1" }}>Dùng cho dự án chạy trước khi có hệ thống (theo sổ ghi chép): giờ công lũy kế = số giờ này + giờ công của các báo cáo ngày sau ngày đã chọn.</small>
             </div>
           )}
 
