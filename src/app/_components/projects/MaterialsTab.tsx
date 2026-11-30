@@ -6,29 +6,27 @@ import { AsideSlotContext } from "./asideSlot";
 import { OrderMiniPath } from "../purchases/OrderProgress";
 import { PURCHASE_STATUS_LABELS, type PurchaseOrder } from "../../../modules/purchases/types";
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ClipboardList, FileSearch, FilePlus2, FileSpreadsheet, Plus, Save, Send, ShoppingCart, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, ClipboardList, FilePlus2, FileSpreadsheet, Plus, Save, Send, ShoppingCart, Trash2, Upload, X } from "lucide-react";
 import { systemClock, todayVN } from "../../../lib/clock";
 import { formatVnd } from "../../../modules/projects/cost";
 import type { CostCode } from "../../../modules/purchases/budget";
 import {
-  MATERIAL_STATUS_LABELS, MIN_TWO_QUOTES_FROM, cheapestByItem, materialIssue, matchQuoteItems, needsSecondQuote, quoteTotal, quotedCount,
-  type MaterialItem, type MaterialQuote, type MaterialQuoteDraft, type MaterialRequest, type MaterialRequestDraft,
+  MATERIAL_STATUS_LABELS, materialIssue,
+  type MaterialItem, type MaterialQuote, type MaterialRequest, type MaterialRequestDraft,
 } from "../../../modules/purchases/materials";
 import { ApprovalChain } from "../purchases/ApprovalChain";
-import { readQuote } from "../purchases/quoteImport";
 import { FormExportButtons } from "../purchases/FormExport";
 import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import { projectOrderPath } from "../routes";
 import type { TabProps } from "./ProjectDetail";
 import type { PurchaseStore } from "../../../modules/purchases/store";
 import type { Notify } from "../Toast";
-import { errorMessage, moneyInput, parseMoney } from "./projectShared";
+import { errorMessage } from "./projectShared";
 
 const TONE: Record<MaterialRequest["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad", ordered: "ok", closed: "" };
 const dmy = (iso: string | null) => iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—";
 let tempSeq = 0;
 const blankItem = (): MaterialItem => ({ id: `tmp-${++tempSeq}`, name: "", spec: "", maker: "", unit: "", quantity: 1, neededOn: null, note: "", budgetCode: null });
-const blankQuote = (requestId: string, budgetCode: string | null): MaterialQuoteDraft => ({ requestId, budgetCode, supplier: "", supplierContact: "", quoteRef: "", quoteDate: null, deliveryDays: null, paymentTerms: "", note: "", prices: {} });
 
 /**
  * Tab Yêu cầu vật tư của dự án (P-COST-08): công trường lập phiếu (điện thoại dùng được), ký Phòng Vật tư → P. Kỹ thuật → Lãnh đạo;
@@ -63,10 +61,6 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
   const [loadedQuotes, setQuotes] = useState<MaterialQuote[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<MaterialRequestDraft | null>(null);
-  const [quoteDraft, setQuoteDraft] = useState<MaterialQuoteDraft | null>(null);
-  // Đọc file báo giá NCC (PDF / ảnh) điền sẵn vào form báo giá: ô nào điền tự động thì nhắc kiểm tra
-  const [quoteReading, setQuoteReading] = useState(false);
-  const [quoteNotes, setQuoteNotes] = useState<string[]>([]);
   const [codeDraft, setCodeDraft] = useState<Record<string, string | null> | null>(null);
   const [canQuote, setCanQuote] = useState(false);
   const [created, setCreated] = useState<string[]>([]);
@@ -166,45 +160,25 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
   const poLink = (order: PurchaseOrder) => <a key={order.id} className="mr-po-link" href={orderHref(order.id)} onClick={(event) => event.stopPropagation()}><ShoppingCart size={13} aria-hidden="true" /> {order.code}{order.supplier ? ` · ${order.supplier}` : ""} <span className={`pill ${order.status === "draft" ? "" : "ok"}`}>{PURCHASE_STATUS_LABELS[order.status]}</span></a>;
   const groupOrderCell = (request: MaterialRequest, code: string | null) => {
     const list = groupOrders(request, code);
-    return list.length ? <span className="mr-po-list-inline">{list.map(poLink)}</span> : <small className="muted">{request.status === "approved" || request.status === "ordered" ? "Chưa có PO: nhập báo giá rồi chọn để lập PO" : "Chưa có PO"}</small>;
+    return list.length ? <span className="mr-po-list-inline">{list.map(poLink)}</span> : <small className="muted">{request.status === "approved" || request.status === "ordered" ? "Chưa có PO: bấm Làm POD" : "Chưa có PO"}</small>;
   };
-  /** Đọc báo giá NCC từ file: điền thông tin NCC và đơn giá các dòng khớp tên; chưa chọn hạng mục thì lấy hạng mục khớp nhiều dòng nhất. */
-  const readQuoteFile = async (file: File) => {
-    if (!opened || !quoteDraft) return;
-    setQuoteReading(true); setQuoteNotes([]);
-    try {
-      const { data, problems } = await readQuote(file);
-      const all = matchQuoteItems(opened.items, data.items);
-      const codeOf = (id: string) => opened.items.find((item) => item.id === id)?.budgetCode ?? null;
-      let code = quoteDraft.budgetCode;
-      if (!office) {
-        const counts = new Map<string, number>();
-        for (const id of Object.keys(all.prices)) { const c = codeOf(id); if (c) counts.set(c, (counts.get(c) ?? 0) + 1); }
-        const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-        if (best && !Object.keys(all.prices).some((id) => codeOf(id) === code)) code = best;
-      }
-      const prices = Object.fromEntries(Object.entries(all.prices).filter(([id]) => office || codeOf(id) === code));
-      const groupItems = opened.items.filter((item) => office || item.budgetCode === code);
-      const notes = [...problems];
-      const missing = groupItems.filter((item) => !(item.id in prices)).map((item) => item.name);
-      if (missing.length) notes.push(`Chưa tìm thấy giá cho: ${missing.join(", ")}. Nhập tay nếu NCC có báo.`);
-      if (all.unmatched.length) notes.push(`Dòng trong báo giá không khớp vật tư của phiếu: ${all.unmatched.slice(0, 6).join(", ")}${all.unmatched.length > 6 ? "…" : ""}.`);
-      if (data.vat) notes.push("Đơn giá điền là giá chưa VAT theo báo giá.");
-      // Báo giá ghi giá ĐÃ GỒM VAT mà không tách tiền thuế: đơn giá điền vào đang gồm VAT, PO và ngân sách tính giá chưa VAT
-      else if (data.vatIncluded) notes.push("⚠ Báo giá ghi giá ĐÃ GỒM VAT nhưng không tách tiền thuế: đơn giá vừa điền đang GỒM VAT. Sửa lại thành giá chưa VAT (chia 1,08 hoặc 1,1 tùy thuế suất) trước khi lưu, vì PO và ngân sách tính giá chưa VAT.");
-      setQuoteDraft({
-        ...quoteDraft, budgetCode: code,
-        supplier: data.supplier || quoteDraft.supplier, supplierContact: [data.contact, data.phone].filter(Boolean).join(" · ") || quoteDraft.supplierContact,
-        quoteRef: data.quoteNo || quoteDraft.quoteRef, quoteDate: data.quoteDate ?? quoteDraft.quoteDate,
-        paymentTerms: data.paymentTerms || quoteDraft.paymentTerms, prices: { ...quoteDraft.prices, ...prices },
-      });
-      setQuoteNotes(notes);
-      setNotice(`Đã đọc báo giá${data.supplier ? ` ${data.supplier}` : ""}: điền ${Object.keys(prices).length}/${groupItems.length} dòng. Kiểm tra rồi bấm Lưu báo giá.`, "success");
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Chưa đọc được báo giá.", "error");
-    } finally { setQuoteReading(false); }
+  /** Hạng mục của phiếu đang mở chưa có PO (chưa hủy): mỗi hạng mục một POD. */
+  const podGroups = opened && ["submitted", "approved", "ordered"].includes(opened.status) ? groupsOf(opened).filter((group) => !groupOrders(opened, group.code).length) : [];
+  // Như máy chủ (material_group_to_order): P. Vật tư / người hỏi giá, PM / chỉ huy trưởng, Admin
+  const canMakePod = Boolean(opened && (canQuote || isLead || isAdmin));
+  /** Làm POD: lập PO nháp cho từng hạng mục chưa có PO; chỉ một PO thì mở luôn để nhập báo giá NCC, giá, điều kiện thanh toán. */
+  const makePod = async () => {
+    if (!opened || !podGroups.length) return;
+    const label = podGroups.length > 1 ? `${podGroups.length} PO nháp (mỗi hạng mục một PO)` : "PO nháp";
+    if (!window.confirm(`Lập ${label} từ ${opened.number}?`)) return;
+    const ids: string[] = [];
+    await run(async () => {
+      for (const group of podGroups) ids.push(await store.orderFromGroup(opened.id, group.code));
+      setCreated(ids);
+    }, `Đã lập ${label}. Mở POD để nhập báo giá NCC rồi gửi duyệt.`);
+    if (ids.length === 1) window.location.href = orderHref(ids[0]!);
   };
-  const openRequest = (id: string | null) => { setOpenId(id); setQuoteDraft(null); setCodeDraft(null); setCreated([]); };
+  const openRequest = (id: string | null) => { setOpenId(id); setCodeDraft(null); setCreated([]); };
   // Chuỗi ký của phiếu đang mở: ở tab dự án nằm khung bên phải, trên Người duyệt
   const chain = opened && opened.status !== "draft"
     ? <ApprovalChain store={store} docType="material" docId={opened.id} refreshKey={attempt} title={`Chuỗi ký ${opened.number}`} compact={Boolean(asideSlot)} onChanged={() => setAttempt((value) => value + 1)} setNotice={setNotice} />
@@ -308,6 +282,8 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
                 const input = { request: opened, project, codes, quotes, steps: opened.status === "draft" ? [] : await store.listSteps("material", opened.id) };
                 return template ? forms.fillMaterialRequest(template, input) : forms.buildMaterialRequest(input);
               }} />
+              {canMakePod && podGroups.length > 0 && <button type="button" className="button primary" disabled={busy} title="Lập PO nháp (POD) cho mỗi hạng mục chưa có PO; nhập báo giá NCC, giá, điều kiện thanh toán ngay trong POD"
+                onClick={() => void makePod()}><ShoppingCart className="ico" size={16} aria-hidden="true" /> Làm POD{podGroups.length > 1 ? ` (${podGroups.length} hạng mục)` : ""}</button>}
               {canQuote && (opened.status === "approved" || opened.status === "ordered") && <button type="button" className="button" onClick={() => { const why = window.prompt("Lý do đóng phiếu (đã đủ vật tư, hủy…):"); if (why) void run(() => store.closeMaterialRequest(opened.id, why), "Đã đóng phiếu."); }}>Đóng phiếu</button>}
             </div>
           </div>
@@ -341,63 +317,7 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
       )}
       {chain && (asideSlot ? createPortal(chain, asideSlot) : chain)}
 
-      {opened && showQuotes && (
-        <section className="panel pj-section" aria-labelledby="mr-quote-title" id="mr-sec-quotes">
-          <div className="pj-section-head">
-            <h2 id="mr-quote-title"><ShoppingCart className="ico" size={18} aria-hidden="true" /> Hỏi giá và bảng so sánh</h2>
-            {canQuote && opened.status !== "closed" && !quoteDraft && <button type="button" className="button primary" onClick={() => setQuoteDraft(blankQuote(opened.id, office ? null : groupsOf(opened).find((group) => group.code)?.code ?? null))}><Plus className="ico" size={16} aria-hidden="true" /> Nhập báo giá NCC</button>}
-          </div>
-          {needsSecondQuote(quotes, opened.items) && <p className="warn-text">Giá trị từ {formatVnd(MIN_TWO_QUOTES_FROM)} trở lên nên có ít nhất 2 báo giá để so sánh (hoặc ghi lý do chỉ có một NCC vào ghi chú báo giá).</p>}
-          {quoteDraft && (
-            <div className="mr-form">
-              <div className="mr-quote-import">
-                <label className="button"><FileSearch className="ico" size={16} aria-hidden="true" /> {quoteReading ? "Đang đọc báo giá…" : "Đọc file báo giá (PDF / ảnh)"}
-                  <input type="file" hidden accept=".pdf,image/*" disabled={quoteReading} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file && opened) void readQuoteFile(file); }} /></label>
-                <small className="muted">Tự điền NCC, số / ngày báo giá, điều kiện thanh toán và đơn giá từng dòng khớp tên vật tư. Kiểm tra lại trước khi lưu.</small>
-              </div>
-              {quoteNotes.length > 0 && <ul className="list-notice is-warn">{quoteNotes.map((note) => <li key={note}>{note}</li>)}</ul>}
-              <div className="bs-head">
-                {!office && <label className="field"><span>Hạng mục (mỗi báo giá một PO) *</span><select value={quoteDraft.budgetCode ?? ""} onChange={(event) => {
-                  const code = event.target.value || null;
-                  // Đổi hạng mục: bỏ giá của các dòng không thuộc hạng mục mới
-                  const keep = new Set(opened.items.filter((item) => item.budgetCode === code).map((item) => item.id));
-                  setQuoteDraft({ ...quoteDraft, budgetCode: code, prices: Object.fromEntries(Object.entries(quoteDraft.prices).filter(([id]) => keep.has(id))) });
-                }}>{groupsOf(opened).filter((group) => group.code).map((group) => <option key={group.code} value={group.code!}>{codeName(group.code)}</option>)}</select></label>}
-                <label className="field"><span>Nhà cung cấp *</span><input value={quoteDraft.supplier} onChange={(event) => setQuoteDraft({ ...quoteDraft, supplier: event.target.value })} /></label>
-                <label className="field"><span>Người liên hệ / điện thoại</span><input value={quoteDraft.supplierContact} onChange={(event) => setQuoteDraft({ ...quoteDraft, supplierContact: event.target.value })} /></label>
-                <label className="field"><span>Số báo giá</span><input value={quoteDraft.quoteRef} onChange={(event) => setQuoteDraft({ ...quoteDraft, quoteRef: event.target.value })} /></label>
-                <label className="field"><span>Ngày báo giá</span><input type="date" value={quoteDraft.quoteDate ?? ""} onChange={(event) => setQuoteDraft({ ...quoteDraft, quoteDate: event.target.value || null })} /></label>
-                <label className="field"><span>Giao trong (ngày)</span><input inputMode="numeric" value={quoteDraft.deliveryDays ?? ""} onChange={(event) => setQuoteDraft({ ...quoteDraft, deliveryDays: event.target.value ? Number(event.target.value) || 0 : null })} /></label>
-                <label className="field"><span>Điều kiện thanh toán</span><input value={quoteDraft.paymentTerms} placeholder="Ví dụ: tạm ứng 30%, còn lại 30 ngày" onChange={(event) => setQuoteDraft({ ...quoteDraft, paymentTerms: event.target.value })} /></label>
-              </div>
-              <div className="table-scroll">
-                <table className="pj-table">
-                  <thead><tr><th>Vật tư</th><th className="pj-num">SL</th><th className="pj-num">Đơn giá (VNĐ, chưa VAT)</th><th className="pj-num">Thành tiền</th></tr></thead>
-                  <tbody>{opened.items.filter((item) => office || item.budgetCode === quoteDraft.budgetCode).map((item) => (
-                    <tr key={item.id}>
-                      <td>{item.name} <small className="muted">{item.unit}</small></td>
-                      <td className="pj-num">{item.quantity.toLocaleString("vi-VN")}</td>
-                      <td><input aria-label={`Đơn giá ${item.name}`} inputMode="numeric" value={moneyInput(quoteDraft.prices[item.id] ?? 0)} onChange={(event) => setQuoteDraft({ ...quoteDraft, prices: { ...quoteDraft.prices, [item.id]: parseMoney(event.target.value) } })} /></td>
-                      <td className="pj-num">{formatVnd(Math.round((quoteDraft.prices[item.id] ?? 0) * item.quantity))}</td>
-                    </tr>
-                  ))}</tbody>
-                  <tfoot><tr><td colSpan={3}>Tổng</td><td className="pj-num">{formatVnd(quoteTotal(quoteDraft, opened.items))}</td></tr></tfoot>
-                </table>
-              </div>
-              <label className="field"><span>Ghi chú</span><input value={quoteDraft.note} onChange={(event) => setQuoteDraft({ ...quoteDraft, note: event.target.value })} /></label>
-              <div className="button-row">
-                <button type="button" className="button primary" disabled={busy} onClick={() => void run(async () => { await store.saveQuote(quoteDraft); setQuoteDraft(null); setQuoteNotes([]); }, "Đã lưu báo giá.")}><Save className="ico" size={16} aria-hidden="true" /> Lưu báo giá</button>
-                <button type="button" className="button" onClick={() => { setQuoteDraft(null); setQuoteNotes([]); }}>Đóng</button>
-              </div>
-            </div>
-          )}
-          {!quotes.length ? <p className="muted">Chưa có báo giá nào.</p> : <QuoteCompare request={opened} quotes={quotes} canQuote={canQuote && opened.status !== "closed"} busy={busy}
-            onEdit={(quote) => setQuoteDraft({ id: quote.id, requestId: quote.requestId, budgetCode: quote.budgetCode, supplier: quote.supplier, supplierContact: quote.supplierContact, quoteRef: quote.quoteRef, quoteDate: quote.quoteDate, deliveryDays: quote.deliveryDays, paymentTerms: quote.paymentTerms, note: quote.note, prices: quote.prices })}
-            onDelete={(quote) => { if (window.confirm(`Xóa báo giá của ${quote.supplier}?`)) void run(() => store.deleteQuote(quote.id), "Đã xóa báo giá."); }}
-            onOrder={(quote) => { if (window.confirm(`Lập PO nháp từ báo giá ${quote.supplier}${quote.budgetCode ? ` (hạng mục ${quote.budgetCode})` : ""}?`)) void run(async () => { setCreated(await store.ordersFromQuote(opened.id, quote.id)); }, "Đã lập PO nháp từ báo giá. Mở PO để kiểm tra rồi gửi duyệt."); }} codeName={codeName} />}
-          {created.length > 0 && <p className="po-terms-line">Đơn vừa lập: {created.map((id) => <a key={id} className="link-button" href={orderHref(id)}>Mở PO nháp</a>)}</p>}
-        </section>
-      )}
+      {created.length > 0 && <p className="po-terms-line">PO nháp vừa lập: {created.map((id) => <a key={id} className="link-button" href={orderHref(id)}>Mở PO nháp</a>)}</p>}
 
       {opened && ordersOf(opened).length > 0 && (
         <section className="panel pj-section" aria-labelledby="mr-orders-title" id="mr-sec-orders">
@@ -418,45 +338,6 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
           </div>
         </section>
       )}
-    </div>
-  );
-}
-
-function QuoteCompare(props: { request: MaterialRequest; quotes: MaterialQuote[]; canQuote: boolean; busy: boolean; onEdit: (quote: MaterialQuote) => void; onDelete: (quote: MaterialQuote) => void; onOrder: (quote: MaterialQuote) => void; codeName: (code: string | null) => string }) {
-  const { request, quotes } = props;
-  const cheapest = cheapestByItem(quotes, request.items);
-  const totals = quotes.map((quote) => quoteTotal(quote, request.items));
-  const best = Math.min(...totals.filter((total) => total > 0));
-  return (
-    <div className="table-scroll">
-      <table className="pj-table mr-compare">
-        <thead>
-          <tr><th>Vật tư</th><th className="pj-num">SL</th>{quotes.map((quote) => <th key={quote.id} className="pj-num">{quote.supplier}{quote.budgetCode && <><br /><small className="muted">{props.codeName(quote.budgetCode)}</small></>}{quote.selected && <><br /><span className="pill ok">Đã lập PO</span></>}</th>)}</tr>
-        </thead>
-        <tbody>
-          {request.items.map((item) => (
-            <tr key={item.id}>
-              <td>{item.name} <small className="muted">{item.unit}</small></td>
-              <td className="pj-num">{item.quantity.toLocaleString("vi-VN")}</td>
-              {quotes.map((quote) => {
-                const price = quote.prices[item.id] ?? 0;
-                return <td key={quote.id} className={`pj-num ${cheapest[item.id] === quote.id ? "mr-best" : ""}`}>{price > 0 ? <>{formatVnd(price)}<br /><small className="muted">{formatVnd(Math.round(price * item.quantity))}</small></> : "—"}</td>;
-              })}
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr><td colSpan={2}>Tổng (chưa VAT)</td>{quotes.map((quote, index) => <td key={quote.id} className={`pj-num ${totals[index] === best ? "mr-best" : ""}`}><b>{formatVnd(totals[index]!)}</b><br /><small className="muted">{quotedCount(quote, request.items)}/{request.items.length} dòng</small></td>)}</tr>
-          <tr><td colSpan={2}>Giao / thanh toán</td>{quotes.map((quote) => <td key={quote.id} className="pj-num"><small>{quote.deliveryDays !== null ? `${quote.deliveryDays} ngày` : "—"}<br />{quote.paymentTerms || "—"}{quote.quoteRef ? <><br />{quote.quoteRef}</> : null}</small></td>)}</tr>
-          {props.canQuote && <tr><td colSpan={2} />{quotes.map((quote) => (
-            <td key={quote.id} className="pj-num">{!quote.selected && <span className="button-row">
-              <button type="button" className="button primary" disabled={props.busy} onClick={() => props.onOrder(quote)}>Lập PO nháp</button>
-              <button type="button" className="button" onClick={() => props.onEdit(quote)}>Sửa</button>
-              <button type="button" className="button danger" aria-label="Xóa báo giá" onClick={() => props.onDelete(quote)}><Trash2 className="ico" size={14} aria-hidden="true" /></button>
-            </span>}</td>
-          ))}</tr>}
-        </tfoot>
-      </table>
     </div>
   );
 }

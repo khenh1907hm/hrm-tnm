@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { FileDown, FileSpreadsheet, Files, Printer } from "lucide-react";
 import { getSupabaseClient } from "../../../lib/supabase/client";
-import type { FormCode, SignImage } from "../../../modules/procurement-forms/forms";
+import type { SignImage } from "../../../modules/procurement-forms/forms";
+import { FORM_TITLES, type FormCode } from "../../../modules/procurement-forms/titles";
 import type { Notify } from "../Toast";
 import { errorMessage } from "../projects/projectShared";
 import { purchaseFiles } from "./purchaseFiles";
@@ -68,7 +69,7 @@ async function withSigns<T>(forms: FormsModule, print: boolean, work: () => Prom
 const safeName = (text: string) => text.normalize("NFC").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 120);
 
 /**
- * Hai nút "Excel <mã mẫu>" và "PDF": điền dữ liệu đang xem vào đúng mẫu công ty rồi tải về.
+ * Hai nút "Excel <tên biểu mẫu>" và "PDF": điền dữ liệu đang xem vào đúng mẫu công ty rồi tải về.
  * PDF chuyển từ chính file Excel đó trên máy chủ (cần máy chuyển PDF đã cài; chưa có thì báo rõ).
  */
 export function FormExportButtons(props: { code: FormCode; fileBase: string; build: (forms: FormsModule, template: ArrayBuffer | null) => Promise<Uint8Array>; setNotice: Notify; compact?: boolean }) {
@@ -78,7 +79,8 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
     try {
       const [forms, template] = await Promise.all([import("../../../modules/procurement-forms/forms"), loadTemplate(props.code)]);
       const bytes = await withSigns(forms, format === "print", () => props.build(forms, template));
-      const name = safeName(`${props.code} ${props.fileBase}${format === "print" ? " (ban in)" : ""}`);
+      // Tên file theo tên biểu mẫu (vd "Phiếu yêu cầu vật tư YCVT-PR-2612-002.xlsx"), không dùng mã P-COST-08
+      const name = safeName(`${FORM_TITLES[props.code]} ${props.fileBase}${format === "print" ? " (bản in)" : ""}`);
       if (format === "xlsx") downloadBytes(bytes, `${name}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       else {
         const { convertXlsxToPdf } = await import("../profileExport");
@@ -90,8 +92,8 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
   };
   return (
     <span className="button-row form-export">
-      <button type="button" className="button" disabled={busy !== null} onClick={() => void run("xlsx")} title={`Tải ${props.code} theo mẫu Excel của công ty`}>
-        <FileSpreadsheet className="ico" size={16} aria-hidden="true" /> {busy === "xlsx" ? "Đang tạo…" : props.compact ? "Excel" : `Excel ${props.code}`}
+      <button type="button" className="button" disabled={busy !== null} onClick={() => void run("xlsx")} title={`Tải ${FORM_TITLES[props.code]} (${props.code}) theo mẫu Excel của công ty`}>
+        <FileSpreadsheet className="ico" size={16} aria-hidden="true" /> {busy === "xlsx" ? "Đang tạo…" : props.compact ? "Excel" : `Excel ${FORM_TITLES[props.code]}`}
       </button>
       <button type="button" className="button" disabled={busy !== null} onClick={() => void run("pdf")} title="Tải bản PDF (chuyển từ file Excel theo mẫu)">
         <FileDown className="ico" size={16} aria-hidden="true" /> {busy === "pdf" ? "Đang tạo…" : "PDF"}
@@ -129,7 +131,7 @@ export function PoBundleButton(props: { orderId: string; fileBase: string; build
         return ext === "pdf" ? { title: item.fileName, kind: "pdf" as const, bytes } : { title: item.fileName, kind: "image" as const, bytes, extension: ext === "png" ? "png" as const : "jpeg" as const };
       }));
       const merged = await mergeProfilePdf(cover, [{ title: "Điều khoản & Điều kiện", kind: "pdf", bytes: new Uint8Array(conditions) }, ...parts]);
-      downloadBytes(merged.bytes, `${safeName(`P-CC-08 ${props.fileBase} (kem dieu khoan, bao gia)`)}.pdf`, "application/pdf");
+      downloadBytes(merged.bytes, `${safeName(`${FORM_TITLES["P-CC-08"]} ${props.fileBase} (kèm điều khoản, báo giá)`)}.pdf`, "application/pdf");
       const warnings = [...merged.warnings, ...skipped.map((name) => `${name}: không phải PDF / ảnh, chưa gộp được`)];
       props.setNotice(warnings.length ? `Đã tạo PDF gộp (${merged.pageCount} trang). ${warnings.join("; ")}.` : `Đã tạo PDF gộp: PO + điều khoản + ${parts.length} báo giá (${merged.pageCount} trang).`, warnings.length ? "warning" : "success");
     } catch (error) {
