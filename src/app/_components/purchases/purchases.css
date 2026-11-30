@@ -118,6 +118,13 @@
 .po-due-opt small { color: var(--muted); }
 .po-due-opt.is-on b { color: var(--brand); }
 .po-due-opt b input { width: 70px; margin: 0 6px; text-align: right; }
+/* Đơn lập từ báo giá: chỉ một ô giá cuối cùng + tách VAT */
+.po-final { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.po-final-head { display: grid; gap: 2px; }
+.po-final-row { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(160px, 1fr) minmax(120px, .6fr); gap: 10px; }
+.po-final-sum { margin: 0; }
+.po-final .link-button { justify-self: start; }
+@media (max-width: 640px) { .po-final-row { grid-template-columns: 1fr; } }
 .po-terms-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
 .ap-chain-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ap-chain-head > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -259,8 +266,6 @@
 .op-pickable .op-step:first-child .op-nav-btn { padding-left: 12px; }
 .op-pickable .op-step:last-child .op-nav-btn { padding-right: 12px; }
 .op-pickable .op-step:hover { filter: brightness(0.96); }
-.op-step.is-picked { box-shadow: inset 0 -4px 0 var(--ink, #0f172a); }
-.op-step.is-picked .op-label { text-decoration: underline; text-underline-offset: 3px; }
 .sd { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 10px; background: var(--surface); }
 .sd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; justify-content: space-between; }
 .sd-head h3 { margin: 0; font-size: 16px; }
@@ -302,9 +307,11 @@
 .op-nav .op-step.is-current .op-num { background: #fff; color: var(--brand); transform: scale(1.08); }
 .op-nav .op-step.is-current .op-badge { background: #fff; color: var(--brand); }
 /* Bước đang bấm xem: giữ màu trạng thái, thêm viền đậm + gạch chân */
-.op-step.is-picked { box-shadow: inset 0 0 0 3px var(--ink, #0f172a); }
-.op-step.is-current.is-picked { box-shadow: inset 0 0 0 3px #0b2a6b; }
-.op-step.is-picked .op-label { text-decoration: underline; text-underline-offset: 3px; }
+/* Bước đang bấm xem: nền xanh dương đậm, chữ trắng; không gạch chân, không viền */
+.op-step.is-picked { --op-bg: #1e3a8a; --op-ink: #fff; box-shadow: none; }
+.op-step.is-picked .op-label { text-decoration: none; }
+.op-step.is-picked .op-num { background: #fff; color: #1e3a8a; }
+.op-step.is-picked .op-dept { color: rgb(255 255 255 / .85); }
 .op-nav .op-step.is-current .op-label, .op-step.is-picked .op-label { animation: op-pick .3s ease; }
 @keyframes op-pick { from { opacity: .4; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .op-step, .op-step .op-num { transition: none; } .op-step .op-label { animation: none !important; } }

@@ -94,7 +94,8 @@ export function stepStates(order: StepOrder, payments: readonly Pick<PurchasePay
     if (key === "po") {
       if (!order.usesChain) states.po = "skipped";
       else if (cancelled) states.po = "todo";
-      else if (order.supplierAcceptedAt || rank > ORDER_RANK.approved) states.po = "done";
+      // Trả sau nhận hàng: phát hành PO là xong bước PO (NCC ký không bắt buộc)
+      else if (order.supplierAcceptedAt || rank > ORDER_RANK.approved || (order.poIssuedAt && !needsSupplierAccept(order))) states.po = "done";
       else states.po = order.status === "approved" ? "current" : "todo";
       continue;
     }
@@ -187,15 +188,20 @@ export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterI
   return actions;
 }
 
-/** PRC-34: đơn dự án phải được phát hành PO và NCC ký nhận rồi mới tạm ứng / đặt hàng (PO chỉ hiệu lực khi NCC ký). */
-export function poBlock(order: Partial<Pick<PurchaseOrder, "usesChain" | "poIssuedAt" | "supplierAcceptedAt">>): string | null {
+/**
+ * NCC ký xác nhận (PO hoặc báo giá có ô "Xác nhận đơn hàng") chỉ bắt buộc khi TNM chi tiền trước khi có hàng
+ * (tạm ứng / thanh toán trước nhận hàng); đơn trả sau nhận hàng thì không bắt buộc.
+ */
+export const needsSupplierAccept = (order: Partial<Pick<PurchaseOrder, "advanceRequired" | "prepayRequired">>) => Boolean(order.advanceRequired || order.prepayRequired);
+/** PRC-34: đơn dự án phải được phát hành PO rồi mới tạm ứng / đặt hàng; có chi tiền trước thì NCC phải ký xác nhận. */
+export function poBlock(order: Partial<Pick<PurchaseOrder, "usesChain" | "poIssuedAt" | "supplierAcceptedAt" | "advanceRequired" | "prepayRequired">>): string | null {
   if (!order.usesChain) return null;
   if (!order.poIssuedAt) return "PO_NOT_ISSUED";
-  return order.supplierAcceptedAt ? null : "PO_NOT_ACCEPTED";
+  return order.supplierAcceptedAt || !needsSupplierAccept(order) ? null : "PO_NOT_ACCEPTED";
 }
 
 /** PRC-31: lý do chưa được Đặt hàng (PO chưa hiệu lực, hoặc NCC cần tạm ứng mà tạm ứng chưa chi xong), hoặc null. */
-export function orderBlock(order: Partial<Pick<PurchaseOrder, "advanceRequired" | "usesChain" | "poIssuedAt" | "supplierAcceptedAt">>, payments: readonly (Pick<PurchasePayment, "status"> & Partial<Pick<PurchasePayment, "kind">>)[]): string | null {
+export function orderBlock(order: Partial<Pick<PurchaseOrder, "advanceRequired" | "prepayRequired" | "usesChain" | "poIssuedAt" | "supplierAcceptedAt">>, payments: readonly (Pick<PurchasePayment, "status"> & Partial<Pick<PurchasePayment, "kind">>)[]): string | null {
   const po = poBlock(order);
   if (po) return po;
   if (!order.advanceRequired) return null;
@@ -286,8 +292,8 @@ export function nextHint(order: Pick<PurchaseOrder, "status" | "requesterId"> & 
     case "submitted": return "Đang chờ sếp duyệt.";
     case "approved": return order.usesChain && !order.poIssuedAt
       ? "Đã duyệt. Người lập phát hành PO chính thức (P-CC-08) gửi nhà cung cấp."
-      : order.usesChain && !order.supplierAcceptedAt
-        ? "PO đã phát hành. Khi NCC ký bản sao PO gửi lại, bấm NCC đã ký xác nhận PO."
+      : order.usesChain && !order.supplierAcceptedAt && needsSupplierAccept(order)
+        ? "PO đã phát hành. Đơn có tạm ứng / trả trước nên NCC phải ký xác nhận: tải PO hoặc báo giá NCC đã ký vào bước PO rồi bấm NCC đã ký xác nhận."
         : "advanceRequired" in order && order.advanceRequired
       ? orderBlock(order, payments)
         ? "Đã duyệt. NCC cần tạm ứng: lập Đề nghị tạm ứng, ký duyệt xong và kế toán chi rồi mới Đặt hàng, theo dõi."

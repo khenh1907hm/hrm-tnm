@@ -169,10 +169,12 @@ describe("procurement phase A", () => {
     expect((await store.getOrder(order.id))?.status).toBe("ordered");
   });
 
-  it("PRC_34 project orders: the materials department issues the PO (numbered per project, no administration step) and the supplier must sign it back before advance or ordering", async () => {
+  it("PRC_34 project orders: the materials department issues the PO (numbered per project, no administration step) and the supplier must sign it back when TNM pays before delivery (advance / prepayment)", async () => {
     expect(poBlock({ usesChain: false })).toBeNull();
     expect(poBlock({ usesChain: true, poIssuedAt: null })).toBe("PO_NOT_ISSUED");
-    expect(poBlock({ usesChain: true, poIssuedAt: "x", supplierAcceptedAt: null })).toBe("PO_NOT_ACCEPTED");
+    expect(poBlock({ usesChain: true, poIssuedAt: "x", supplierAcceptedAt: null, advanceRequired: true })).toBe("PO_NOT_ACCEPTED");
+    expect(poBlock({ usesChain: true, poIssuedAt: "x", supplierAcceptedAt: null, prepayRequired: true })).toBe("PO_NOT_ACCEPTED");
+    expect(poBlock({ usesChain: true, poIssuedAt: "x", supplierAcceptedAt: null, advanceRequired: false, prepayRequired: false })).toBeNull();
     expect(stepStates({ status: "approved", usesChain: true, poIssuedAt: null }, []).po).toBe("current");
     expect(stepStates({ status: "approved", usesChain: false }, []).po).toBe("skipped");
     let seq = 0;
@@ -182,7 +184,7 @@ describe("procurement phase A", () => {
     await store.saveBudgetSheet(sheet, header, [line("175", 100_000_000)]);
     await store.submitBudgetSheet(sheet);
     for (const step of await store.listSteps("budget", sheet)) if (step.result === "pending") await store.sign(step.id, true, "");
-    const order = await store.saveDraft({ kind: "project", projectId: "proj-1", budgetCode: "175", advanceRequired: false, advancePct: null, prepayRequired: false, title: "Tủ", department: "", neededBy: null, deliveryAddress: "", supplier: "", supplierContact: "", supplierAddress: "", supplierPhone: "", supplierEmail: "", note: "", items: [{ id: "", name: "Tủ", spec: "", unit: "cái", quantity: 1, unitPrice: 10_000_000 }] });
+    const order = await store.saveDraft({ kind: "project", projectId: "proj-1", budgetCode: "175", advanceRequired: false, advancePct: null, prepayRequired: true, prepayPct: 100, title: "Tủ", department: "", neededBy: null, deliveryAddress: "", supplier: "", supplierContact: "", supplierAddress: "", supplierPhone: "", supplierEmail: "", note: "", items: [{ id: "", name: "Tủ", spec: "", unit: "cái", quantity: 1, unitPrice: 10_000_000 }] });
     await store.submit(order.id);
     for (const step of (await store.listSteps("purchase", order.id)).filter((item) => item.role !== "admin_office")) await store.sign(step.id, true, "");
     await expect(store.supplierAccept(order.id, "")).rejects.toThrow("PO_BAD_STATUS");

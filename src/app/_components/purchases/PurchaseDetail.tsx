@@ -7,7 +7,7 @@ import { ArrowLeft, Check, FolderCheck, PackageCheck, Pencil, Send, Truck, Wareh
 import { formatVnd } from "../../../modules/projects/cost";
 import { systemClock, todayVN } from "../../../lib/clock";
 import type { Project } from "../../../modules/projects/types";
-import { allowedActions, lineTotal, nextHint, orderBlock, orderPath, paymentDueDate, paymentDueLabel, paymentIssue, paymentSplit, receiveBlock, paymentSummary, stageDepartmentLabel, type EnforcedStage, type PathKey, type StageDepartments } from "../../../modules/purchases/flow";
+import { allowedActions, lineTotal, needsSupplierAccept, nextHint, orderBlock, orderPath, paymentDueDate, paymentDueLabel, paymentIssue, paymentSplit, receiveBlock, paymentSummary, stageDepartmentLabel, type EnforcedStage, type PathKey, type StageDepartments } from "../../../modules/purchases/flow";
 import { OrderProgress } from "./OrderProgress";
 import { projectOrderPath, routePath } from "../routes";
 import { StepDetail } from "./StepDetail";
@@ -221,7 +221,7 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
           {actions.has("approve") && <button type="button" className="button primary" onClick={() => void act(() => store.decide(order.id, true, window.prompt("Ghi chú khi duyệt (có thể để trống):") ?? ""), "Đã duyệt đơn hàng.")}><Check className="ico" size={16} aria-hidden="true" /> Duyệt đơn</button>}
           {actions.has("reject") && <button type="button" className="button danger" onClick={() => { const why = ask("Lý do từ chối (ít nhất 3 ký tự):"); if (why) void act(() => store.decide(order.id, false, why), "Đã từ chối, đơn trả về người lập."); }}><X className="ico" size={16} aria-hidden="true" /> Từ chối</button>}
           {actions.has("issuePo") && <button type="button" className="button primary" onClick={() => setPanel("issuePo")}><Send className="ico" size={16} aria-hidden="true" /> Phát hành PO</button>}
-          {actions.has("supplierAccept") && <button type="button" className="button primary" onClick={() => { const note = window.prompt("NCC đã ký bản sao PO gửi lại. Ghi chú (ngày ký, nơi lưu bản ký…):", ""); if (note !== null) void act(() => store.supplierAccept(order.id, note), "Đã ghi nhận NCC ký xác nhận PO. PO có hiệu lực."); }}><Check className="ico" size={16} aria-hidden="true" /> NCC đã ký xác nhận PO</button>}
+          {actions.has("supplierAccept") && <button type="button" className="button primary" onClick={() => { const note = window.prompt("NCC đã ký xác nhận (bản sao PO hoặc báo giá có ô Xác nhận đơn hàng). Ghi chú (ngày ký, tệp đã tải lên…):", ""); if (note !== null) void act(() => store.supplierAccept(order.id, note), "Đã ghi nhận NCC ký xác nhận."); }}><Check className="ico" size={16} aria-hidden="true" /> NCC đã ký xác nhận{needsSupplierAccept(order) ? "" : " (không bắt buộc)"}</button>}
           {actions.has("order") && <button type="button" className="button primary" onClick={() => setPanel("order")}><Truck className="ico" size={16} aria-hidden="true" /> Đặt hàng</button>}
           {requestKinds.length > 0 && <button type="button" className="button" onClick={() => setPanel("payment")}>Đề nghị {requestKinds.map((kind) => PAYMENT_KIND_LABELS[kind].toLowerCase()).join(" / ")}</button>}
           {actions.has("track") && order.status !== "approved" && <button type="button" className="button" onClick={() => setPanel("track")}>Cập nhật theo dõi</button>}
@@ -337,7 +337,7 @@ function IssuePoPanel(props: { order: PurchaseOrder; onCancel: () => void; onSub
     <div className="po-inline">
       <label className="field"><span>Nhà cung cấp *</span><input value={supplier} autoFocus onChange={(event) => setSupplier(event.target.value)} /></label>
       <label className="field"><span>Người nhận PO (Ông/Bà, điện thoại)</span><input value={contact} onChange={(event) => setContact(event.target.value)} /></label>
-      <p className="field"><span>Lưu ý</span><small className="field-hint">PO chỉ có hiệu lực khi NCC ký một bản sao và gửi lại (điều khoản PO). Sau đó bấm “NCC đã ký xác nhận PO”.</small></p>
+      <p className="field"><span>Lưu ý</span><small className="field-hint">Đơn có tạm ứng / trả trước: NCC phải ký xác nhận (bản sao PO, hoặc báo giá NCC đã ký ô “Xác nhận đơn hàng”) rồi mới chi tiền và đặt hàng. Đơn trả sau nhận hàng: không bắt buộc NCC ký.</small></p>
       <div className="button-row"><button type="button" className="button" onClick={props.onCancel}>Hủy</button><button type="button" className="button primary" disabled={supplier.trim().length < 2} onClick={() => void props.onSubmit(supplier, contact)}>Phát hành PO</button></div>
     </div>
   );

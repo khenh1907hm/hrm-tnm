@@ -25,6 +25,11 @@ const pctOptions = (max: number, current: number | null | undefined): number[] =
   return current && !list.includes(current) ? [...list, current].sort((a, b) => a - b) : list;
 };
 
+/** Thuế suất VAT chọn được khi tách giá đã gồm VAT. */
+const VAT_RATES = [0, 5, 8, 10] as const;
+/** Thuế suất gần nhất trong danh sách (VAT trên báo giá / giá chưa VAT). */
+const snapVat = (pct: number) => VAT_RATES.reduce((best, rate) => Math.abs(rate - pct) < Math.abs(best - pct) ? rate : best, 8 as number);
+
 export function PurchaseFormModal(props: { store: PurchaseStore; projects: readonly Project[]; initial: PurchaseOrder | null; defaultProjectId?: string | null; lockProject?: boolean; /** Trang Đặt hàng dự án / Văn phòng: cố định loại đơn, ẩn ô "Mua cho". */ fixedKind?: PurchaseKind; /** Hiện ngay trên trang PO nháp (không phải hộp nổi): đủ các ô và nút đọc báo giá PDF. */ inline?: boolean; onClose: () => void; onSaved: (order: PurchaseOrder, submitted: boolean) => void }) {
   const start = props.initial;
   const [draft, setDraft] = useState<Omit<PurchaseDraft, "items">>(() => start
@@ -33,6 +38,8 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
     : { kind: props.fixedKind ?? (props.defaultProjectId ? "project" : "office"), projectId: props.defaultProjectId ?? null, title: "", department: "", neededBy: null,
       deliveryAddress: deliveryAddressFor(props.fixedKind ?? (props.defaultProjectId ? "project" : "office"), props.projects.find((project) => project.id === props.defaultProjectId) ?? null), supplier: "", supplierContact: "", supplierAddress: "", supplierPhone: "", supplierEmail: "", note: "", budgetCode: null, advanceRequired: false, advancePct: null, prepayRequired: false, prepayPct: null, paymentDueMode: "tnm", paymentDueDays: null });
   const [items, setItems] = useState<ItemDraft[]>(() => start?.items.map((item) => ({ id: item.id, name: item.name, spec: item.spec, unit: item.unit, quantity: item.quantity, unitPrice: item.unitPrice })) ?? [blankItem()]);
+  // Giá cuối cùng theo báo giá: thuế suất, giá nhập có gồm VAT không, số đã nhập (để tự tách giá chưa VAT)
+  const [vat, setVat] = useState<{ rate: number; included: boolean; entered: number } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // Tệp đính kèm: tệp đã lưu (khi sửa đơn) và tệp chờ tải lên sau khi lưu đơn
@@ -80,13 +87,17 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
         if (blank || window.confirm(`Thay ${items.length} dòng hàng đang có bằng giá cuối cùng của báo giá (${formatVnd(final.amount)})?`)) {
           const name = `Theo báo giá${data.quoteNo ? ` số ${data.quoteNo}` : ""}${data.supplier ? ` của ${data.supplier}` : ""}`;
           const spec = data.items.length ? `Chi tiết ${data.items.length} hạng mục theo báo giá đính kèm` : "Chi tiết theo báo giá đính kèm";
-          setItems([{ id: "", name, spec, unit: "Gói", quantity: 1, unitPrice: final.amount }]);
+          // Báo giá tách sẵn thuế: giá cuối là giá chưa VAT; báo giá ghi "đã gồm VAT" mà không tách: tự tách theo thuế suất (mặc định 8%)
+          const rate = data.vat && final.amount > 0 ? snapVat(data.vat / final.amount * 100) : 8;
+          const included = !data.vat && Boolean(data.vatIncluded);
+          setVat({ rate, included, entered: final.amount });
+          setItems([{ id: "", name, spec, unit: "Gói", quantity: 1, unitPrice: included ? Math.round(final.amount / (1 + rate / 100)) : final.amount }]);
           fields.add("items");
         }
         if (final.from === "items") warnings.push("Báo giá không ghi rõ tổng cộng: giá cuối lấy bằng cộng các dòng, kiểm tra lại.");
       } else warnings.push("Không đọc được giá cuối cùng của báo giá: nhập tay giá.");
-      if (data.vat) warnings.push(`Giá điền là giá chưa VAT (thuế trên báo giá ${formatVnd(data.vat)}).`);
-      else if (data.vatIncluded) warnings.push("⚠ Báo giá ghi giá ĐÃ GỒM VAT nhưng không tách tiền thuế: giá vừa điền đang GỒM VAT. Sửa lại thành giá chưa VAT (chia 1,08 hoặc 1,1 tùy thuế suất), vì PO in \"Cộng (chưa gồm VAT)\" và ngân sách tính giá chưa VAT.");
+      if (data.vat) warnings.push(`Giá cuối là giá chưa VAT (thuế trên báo giá ${formatVnd(data.vat)}).`);
+      else if (data.vatIncluded) warnings.push("Báo giá ghi giá ĐÃ GỒM VAT: đã tự tách ra giá chưa VAT theo thuế suất 8%. Thuế suất khác thì chọn lại ở ô VAT bên dưới.");
       // Báo giá NCC chính là tệp "Báo giá có ký xác nhận hoặc PO/Hợp đồng"
       if (live) setPending((current) => [...current, { key: `signed_quote-${file.name}-${file.size}-${Date.now()}`, kind: "signed_quote", file }]);
       setImported({ source, fields, warnings });
@@ -105,6 +116,13 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
   const chooseProject = (id: string | null) => {
     set("projectId", id);
     if (delivery === "project") set("deliveryAddress", deliveryAddressFor("project", projectById(id)));
+  };
+  // Giá cuối cùng theo báo giá (một dòng "Theo báo giá …"): chỉ hiện một ô giá, chọn VAT để tự tách giá chưa VAT
+  const finalMode = items.length === 1 && /^Theo báo giá/i.test(items[0]!.name);
+  const finalVat = vat ?? { rate: 8, included: false, entered: items[0]?.unitPrice ?? 0 };
+  const applyFinal = (next: { rate: number; included: boolean; entered: number }) => {
+    setVat(next);
+    setItems((current) => current.map((item, index) => index === 0 ? { ...item, unitPrice: next.included ? Math.round(next.entered / (1 + next.rate / 100)) : next.entered } : item));
   };
   const setItem = (index: number, patch: Partial<ItemDraft>) => setItems((current) => current.map((item, at) => at === index ? { ...item, ...patch } : item));
   const usable = props.projects.filter((project) => project.status !== "archived" && project.status !== "done");
@@ -208,6 +226,25 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
           <label className="field"><span>Điện thoại NCC</span><input className={ai("supplierPhone")} value={draft.supplierPhone} inputMode="tel" placeholder="Số điện thoại liên hệ" onChange={(event) => set("supplierPhone", event.target.value)} /></label>
           <label className="field"><span>Email NCC</span><input className={ai("supplierEmail")} value={draft.supplierEmail} type="email" placeholder="email@nhacungcap.vn" onChange={(event) => set("supplierEmail", event.target.value)} /></label>
 
+          {finalMode ? (() => {
+            const net = items[0]!.unitPrice;
+            const tax = Math.round(net * finalVat.rate / 100);
+            return (
+              <div className={`po-final${imported?.fields.has("items") ? " po-ai-box" : ""}`} style={{ gridColumn: "1 / -1" }}>
+                <div className="po-final-head"><b>Giá cuối cùng theo báo giá</b><small className="muted">{items[0]!.name}{items[0]!.spec ? ` · ${items[0]!.spec}` : ""}</small></div>
+                <div className="po-final-row">
+                  <label className="field"><span>Giá cuối cùng (VNĐ) *</span><input inputMode="numeric" value={moneyInput(finalVat.included ? finalVat.entered : net)} onChange={(event) => applyFinal({ ...finalVat, entered: parseMoney(event.target.value) })} /></label>
+                  <label className="field"><span>Giá trên đã gồm VAT?</span><select value={finalVat.included ? "yes" : "no"} onChange={(event) => applyFinal({ ...finalVat, included: event.target.value === "yes", entered: event.target.value === "yes" ? net + tax : net })}>
+                    <option value="no">Chưa gồm VAT</option><option value="yes">Đã gồm VAT (tự tách)</option></select></label>
+                  <label className="field"><span>Thuế suất VAT</span><select value={finalVat.rate} onChange={(event) => applyFinal({ ...finalVat, rate: Number(event.target.value) })}>
+                    {VAT_RATES.map((rate) => <option key={rate} value={rate}>{rate}%</option>)}</select></label>
+                </div>
+                <p className="po-final-sum">Giá chưa VAT <b>{formatVnd(net)}</b> · VAT {finalVat.rate}% {formatVnd(tax)} · Tổng thanh toán <b>{formatVnd(net + tax)}</b>
+                  <small className="muted"> (đơn, ngân sách và PO tính theo giá chưa VAT)</small></p>
+                <button type="button" className="link-button" onClick={() => { setVat(null); setItems([{ ...items[0]!, name: "", spec: "" }]); }}>Nhập chi tiết từng dòng hàng thay vì giá cuối cùng</button>
+              </div>
+            );
+          })() : (
           <div style={{ gridColumn: "1 / -1" }}>
             <div className="table-scroll">
               <table className={`pj-table po-items${imported?.fields.has("items") ? " po-ai" : ""}`}>
@@ -228,6 +265,7 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
             </div>
             <button type="button" className="button" onClick={() => setItems((current) => [...current, blankItem()])}><Plus className="ico" size={16} aria-hidden="true" /> Thêm dòng</button>
           </div>
+          )}
           {check && <div style={{ gridColumn: "1 / -1" }}><BudgetCheckBox check={check} /></div>}
           <fieldset className={`po-terms${imported?.fields.has("terms") ? " po-ai-box" : ""}`} style={{ gridColumn: "1 / -1" }}>
             <legend>Điều kiện thanh toán của nhà cung cấp</legend>

@@ -132,4 +132,28 @@ describe("quy trình đặt hàng demo: thanh tiến trình từng bước", () 
     await store.complete(id, "");
     expect(await now()).toEqual([]);
   });
+
+  it("trả sau nhận hàng 100%: phát hành PO là đặt hàng được, NCC ký xác nhận không bắt buộc", async () => {
+    let seq = 0;
+    const projects = createMemoryProjectStore({ clock });
+    const store = createMemoryPurchaseStore({ clock, newId: () => `id${++seq}`, projects });
+    const signAll = async (docType: Parameters<typeof store.listSteps>[0], docId: string) => {
+      for (const step of await store.listSteps(docType, docId)) if (step.result === "pending") await store.sign(step.id, true, "");
+    };
+    const sheet = await store.newBudgetSheet("proj-1");
+    await store.saveBudgetSheet(sheet, { confirmation: "confirmed", exchangeRate: 26_500, quoteNo: "", offerPrice: 0, contractValue: 9_000_000, note: "" },
+      [{ code: "177", nett: 4_000_000, budget: 4_500_000, supplier: "", contingency: 0, remark: "" }]);
+    await store.submitBudgetSheet(sheet);
+    await signAll("budget", sheet);
+    const order = await store.saveDraft({ kind: "project", projectId: "proj-1", budgetCode: "177", advanceRequired: false, advancePct: null, prepayRequired: false, prepayPct: null, title: "Cáp Benka", department: "", neededBy: null, deliveryAddress: "", supplier: "Viễn Tin Nam Long", supplierContact: "", supplierAddress: "", supplierPhone: "", supplierEmail: "", note: "", items: [{ id: "", name: "Theo báo giá số 9058221", spec: "", unit: "Gói", quantity: 1, unitPrice: 4_000_000 }] });
+    const id = order.id;
+    const now = async () => current(orderPath((await store.getOrder(id))!, await store.listPayments(id)));
+    await store.submit(id); await signAll("purchase", id);
+    expect(await now()).toEqual(["po"]);
+    await store.issuePo(id, "Viễn Tin Nam Long", "");
+    // Không chờ NCC ký: bước PO xong, đang ở Theo dõi / đặt hàng
+    expect(await now()).toEqual(["ordered"]);
+    await store.markOrdered(id, "Viễn Tin Nam Long", "", "2026-11-14", "");
+    expect((await store.getOrder(id))!.status).toBe("ordered");
+  });
 });

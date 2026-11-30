@@ -1,4 +1,5 @@
 "use client";
+import { needsSupplierAccept } from "../../../modules/purchases/flow";
 import type { ReactNode } from "react";
 import { History, Paperclip } from "lucide-react";
 import { formatVnd } from "../../../modules/projects/cost";
@@ -27,7 +28,7 @@ function stepResults(key: PathKey, order: PurchaseOrder, payments: readonly Purc
       break;
     case "po":
       if (order.poNo) out.push(`PO ${order.poNo} · phát hành ${order.poIssuedAt ? dateTime(order.poIssuedAt) : "—"}`);
-      out.push(order.supplierAcceptedAt ? `NCC ký nhận ${dateTime(order.supplierAcceptedAt)}${order.supplierAcceptNote ? ` · ${order.supplierAcceptNote}` : ""}` : "Chờ NCC ký nhận PO");
+      out.push(order.supplierAcceptedAt ? `NCC ký nhận ${dateTime(order.supplierAcceptedAt)}${order.supplierAcceptNote ? ` · ${order.supplierAcceptNote}` : ""}` : needsSupplierAccept(order) ? "Chờ NCC ký xác nhận (PO hoặc báo giá đã ký)" : "NCC ký xác nhận: không bắt buộc (trả sau nhận hàng)");
       break;
     case "ordered":
       if (order.orderedAt) out.push(`Đặt hàng lúc ${dateTime(order.orderedAt)} · NCC ${order.supplier || "—"}`);
