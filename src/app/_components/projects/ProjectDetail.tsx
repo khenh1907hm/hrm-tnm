@@ -77,9 +77,11 @@ async function fetchProjectData(store: ProjectStore, project: Project): Promise<
 type Tab = "overview" | "contract" | "budget" | "explanatory" | "materials" | "podraft" | "purchases" | "payments" | "members" | "daily" | "timesheets" | "checks" | "tools" | "monthly" | "reports" | "settings";
 /** Theo thứ tự quy trình vận hành: Confirmed Contract → Budget → Material Request → PO Draft → PO → Request for Payment → thi công. */
 const TABS: readonly [Tab, string, string?][] = [
-  ["overview", "Overview"], ["contract", "Confirmed Contract", "P-COST-01"], ["budget", "Budget Sheet", "P-COST-03"], ["explanatory", "Explanatory Report", "P-COST-05"],
+  // Org Chart & Members ngay sau Confirmed Contract: xếp người cho dự án trước khi lập ngân sách, mua hàng
+  ["overview", "Overview"], ["contract", "Confirmed Contract", "P-COST-01"], ["members", "Org Chart & Members"],
+  ["budget", "Budget Sheet", "P-COST-03"], ["explanatory", "Explanatory Report", "P-COST-05"],
   ["materials", "Purchasing", "Material Request → PO Draft → Purchase Order → Request for Payment"],
-  ["members", "Org Chart & Members"], ["timesheets", "Timesheets"], ["checks", "GPS Check-in"], ["reports", "Reports"], ["settings", "Settings"],
+  ["timesheets", "Timesheets"], ["checks", "GPS Check-in"], ["reports", "Reports"], ["settings", "Settings"],
 ];
 /** Giai đoạn mua hàng: một tab "Purchasing", bên trong là sub-nav 4 bước. */
 const PROCUREMENT = new Set<string>(["materials", "podraft", "purchases", "payments"]);

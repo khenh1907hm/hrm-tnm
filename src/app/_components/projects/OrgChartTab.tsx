@@ -241,7 +241,8 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
   if (!chart) return <SkeletonLines label="Đang dựng sơ đồ từ dữ liệu…" />;
 
   const setHeader = (patch: Partial<OrgChartHeader>) => setChart({ ...chart, header: { ...chart.header, ...patch } });
-  const setPerson = (id: string, patch: Partial<OrgPerson>) => setChart({ ...chart, people: chart.people.map((person) => person.id === id ? { ...person, ...patch } : person) });
+  // Cập nhật theo bản sơ đồ mới nhất: ảnh hồ sơ tải xong (bất đồng bộ) sau khi chọn người không được đè mất tên / SĐT vừa điền
+  const setPerson = (id: string, patch: Partial<OrgPerson>) => setChart((current) => current && { ...current, people: current.people.map((person) => person.id === id ? { ...person, ...patch } : person) });
   const addAt = (ghost: OrgPerson) => {
     const key = `${ghost.section}:${ghost.branch}`;
     if (ghost.branch === "group" && chart.people.filter((person) => person.branch === "group").length >= ORG_MAX_GROUPS) { setNotice(`Tối đa ${ORG_MAX_GROUPS} quản lý nhóm trên một trang.`, "error"); return; }
