@@ -19,6 +19,12 @@ type ItemDraft = PurchaseDraft["items"][number];
 const blankItem = (): ItemDraft => ({ id: "", name: "", spec: "", unit: "", quantity: 1, unitPrice: 0 });
 
 /** Soạn đơn nháp (PUR-02): dự án hoặc văn phòng, danh sách hàng cần mua. Lưu nháp hoặc Lập đơn (gửi sếp duyệt). */
+/** Các mức % chọn được: 10, 20, … tới `max`; giữ thêm giá trị đang có nếu lẻ (đơn cũ, báo giá ghi 35%). */
+const pctOptions = (max: number, current: number | null | undefined): number[] => {
+  const list = Array.from({ length: Math.floor(Math.max(0, max) / 10) }, (_, index) => (index + 1) * 10);
+  return current && !list.includes(current) ? [...list, current].sort((a, b) => a - b) : list;
+};
+
 export function PurchaseFormModal(props: { store: PurchaseStore; projects: readonly Project[]; initial: PurchaseOrder | null; defaultProjectId?: string | null; lockProject?: boolean; /** Trang Đặt hàng dự án / Văn phòng: cố định loại đơn, ẩn ô "Mua cho". */ fixedKind?: PurchaseKind; /** Hiện ngay trên trang PO nháp (không phải hộp nổi): đủ các ô và nút đọc báo giá PDF. */ inline?: boolean; onClose: () => void; onSaved: (order: PurchaseOrder, submitted: boolean) => void }) {
   const start = props.initial;
   const [draft, setDraft] = useState<Omit<PurchaseDraft, "items">>(() => start
@@ -233,15 +239,22 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
                   <label className={`po-split-row${draft.advanceRequired ? " is-on" : ""}`}>
                     <input type="checkbox" checked={draft.advanceRequired} onChange={(event) => setDraft((current) => ({ ...current, advanceRequired: event.target.checked, advancePct: event.target.checked ? current.advancePct ?? 30 : null }))} />
                     <span className="po-split-text"><b>Tạm ứng</b><small>Lập đề nghị tạm ứng sau khi NCC ký PO, chi xong mới đặt hàng.</small></span>
-                    <span className="po-split-pct"><input type="number" aria-label="% tạm ứng" min={0} max={100} step="any" disabled={!draft.advanceRequired} value={draft.advanceRequired ? draft.advancePct ?? "" : ""} onChange={(event) => set("advancePct", event.target.value === "" ? null : Number(event.target.value))} /> %</span>
+                    <span className="po-split-pct"><select aria-label="% tạm ứng" disabled={!draft.advanceRequired} value={draft.advanceRequired ? String(draft.advancePct ?? "") : ""} onChange={(event) => set("advancePct", event.target.value === "" ? null : Number(event.target.value))}>
+                      {!draft.advanceRequired && <option value="">—</option>}
+                      {pctOptions(100, draft.advancePct).map((value) => <option key={value} value={value}>{value}</option>)}
+                    </select> %</span>
                     <span className="po-split-money">{draft.advanceRequired ? money(split.advance) : "—"}</span>
                   </label>
                   <label className={`po-split-row${draft.prepayRequired ? " is-on" : ""}`}>
                     <input type="checkbox" checked={draft.prepayRequired} onChange={(event) => setDraft((current) => ({ ...current, prepayRequired: event.target.checked,
                       // Bật lên: gợi ý phần còn lại sau tạm ứng
-                      prepayPct: event.target.checked ? current.prepayPct ?? Math.max(0, 100 - (current.advanceRequired ? current.advancePct ?? 0 : 0)) : null }))} />
+                      prepayPct: event.target.checked ? current.prepayPct ?? (Math.floor(Math.max(0, 100 - (current.advanceRequired ? current.advancePct ?? 0 : 0)) / 10) * 10 || null) : null }))} />
                     <span className="po-split-text"><b>Thanh toán trước khi nhận hàng</b><small>Đề nghị thanh toán (kèm hóa đơn), ký duyệt, kế toán chi rồi NCC mới giao hàng.</small></span>
-                    <span className="po-split-pct"><input type="number" aria-label="% thanh toán trước khi nhận hàng" min={0} max={100} step="any" disabled={!draft.prepayRequired} value={draft.prepayRequired ? draft.prepayPct ?? "" : ""} onChange={(event) => set("prepayPct", event.target.value === "" ? null : Number(event.target.value))} /> %</span>
+                    <span className="po-split-pct"><select aria-label="% thanh toán trước khi nhận hàng" disabled={!draft.prepayRequired} value={draft.prepayRequired ? String(draft.prepayPct ?? "") : ""} onChange={(event) => set("prepayPct", event.target.value === "" ? null : Number(event.target.value))}>
+                      {!draft.prepayRequired && <option value="">—</option>}
+                      {/* Chỉ các mức để tạm ứng + trước nhận hàng không quá 100% */}
+                      {pctOptions(100 - split.advance, draft.prepayPct).map((value) => <option key={value} value={value}>{value}</option>)}
+                    </select> %</span>
                     <span className="po-split-money">{draft.prepayRequired ? money(split.prepay) : "—"}</span>
                   </label>
                   <div className={`po-split-row is-auto${over ? " is-bad" : ""}`}>
