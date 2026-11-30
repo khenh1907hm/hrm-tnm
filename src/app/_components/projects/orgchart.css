@@ -102,3 +102,6 @@
 .ope-people { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
 .ope-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; background: var(--surface); cursor: pointer; }
 .ope-chip.off { opacity: .55; }
+
+/* Ô PM / Chỉ huy trưởng gắn với Cài đặt dự án */
+.oc-key-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--info-bg); color: var(--info); font-size: 13px; }

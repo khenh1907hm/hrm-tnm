@@ -2,7 +2,7 @@ import { messagesVi } from "../../../messages.vi";
 import type { Issue } from "../../../lib/result";
 import type { Actor } from "../../../modules/auth/permissions";
 import { hasAccess } from "../../../modules/auth/permissions";
-import { errorCode } from "../../../modules/projects/store";
+import { errorCode, type ProjectStore } from "../../../modules/projects/store";
 import type { Project, ProjectMember } from "../../../modules/projects/types";
 
 /** Thông báo tiếng Việt cho mã lỗi, thay {name}, {hours}… bằng tham số. */
@@ -80,4 +80,27 @@ export function defaultLeaveDate(project: Pick<Project, "plannedEnd" | "actualEn
   const end = projectEnd(project);
   const day = today < end ? today : end;
   return day < joinedOn ? joinedOn : day;
+}
+
+/**
+ * Đặt một người làm PM chính / Chỉ huy trưởng (dùng chung cho tab Settings và ô PM / CHT trên sơ đồ tổ chức):
+ * người đang giữ vai trò về Thành viên; người được chọn là thành viên thì đổi vai trò, chưa thì thêm mới; PM thì lưu luôn ở dự án.
+ */
+export async function assignKeyRole(store: ProjectStore, project: Project, members: readonly ProjectMember[], today: string, role: "pm" | "commander", option: EmployeeOption): Promise<void> {
+  const active = (member: ProjectMember) => !member.leftOn || member.leftOn >= today;
+  for (const member of members.filter((item) => item.role === role && active(item) && item.employeeId !== option.id)) {
+    await store.saveMember({ ...member, role: "member" });
+  }
+  const pm = members.find((member) => member.employeeId === project.pmEmployeeId && active(member)) ?? members.find((member) => member.role === "pm" && active(member));
+  const existing = members.find((member) => member.employeeId === option.id && active(member));
+  if (existing) {
+    if (existing.role !== role) await store.saveMember({ ...existing, role });
+  } else {
+    await store.saveMember({ projectId: project.id, employeeId: option.id, displayName: option.name, employeeCode: option.code, role, parentId: role === "pm" ? null : pm?.id ?? null, team: "", subcontractId: null, joinedOn: today, leftOn: null });
+  }
+  if (role === "pm") {
+    const input: Partial<Project> = { ...project, pmEmployeeId: option.id };
+    delete input.updatedAt;
+    await store.saveProject(input as Parameters<ProjectStore["saveProject"]>[0]);
+  }
 }

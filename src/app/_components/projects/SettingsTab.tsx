@@ -7,7 +7,7 @@ import type { ProjectStore } from "../../../modules/projects/store";
 import type { Notify } from "../Toast";
 import type { TabProps } from "./ProjectDetail";
 import { EmployeePicker, formatDateVn } from "./ProjectsPage";
-import { errorMessage, type EmployeeOption, type EmployeeSource } from "./projectShared";
+import { assignKeyRole, errorMessage, type EmployeeOption, type EmployeeSource } from "./projectShared";
 
 const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const active = (member: ProjectMember, today: string) => !member.leftOn || member.leftOn >= today;
@@ -35,20 +35,7 @@ export function SettingsTab(props: TabProps & { onEditInfo: () => void }) {
   const assign = async (role: "pm" | "commander", option: EmployeeOption) => {
     setBusy(true);
     try {
-      for (const member of members.filter((item) => item.role === role && active(item, today) && item.employeeId !== option.id)) {
-        await store.saveMember({ ...member, role: "member" });
-      }
-      const existing = members.find((member) => member.employeeId === option.id && active(member, today));
-      if (existing) {
-        if (existing.role !== role) await store.saveMember({ ...existing, role });
-      } else {
-        await store.saveMember({ projectId: project.id, employeeId: option.id, displayName: option.name, employeeCode: option.code, role, parentId: role === "pm" ? null : pm?.id ?? null, team: "", subcontractId: null, joinedOn: today, leftOn: null });
-      }
-      if (role === "pm") {
-        const input: Partial<typeof project> = { ...project, pmEmployeeId: option.id };
-        delete input.updatedAt;
-        await store.saveProject(input as Parameters<typeof store.saveProject>[0]);
-      }
+      await assignKeyRole(store, project, members, today, role, option);
       setEditing(null); setPicked(null);
       await props.reload();
       setNotice(`Đã đặt ${MEMBER_ROLE_LABELS[role]}: ${option.name}.`, "success");

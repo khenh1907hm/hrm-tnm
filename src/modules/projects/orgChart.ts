@@ -26,7 +26,12 @@ export type OrgPerson = {
   workerCount: number | null;
   color: OrgColor;
   employeeId: string | null;
+  /** Ô gắn với Cài đặt dự án: PM chính / Chỉ huy trưởng. Người trong ô luôn theo Cài đặt. */
+  keyRole?: KeyRole;
 };
+
+export type KeyRole = "pm" | "commander";
+export const KEY_ROLE_LABELS: Record<KeyRole, string> = { pm: "Quản lý dự án (PM)", commander: "Chỉ huy trưởng" };
 
 export type OrgChartHeader = {
   /** Tên nhà thầu phụ (dòng đỏ). */
@@ -167,6 +172,45 @@ export function mergeMembers(chart: OrgChart, members: readonly ProjectMember[],
   }
   if (added.some((person) => person.branch === 'group')) people = people.filter((person) => !(person.branch === 'group' && !person.name.trim() && !person.employeeId));
   return { ...chart, people: renumberGroups([...people, ...added].slice(0, 64)) };
+}
+
+/** Người đang giữ PM chính / Chỉ huy trưởng theo Cài đặt dự án (cùng cách tab Settings chọn). */
+export type KeyHolder = { employeeId: string; displayName: string };
+export function keyRoleHolders(members: readonly ProjectMember[], pmEmployeeId: string | null, today: string): Record<KeyRole, KeyHolder | null> {
+  const active = members.filter((member) => !member.leftOn || member.leftOn >= today);
+  const pm = active.find((member) => member.employeeId === pmEmployeeId) ?? active.find((member) => member.role === "pm") ?? null;
+  const commander = active.find((member) => member.role === "commander") ?? null;
+  return { pm, commander };
+}
+
+const KEY_TITLE: Record<KeyRole, RegExp> = { pm: /project manager|quản lý dự án/i, commander: /site manager|site commander|chỉ huy trưởng|quản lý công trường/i };
+
+/**
+ * Gắn ô PM / Chỉ huy trưởng với Cài đặt dự án: ô (đánh dấu keyRole, sơ đồ cũ thì tìm theo người hoặc chức vụ) luôn là người đang giữ vai trò.
+ * Đổi người: thay tên, bỏ số điện thoại / email / ảnh của người cũ (lấy lại từ hồ sơ người mới). Bỏ vai trò ở Cài đặt: ô gắn nhân sự thì để trống,
+ * ô nhập tay thì giữ. Người đó còn ở ô khác (vd. nhánh giám sát) thì bỏ ô kia để không trùng.
+ */
+export function linkKeyRoles(chart: OrgChart, holders: Record<KeyRole, KeyHolder | null>, newId: () => string): OrgChart {
+  let people = [...chart.people];
+  for (const role of ["pm", "commander"] as const) {
+    const holder = holders[role];
+    const slot = ROLE_SLOT[role]!;
+    let box = people.find((person) => person.keyRole === role)
+      ?? people.find((person) => !person.keyRole && person.section === slot.section && person.branch !== "group"
+        && ((holder && person.employeeId === holder.employeeId) || KEY_TITLE[role].test(`${person.titleEn} ${person.titleVi}`)));
+    if (!box) {
+      if (!holder) continue;
+      box = blankPerson(newId(), slot.section, slot.branch, slot.titleEn, slot.titleVi);
+      people.push(box);
+    }
+    const next: OrgPerson = !holder
+      ? (box.employeeId ? { ...box, keyRole: role, employeeId: null, name: "", phone: "", email: "", photo: null } : { ...box, keyRole: role })
+      : box.employeeId === holder.employeeId ? { ...box, keyRole: role }
+      : { ...box, keyRole: role, employeeId: holder.employeeId, name: holder.displayName.toUpperCase(), phone: "", email: "", photo: null };
+    people = people.map((person) => person === box ? next : person);
+    if (holder) people = people.filter((person) => person === next || person.keyRole || person.employeeId !== holder.employeeId);
+  }
+  return { ...chart, people: renumberGroups(people) };
 }
 
 /** Sơ đồ mới dựng từ dữ liệu: mẫu chung (tiêu đề + Văn phòng) rồi đồng bộ thành viên dự án. */

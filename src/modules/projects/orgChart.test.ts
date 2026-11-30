@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyEmployeeFacts, buildFromProject, ghostSlots, isGhost, blankPerson, defaultOrgChart, mergeMembers, layoutOrgChart, orgChartIssue, ORG_CANVAS, signDateText, suggestEmail, toCompanyTemplate, type OrgPerson,
+  applyEmployeeFacts, buildFromProject, keyRoleHolders, linkKeyRoles, ghostSlots, isGhost, blankPerson, defaultOrgChart, mergeMembers, layoutOrgChart, orgChartIssue, ORG_CANVAS, signDateText, suggestEmail, toCompanyTemplate, type OrgPerson,
 } from "./orgChart";
 import type { ProjectMember } from "./types";
 
@@ -78,5 +78,45 @@ describe("subcontractor org chart", () => {
     expect(plain.boxes.some((box) => box.ghost)).toBe(false);
     expect(editing.boxes.filter((box) => box.ghost).map((box) => box.person.id).every((id) => isGhost({ id }))).toBe(true);
     expect(editing.boxes.filter((box) => box.ghost)).toHaveLength(6);
+  });
+});
+
+describe("PM / Chỉ huy trưởng trên sơ đồ theo Cài đặt dự án", () => {
+  const today = "2026-11-30";
+  const built = (members: ProjectMember[]) => buildFromProject(ids(), project, today, null, members);
+
+  it("ORG_KEY_01 ô PM / CHT gắn với người đang giữ vai trò, PM chính theo dự án", () => {
+    const members = [member("p1", "pm", null, "PM Phụ"), member("p2", "pm", null, "PM Chính"), member("c", "commander", "p2", "Lê Chỉ Huy")];
+    const holders = keyRoleHolders(members, "Ep2", today);
+    expect(holders.pm?.employeeId).toBe("Ep2");
+    const chart = linkKeyRoles(built(members), holders, ids());
+    const pm = chart.people.find((person) => person.keyRole === "pm");
+    const cht = chart.people.find((person) => person.keyRole === "commander");
+    expect(pm).toMatchObject({ employeeId: "Ep2", name: "PM CHÍNH", section: "office" });
+    expect(cht).toMatchObject({ employeeId: "Ec", name: "LÊ CHỈ HUY", section: "site", branch: "main" });
+    expect(chart.people.filter((person) => person.employeeId === "Ec")).toHaveLength(1);
+  });
+
+  it("ORG_KEY_02 Cài đặt đổi Chỉ huy trưởng: sơ đồ đã lưu đổi người trong cùng ô, bỏ SĐT / ảnh / email của người cũ", () => {
+    const old = [member("c", "commander", null, "Cũ")];
+    const saved = linkKeyRoles(built(old), keyRoleHolders(old, null, today), ids());
+    const withFacts = { ...saved, people: saved.people.map((person) => person.keyRole === "commander" ? { ...person, phone: "0901", photo: "data:x", email: "a@b.cd" } : person) };
+    const box = withFacts.people.find((person) => person.keyRole === "commander")!;
+    const now = [{ ...member("c", "member", null, "Cũ") }, member("n", "commander", null, "Mới")];
+    const next = linkKeyRoles(withFacts, keyRoleHolders(now, null, today), ids());
+    const cht = next.people.find((person) => person.keyRole === "commander")!;
+    expect(cht).toMatchObject({ id: box.id, employeeId: "En", name: "MỚI", phone: "", photo: null, email: "" });
+    expect(next.people.some((person) => person.employeeId === "Ec")).toBe(false);
+  });
+
+  it("ORG_KEY_03 sơ đồ cũ (chưa đánh dấu) nhận ô theo chức vụ; bỏ vai trò ở Cài đặt thì ô gắn nhân sự để trống, ô nhập tay giữ", () => {
+    const legacy = { ...defaultOrgChart(ids(), project, today), people: [blankPerson("pm", "office", "main", "Project Manager", "Quản lý dự án"), { ...blankPerson("s", "site", "main", "Site Manager"), name: "GHI TAY" }] };
+    const none = linkKeyRoles(legacy, { pm: null, commander: null }, ids());
+    expect(none.people.find((person) => person.id === "s")).toMatchObject({ keyRole: "commander", name: "GHI TAY" });
+    const set = linkKeyRoles(none, { pm: { employeeId: "E1", displayName: "An" }, commander: { employeeId: "E2", displayName: "Bình" } }, ids());
+    expect(set.people.find((person) => person.id === "pm")).toMatchObject({ keyRole: "pm", employeeId: "E1", name: "AN" });
+    const cleared = linkKeyRoles(set, { pm: null, commander: { employeeId: "E2", displayName: "Bình" } }, ids());
+    expect(cleared.people.find((person) => person.id === "pm")).toMatchObject({ employeeId: null, name: "" });
+    expect(linkKeyRoles(cleared, { pm: null, commander: { employeeId: "E2", displayName: "Bình" } }, ids())).toEqual(cleared);
   });
 });
