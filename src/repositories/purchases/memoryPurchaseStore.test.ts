@@ -62,6 +62,6 @@ describe("memory purchase store", () => {
     expect((await store.listEvents(draft.id)).map((event) => event.action)).toEqual(["submit", "sign:pic", "sign:technical", "sign:material", "sign:accounting", "approve", "issue_po", "supplier_accept",
       "payment_request:advance", "payment_sign:pic", "payment_sign:technical", "payment_sign:material", "payment_approve:advance", "paid:advance", "order", "receive",
       "stock_in", "collect_docs", "payment_request:final", "payment_sign:pic", "payment_sign:technical", "payment_sign:material", "payment_approve:final", "paid:final", "complete"]);
-    await expect(store.cancel(draft.id, "Hủy thử")).rejects.toThrow("PO_BAD_STATUS");
+    await expect(store.cancel(draft.id, "Hủy thử")).rejects.toThrow("PO_CANCEL_TOO_LATE");
   });
 });
