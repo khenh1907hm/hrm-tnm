@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-import { FileDown, FileSpreadsheet, Files } from "lucide-react";
-import type { FormCode } from "../../../modules/procurement-forms/forms";
+import { FileDown, FileSpreadsheet, Files, Printer } from "lucide-react";
+import { getSupabaseClient } from "../../../lib/supabase/client";
+import type { FormCode, SignImage } from "../../../modules/procurement-forms/forms";
 import type { Notify } from "../Toast";
 import { errorMessage } from "../projects/projectShared";
 import { purchaseFiles } from "./purchaseFiles";
@@ -26,6 +27,44 @@ export function downloadBytes(bytes: Uint8Array, fileName: string, type: string)
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/** Ảnh chữ ký (data URL trong hồ sơ nhân sự) → bytes PNG/JPEG kèm kích thước để chèn vào Excel. */
+async function signImage(dataUrl: string): Promise<SignImage | null> {
+  try {
+    const blob = await (await fetch(dataUrl)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const { width, height } = bitmap;
+    if (blob.type === "image/png" || blob.type === "image/jpeg") {
+      bitmap.close();
+      return { bytes: new Uint8Array(await blob.arrayBuffer()), width, height, extension: blob.type === "image/png" ? "png" : "jpeg" };
+    }
+    // Định dạng khác (webp…): vẽ lại thành PNG, giữ nền trong suốt
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    return png ? { bytes: new Uint8Array(await png.arrayBuffer()), width, height, extension: "png" } : null;
+  } catch { return null; }
+}
+/** Chữ ký trong hồ sơ của người đã ký từng bước (chỉ bước đã ký của phiếu mình được xem). */
+async function loadSignatures(stepIds: readonly string[]): Promise<Map<string, SignImage>> {
+  const client = getSupabaseClient();
+  const map = new Map<string, SignImage>();
+  if (!client || !stepIds.length) return map;
+  const { data, error } = await client.rpc("approval_step_signatures", { p_ids: [...stepIds] });
+  if (error) return map;
+  for (const row of (data ?? []) as { step_id: string; image: string }[]) {
+    const image = row.image ? await signImage(row.image) : null;
+    if (image) map.set(String(row.step_id), image);
+  }
+  return map;
+}
+/** Điền mẫu với ô ký theo cách xuất: bản điện tử có chữ ký (hoặc tên thay chữ ký), bản in để trống chỗ ký tay. */
+async function withSigns<T>(forms: FormsModule, print: boolean, work: () => Promise<T>): Promise<T> {
+  forms.setSignContext({ print, load: loadSignatures });
+  try { return await work(); } finally { forms.setSignContext(null); }
+}
+
 const safeName = (text: string) => text.normalize("NFC").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 120);
 
 /**
@@ -33,13 +72,13 @@ const safeName = (text: string) => text.normalize("NFC").replace(/[\\/:*?"<>|]+/
  * PDF chuyển từ chính file Excel đó trên máy chủ (cần máy chuyển PDF đã cài; chưa có thì báo rõ).
  */
 export function FormExportButtons(props: { code: FormCode; fileBase: string; build: (forms: FormsModule, template: ArrayBuffer | null) => Promise<Uint8Array>; setNotice: Notify; compact?: boolean }) {
-  const [busy, setBusy] = useState<"xlsx" | "pdf" | null>(null);
-  const run = async (format: "xlsx" | "pdf") => {
+  const [busy, setBusy] = useState<"xlsx" | "pdf" | "print" | null>(null);
+  const run = async (format: "xlsx" | "pdf" | "print") => {
     setBusy(format);
     try {
       const [forms, template] = await Promise.all([import("../../../modules/procurement-forms/forms"), loadTemplate(props.code)]);
-      const bytes = await props.build(forms, template);
-      const name = safeName(`${props.code} ${props.fileBase}`);
+      const bytes = await withSigns(forms, format === "print", () => props.build(forms, template));
+      const name = safeName(`${props.code} ${props.fileBase}${format === "print" ? " (ban in)" : ""}`);
       if (format === "xlsx") downloadBytes(bytes, `${name}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       else {
         const { convertXlsxToPdf } = await import("../profileExport");
@@ -56,6 +95,9 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
       </button>
       <button type="button" className="button" disabled={busy !== null} onClick={() => void run("pdf")} title="Tải bản PDF (chuyển từ file Excel theo mẫu)">
         <FileDown className="ico" size={16} aria-hidden="true" /> {busy === "pdf" ? "Đang tạo…" : "PDF"}
+      </button>
+      <button type="button" className="button" disabled={busy !== null} onClick={() => void run("print")} title="Bản in để ký tay: để trống chỗ ký, chỉ ghi họ tên người ký">
+        <Printer className="ico" size={16} aria-hidden="true" /> {busy === "print" ? "Đang tạo…" : props.compact ? "In" : "Bản in"}
       </button>
     </span>
   );
@@ -78,7 +120,7 @@ export function PoBundleButton(props: { orderId: string; fileBase: string; build
         import("../profileExport"), import("../../../modules/exports/pdf/mergeProfilePdf"),
         fetch("/templates/quy-trinh/P-CC-08-dieu-khoan.pdf", { cache: "no-cache" }).then((response) => { if (!response.ok) throw new Error("Thiếu file Điều khoản & Điều kiện PO."); return response.arrayBuffer(); }),
       ]);
-      const cover = await convertXlsxToPdf(await props.build(forms, template!));
+      const cover = await convertXlsxToPdf(await withSigns(forms, false, () => props.build(forms, template!)));
       const quotes = files.filter((item) => item.kind === "signed_quote");
       const skipped = quotes.filter((item) => !["pdf", "jpg", "jpeg", "png"].includes(extOf(item.fileName))).map((item) => item.fileName);
       const parts = await Promise.all(quotes.filter((item) => !skipped.includes(item.fileName)).map(async (item) => {

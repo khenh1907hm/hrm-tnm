@@ -25,6 +25,8 @@ export type Project = {
   customerId: string | null;
   customerName: string;
   site: string;
+  /** Địa chỉ công trình (bắt buộc khi tạo dự án): in làm nơi giao hàng khi đơn chọn "Giao tới: Dự án". */
+  address: string;
   pmEmployeeId: string | null;
   plannedStart: string;
   plannedEnd: string;

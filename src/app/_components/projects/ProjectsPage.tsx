@@ -160,7 +160,7 @@ const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 export function ProjectFormModal(props: { store: ProjectStore; employees: EmployeeSource; initial: Project | null; onClose: () => void; onSaved: (project: Project) => void }) {
   const today = todayVN(systemClock);
   const [draft, setDraft] = useState<ProjectInput>(() => props.initial ?? {
-    code: "", name: "", customerId: null, customerName: "", site: "", pmEmployeeId: null, plannedStart: today, plannedEnd: today, actualStart: null, actualEnd: null,
+    code: "", name: "", customerId: null, customerName: "", site: "", address: "", pmEmployeeId: null, plannedStart: today, plannedEnd: today, actualStart: null, actualEnd: null,
     stdHours: 8, weeklyOff: [0], status: "planning", note: "", ...DEFAULT_SITE_SETTINGS, openingWorkdays: 0, openingAsOf: null,
   });
   const [pmName, setPmName] = useState("");
@@ -188,6 +188,7 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
 
   const submit = async () => {
     if (!draft.code.trim() || !draft.name.trim()) { setError("Nhập mã và tên dự án."); return; }
+    if (!draft.address?.trim()) { setError("Nhập địa chỉ công trình (dùng làm nơi giao hàng của đơn mua cho dự án)."); return; }
     if (draft.plannedEnd < draft.plannedStart) { setError("Ngày kết thúc dự kiến phải sau hoặc bằng ngày bắt đầu."); return; }
     if (draft.actualStart && draft.actualEnd && draft.actualEnd < draft.actualStart) { setError("Ngày kết thúc thực tế phải sau ngày bắt đầu thực tế."); return; }
     if (!(draft.workEnd > draft.workStart) || draft.lunchEnd < draft.lunchStart) { setError("Giờ kết thúc phải sau giờ bắt đầu; giờ hết nghỉ trưa không trước giờ bắt đầu nghỉ."); return; }
@@ -271,6 +272,8 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
           <label className="field"><span>Trạng thái</span><select value={draft.status} onChange={(event) => set("status", event.target.value as ProjectStatus)}>{(Object.keys(PROJECT_STATUS_LABELS) as ProjectStatus[]).map((key) => <option key={key} value={key}>{PROJECT_STATUS_LABELS[key]}</option>)}</select></label>
           <label className="field" style={{ gridColumn: "1 / -1" }}><span>Tên dự án *</span><input value={draft.name} maxLength={300} onChange={(event) => set("name", event.target.value)} /></label>
           <label className="field"><span>Khách hàng</span><input value={draft.customerName} maxLength={200} onChange={(event) => set("customerName", event.target.value)} /></label>
+          <label className="field" style={{ gridColumn: "1 / -1" }}><span>Địa chỉ công trình *</span><input value={draft.address ?? ""} maxLength={300} placeholder="Số nhà / lô, đường, phường / KCN, tỉnh / thành" onChange={(event) => set("address", event.target.value)} />
+            <small className="field-hint">In làm nơi giao hàng khi đơn mua chọn Giao tới: Dự án. Vị trí ghim bản đồ bên dưới chỉ dùng để chấm công GPS.</small></label>
           {!props.initial && <EmployeePicker label="PM (quản lý dự án)" source={props.employees} onPick={(option) => { set("pmEmployeeId", option?.id ?? null); setPmName(option ? `${option.code} · ${option.name}` : ""); }} />}
           <label className="field"><span>Giờ chuẩn mỗi ngày</span><input type="number" min={1} max={12} step={0.5} value={draft.stdHours} onChange={(event) => set("stdHours", Number(event.target.value) || 8)} /></label>
           <label className="field"><span>Bắt đầu dự kiến *</span><input type="date" value={draft.plannedStart} onChange={(event) => set("plannedStart", event.target.value)} /></label>

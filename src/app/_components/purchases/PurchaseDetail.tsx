@@ -21,6 +21,7 @@ import { PurchaseFormModal } from "./PurchaseFormModal";
 import { ApprovalChain } from "./ApprovalChain";
 import { FormExportButtons, PoBundleButton } from "./FormExport";
 import { listAttachments } from "./purchaseFiles";
+import { deliveryText } from "../../../modules/purchases/delivery";
 import { MaterialRequestsPanel } from "../projects/MaterialsTab";
 
 export const STATUS_TONE: Record<PurchaseOrder["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad", ordered: "warn", received: "ok", completed: "ok", cancelled: "" };
@@ -130,7 +131,7 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
       {itemsTable}
       <p className="po-terms-line">Điều kiện NCC: <span className={`pill ${order.advanceRequired ? "warn" : ""}`}>{order.advanceRequired ? `Cần tạm ứng${order.advancePct ? ` ${order.advancePct}%` : ""}` : "Không tạm ứng"}</span> <span className={`pill ${order.prepayRequired ? "warn" : ""}`}>{order.prepayRequired ? "Thanh toán trước khi giao" : "Thanh toán sau khi nhận hàng"}</span>{order.note ? ` · ${order.note}` : ""}</p>
     </>;
-    if (key === "po" || key === "ordered") return <p className="po-terms-line">NCC: <b>{order.supplier || "—"}</b>{supplierInfo ? ` · ${supplierInfo}` : ""} · Giao dự kiến {dmy(order.expectedDelivery)}{order.deliveryAddress ? ` · Giao tới ${order.deliveryAddress}` : ""}</p>;
+    if (key === "po" || key === "ordered") return <p className="po-terms-line">NCC: <b>{order.supplier || "—"}</b>{supplierInfo ? ` · ${supplierInfo}` : ""} · Giao dự kiến {dmy(order.expectedDelivery)}{order.deliveryAddress ? ` · Giao tới ${deliveryText(order.deliveryAddress)}` : ""}</p>;
     if (key === "received" || key === "stocked") return itemsTable;
     const kind = PAY_KIND[key];
     if (!kind) return null;

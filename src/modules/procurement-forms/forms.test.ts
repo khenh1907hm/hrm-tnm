@@ -7,7 +7,7 @@ import { noContractAttachments, type ProjectContract } from "../purchases/contra
 import { noAttachments, type ExplanatoryReport } from "../purchases/explanatory";
 import type { MaterialQuote, MaterialRequest } from "../purchases/materials";
 import type { PurchaseOrder, PurchasePayment } from "../purchases/types";
-import { buildMaterialRequest, fillBudgetSheet, fillContract, fillExplanatory, fillPaymentRequest, fillPurchaseDraft, fillPurchaseOrder, paymentTermsText, type SignStep } from "./forms";
+import { buildMaterialRequest, fillBudgetSheet, fillContract, fillExplanatory, fillPaymentRequest, fillPurchaseDraft, fillPurchaseOrder, paymentTermsText, setSignContext, type SignImage, type SignStep } from "./forms";
 import { numberInWords, vndInWords } from "./vndWords";
 
 const template = (code: string) => readFileSync(join(process.cwd(), "public", "templates", "quy-trinh", `${code}.xlsx`));
@@ -152,6 +152,42 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
     expect([cell(book, "A6"), cell(book, "H8"), cell(book, "B13"), cell(book, "G13"), cell(book, "I13")]).toEqual(["PHIẾU YÊU CẦU VẬT TƯ", "12/11/2026", "Cáp CVV 4x2.5", 500, "Mã 177"]);
     expect(book.worksheets.map((sheet) => sheet.name)).toEqual(["P-COST-08", "Bảng so sánh"]);
     expect([cell(book, "F6", 1), cell(book, "F8", 1)]).toEqual([10_000_000, 19_000_000]);
+  });
+});
+
+describe("chữ ký trên phiếu xuất ra", () => {
+  // PNG 1x1 hợp lệ, khai kích thước như ảnh chữ ký thật
+  const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+  const signature: SignImage = { bytes: png, width: 300, height: 120, extension: "png" };
+  const steps = (): SignStep[] => [{ ...signed("pic", "PM Trần B"), id: "s-pic" }, { ...signed("technical", "KT Lê C"), id: "s-tech" }, pending("material"), pending("accounting"), pending("leader"), pending("admin_office")];
+  const draft = () => fillPurchaseDraft(template("P-CC-07"), { order, project, steps: steps(), budgetNumber: "Pr25001-01-02", quoteRef: "BG", quoteDate: "2026-11-05", hasComparison: false });
+  const text = (value: unknown) => value && typeof value === "object" && "richText" in value ? (value as { richText: { text: string }[] }).richText.map((part) => part.text).join("") : String(value ?? "");
+
+  it("có chữ ký trong hồ sơ: chèn ảnh chữ ký trong ô ký, dưới là họ tên; hồ sơ chưa có: chỉ ghi tên vào ô", async () => {
+    setSignContext({ print: false, load: async (ids) => new Map(ids.filter((id) => id === "s-pic").map((id) => [id, signature])) });
+    try {
+      const book = await reopen(await draft());
+      const images = book.worksheets[0]!.getImages();
+      expect(images).toHaveLength(1);
+      // Ảnh nằm trong khung ô ký của Phụ trách (cột Y), không lấn sang ô khác
+      expect(images[0]!.range.tl.nativeCol).toBeGreaterThanOrEqual(24);
+      expect(images[0]!.range.tl.nativeRow).toBe(4);
+      expect(text(cell(book, "Y5"))).toBe("PM Trần B");
+      // KT Lê C chưa có chữ ký: chỉ ghi tên vào ô, không chữ thay chữ ký
+      expect(cell(book, "V5")).toBe("KT Lê C");
+      expect(cell(book, "J5")).toBeNull();
+    } finally { setSignContext(null); }
+  });
+
+  it("bản in: không chèn chữ ký, không ghi tên thay chữ ký; chỉ họ tên sát đáy ô để ký tay", async () => {
+    setSignContext({ print: true, load: async () => new Map([["s-pic", signature]]) });
+    try {
+      const book = await reopen(await draft());
+      expect(book.worksheets[0]!.getImages()).toHaveLength(0);
+      expect(cell(book, "Y5")).toBe("PM Trần B");
+      expect(book.worksheets[0]!.getCell("Y5").alignment?.vertical).toBe("bottom");
+      expect(cell(book, "V5")).toBe("KT Lê C");
+    } finally { setSignContext(null); }
   });
 });
 

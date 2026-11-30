@@ -12,11 +12,11 @@ export async function seedDemoProjects(store: ProjectStore, employees: readonly 
   if ((await store.listProjects()).length || employees.length < 6) return;
   const start = addDays(today, -20);
   const project = await store.saveProject({
-    code: "DA-2026-001", name: "Lắp đặt hệ thống HVAC nhà máy Bình Dương", customerId: null, customerName: "Taikisha Việt Nam", site: "KCN VSIP II, Bình Dương",
+    code: "DA-2026-001", name: "Lắp đặt hệ thống HVAC nhà máy Bình Dương", customerId: null, customerName: "Taikisha Việt Nam", site: "KCN VSIP II, Bình Dương", address: "KCN VSIP II, Bình Dương",
     pmEmployeeId: employees[0]!.id, plannedStart: start, plannedEnd: addDays(today, 40), actualStart: start, actualEnd: null, stdHours: 8, weeklyOff: [0], status: "active", note: "", ...DEFAULT_SITE_SETTINGS, siteLat: 11.1047, siteLng: 106.6926,
   });
   await store.saveProject({
-    code: "DA-2026-002", name: "Bảo trì đường ống khí nén", customerId: null, customerName: "Khách hàng mẫu", site: "Đồng Nai",
+    code: "DA-2026-002", name: "Bảo trì đường ống khí nén", customerId: null, customerName: "Khách hàng mẫu", site: "Đồng Nai", address: "Đồng Nai",
     pmEmployeeId: employees[0]!.id, plannedStart: addDays(today, 10), plannedEnd: addDays(today, 70), actualStart: null, actualEnd: null, stdHours: 8, weeklyOff: [0], status: "planning", note: "", ...DEFAULT_SITE_SETTINGS,
   });
   await store.saveBudgets(project.id, [

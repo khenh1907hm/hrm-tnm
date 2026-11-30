@@ -30,4 +30,13 @@ describe("P-COST-08 theo khung mẫu công ty", () => {
     expect(ws.getCell("B40").value).toBe("Lãnh Đạo");
     expect(ws.getCell("I40").value).toBe("Người Yêu Cầu");
   });
+  it("logo TNM trong phiếu là ảnh PNG đọc được, ngày cần và số lượng in đúng định dạng", async () => {
+    const ws = await load(await fillMaterialRequest(template, { request: request(1), project: { code: "P01", name: "Dự án A", site: "" }, steps: [] }));
+    const images = ws.getImages();
+    expect(images).toHaveLength(1);
+    const media = ws.workbook.getImage(Number(images[0]!.imageId));
+    expect(Buffer.from(media.buffer as ArrayBuffer).equals(readFileSync("public/tnm-emblem.png"))).toBe(true);
+    expect(ws.getCell("H14").numFmt).toBe("dd/mm/yyyy");
+    expect(ws.getCell("G14").numFmt).toBe("#,##0");
+  });
 });

@@ -10,7 +10,9 @@ import type { ContractDraft, ProjectContract } from "../purchases/contract";
 import { lineD, lineE, type ExplanatoryReport } from "../purchases/explanatory";
 import { cheapestByItem, quoteTotal, type MaterialQuote, type MaterialRequest } from "../purchases/materials";
 import type { PurchaseOrder, PurchasePayment } from "../purchases/types";
+import { deliveryText } from "../purchases/delivery";
 import { vndInWords } from "./vndWords";
+import { TNM_COMPANY, TNM_HEADER_LINES } from "../company/tnm";
 
 export type FormCode = "P-COST-01" | "P-COST-03" | "P-COST-05" | "P-COST-08" | "P-CC-07" | "P-CC-08" | "P-CF-03";
 export const FORM_TITLES: Record<FormCode, string> = {
@@ -21,7 +23,26 @@ export const FORM_TITLES: Record<FormCode, string> = {
 export const templatePath = (code: FormCode) => `/templates/quy-trinh/${code}.xlsx`;
 
 export type ProjectInfo = { code: string; name: string; site?: string; plannedStart?: string | null; plannedEnd?: string | null };
-export type SignStep = Pick<ApprovalStep, "role" | "result" | "signerName" | "actedAt" | "targetDate">;
+/**
+ * Một bước ký trên mẫu. Khi xuất có chữ ký (setSignContext): `signature` là ảnh chữ ký trong hồ sơ người ký (null = hồ sơ chưa có chữ ký,
+ * ghi tên thay chữ ký); `printed` = bản in để ký tay (để trống chỗ ký, chỉ ghi họ tên ở dưới). Không có cả hai: ghi tên như trước.
+ */
+export type SignImage = { bytes: Uint8Array; width: number; height: number; extension: "png" | "jpeg" };
+export type SignStep = Pick<ApprovalStep, "role" | "result" | "signerName" | "actedAt" | "targetDate"> & { id?: string; signature?: SignImage | null; printed?: boolean };
+
+/** Cách xuất ô ký của lần xuất đang chạy: bản điện tử (lấy chữ ký trong hồ sơ) hoặc bản in (để trống chỗ ký). */
+export type SignContext = { print: boolean; load: (stepIds: readonly string[]) => Promise<Map<string, SignImage>> };
+let signContext: SignContext | null = null;
+export function setSignContext(context: SignContext | null) { signContext = context; }
+/** Gắn chữ ký (hoặc đánh dấu bản in) vào các bước đã ký theo cách xuất đang chạy. */
+async function prepareSteps(steps: readonly SignStep[]): Promise<SignStep[]> {
+  const context = signContext;
+  if (!context) return [...steps];
+  if (context.print) return steps.map((step) => ({ ...step, printed: true }));
+  const ids = steps.filter((step) => step.result === "signed" && step.id).map((step) => step.id!);
+  const images = ids.length ? await context.load(ids).catch(() => new Map<string, SignImage>()) : new Map<string, SignImage>();
+  return steps.map((step) => step.result === "signed" ? { ...step, signature: (step.id && images.get(step.id)) || null } : step);
+}
 
 type Value = ExcelJS.CellValue;
 const toDate = (iso: string | null | undefined): Date | null => {
@@ -109,14 +130,98 @@ export const stepOf = (steps: readonly SignStep[], role: ApprovalRole): SignStep
   // Đã có người ký thì in tên những người đã ký (kể cả khi cấp sau chưa ký)
   return { ...last, signerName: signed.map((step) => step.signerName).filter(Boolean).join(", ") };
 };
+/** Khung (ô gộp) chứa một ô; ô không gộp thì chính nó. */
+function boxOf(sheet: ExcelJS.Worksheet, address: string): { top: number; left: number; bottom: number; right: number } {
+  const cell = sheet.getCell(address);
+  const merges = (sheet as unknown as { _merges: Record<string, { model: { top: number; left: number; bottom: number; right: number } }> })._merges;
+  const master = cell.isMerged ? cell.master.address : cell.address;
+  const model = merges?.[master]?.model;
+  return model ?? { top: Number(cell.row), left: Number(cell.col), bottom: Number(cell.row), right: Number(cell.col) };
+}
+const colPx = (sheet: ExcelJS.Worksheet, col: number) => Math.round((sheet.getColumn(col).width ?? 9) * 7 + 5);
+const rowPx = (sheet: ExcelJS.Worksheet, row: number) => Math.round((sheet.getRow(row).height ?? 15) * 4 / 3);
+/** Vị trí (cột / hàng có phần lẻ) của một điểm cách mép trái / trên của khung `px` điểm ảnh. */
+function anchorAt(start: number, end: number, px: number, size: (index: number) => number): number {
+  let left = px;
+  for (let index = start; index <= end; index += 1) {
+    const width = size(index);
+    if (left < width) return index - 1 + left / width;
+    left -= width;
+  }
+  return end;
+}
+
+/** Số dòng ước tính khi chữ tự xuống dòng trong khung rộng `widthPx`. */
+const wrappedLines = (text: string, sizePt: number, widthPx: number) => {
+  const perLine = Math.max(4, Math.floor(widthPx / (sizePt * 0.62 * 4 / 3)));
+  return text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0);
+};
+/** Khung thấp hơn mức cần thì nới hàng cuối của khung (mẫu có ô ký chỉ một hàng). */
+function ensureHeight(sheet: ExcelJS.Worksheet, box: { top: number; bottom: number }, neededPx: number) {
+  let total = 0;
+  for (let row = box.top; row <= box.bottom; row += 1) total += rowPx(sheet, row);
+  if (total >= neededPx) return;
+  sheet.getRow(box.bottom).height = Math.ceil((rowPx(sheet, box.bottom) + neededPx - total) * 3 / 4);
+}
+
+/**
+ * Ghi một ô ký:
+ *  - có ảnh chữ ký trong hồ sơ: chèn ảnh chữ ký ở phần trên khung, dưới là họ tên (và giờ ký);
+ *  - hồ sơ chưa có chữ ký: chỉ ghi họ tên (và giờ ký) vào ô;
+ *  - bản in: để trống chỗ ký tay, chỉ ghi họ tên (và giờ ký) sát đáy khung.
+ */
+function writeSign(sheet: ExcelJS.Worksheet, address: string, step: SignStep | undefined, options: { withTime: boolean; size: number; font?: string }) {
+  const cell = sheet.getCell(address);
+  const baseFont = { ...cell.font, size: options.size, ...(options.font ? { name: options.font } : {}) };
+  cell.font = baseFont;
+  const plain = signText(step, options.withTime) || null;
+  if (!step || step.result !== "signed" || (step.signature === undefined && !step.printed)) {
+    cell.value = plain;
+    cell.alignment = { ...cell.alignment, wrapText: true, vertical: "middle", horizontal: "center" };
+    return;
+  }
+  const name = signerLabel(step.signerName) || "Đã ký";
+  const below = options.withTime && step.actedAt ? `${name}\n${vnDateTime(step.actedAt)}` : name;
+  const box = boxOf(sheet, address);
+  let boxW = 0;
+  for (let col = box.left; col <= box.right; col += 1) boxW += colPx(sheet, col);
+  const belowH = Math.round(wrappedLines(below, options.size, boxW) * options.size * 1.35 * 4 / 3) + 4;
+  if (step.printed) {
+    // Chừa chỗ ký tay phía trên họ tên
+    ensureHeight(sheet, box, belowH + 44);
+    cell.value = below;
+    cell.alignment = { ...cell.alignment, wrapText: true, vertical: "bottom", horizontal: "center" };
+    return;
+  }
+  if (!step.signature) {
+    // Chưa có chữ ký trong hồ sơ: chỉ ghi tên người ký vào ô (mẫu không có ô ngày riêng thì thêm giờ ký)
+    cell.value = below;
+    cell.alignment = { ...cell.alignment, wrapText: true, vertical: "middle", horizontal: "center" };
+    return;
+  }
+  cell.value = below;
+  cell.alignment = { ...cell.alignment, wrapText: true, vertical: "bottom", horizontal: "center" };
+  // Chỗ cho ảnh chữ ký phía trên họ tên
+  ensureHeight(sheet, box, belowH + 46);
+  const widths = (index: number) => colPx(sheet, index);
+  const heights = (index: number) => rowPx(sheet, index);
+  let boxH = 0;
+  for (let row = box.top; row <= box.bottom; row += 1) boxH += heights(row);
+  const areaW = boxW * 0.9, areaH = Math.max(12, boxH - belowH - 2);
+  const scale = Math.min(areaW / step.signature.width, areaH / step.signature.height);
+  const width = Math.max(1, Math.round(step.signature.width * scale)), height = Math.max(1, Math.round(step.signature.height * scale));
+  const image = sheet.workbook.addImage({ buffer: step.signature.bytes.slice().buffer as ArrayBuffer, extension: step.signature.extension });
+  sheet.addImage(image, {
+    tl: { col: anchorAt(box.left, box.right, (boxW - width) / 2, widths), row: anchorAt(box.top, box.bottom, Math.max(2, (areaH - height) / 2), heights) } as ExcelJS.Anchor,
+    ext: { width, height }, editAs: "oneCell",
+  });
+}
+
 function signBox(sheet: ExcelJS.Worksheet, steps: readonly SignStep[], boxes: readonly [ApprovalRole, string, string | null][]) {
   for (const [role, nameCell, dateCell] of boxes) {
     const step = stepOf(steps, role);
-    const cell = sheet.getCell(nameCell);
     // Có ô ngày bên dưới thì ô tên chỉ ghi tên (không lặp lại ngày giờ)
-    cell.value = signText(step, !dateCell) || null;
-    cell.alignment = { ...cell.alignment, wrapText: true, vertical: "middle", horizontal: "center" };
-    cell.font = { ...cell.font, size: 8 };
+    writeSign(sheet, nameCell, step, { withTime: !dateCell, size: 8 });
     if (dateCell) putDate(sheet, dateCell, step?.result === "signed" ? vnDay(step.actedAt) : null);
   }
 }
@@ -126,6 +231,7 @@ const box = (checked: boolean) => checked ? "☑" : "☐";
 export type BudgetFormInput = { sheet: BudgetSheet; project: ProjectInfo; codes: readonly CostCode[]; steps: readonly SignStep[] };
 
 export async function fillBudgetSheet(template: ArrayBuffer | Uint8Array, input: BudgetFormInput): Promise<Uint8Array> {
+  input = { ...input, steps: await prepareSteps(input.steps) };
   const { workbook, sheet: ws } = await open(template);
   const { sheet, project } = input;
   // Tìm dòng của từng mã trong mẫu (cột B bên trái, cột K bên phải), xóa số mẫu
@@ -239,6 +345,7 @@ function fillOrderHeader(ws: ExcelJS.Worksheet, input: OrderFormInput, issueIso:
 
 /** P-CC-07 đơn đặt hàng nháp: ngày mục tiêu và ô ký 6 bộ phận, phần xác nhận đặt hàng A–E. */
 export async function fillPurchaseDraft(template: ArrayBuffer | Uint8Array, input: OrderFormInput): Promise<Uint8Array> {
+  input = { ...input, steps: await prepareSteps(input.steps) };
   const { workbook, sheet: ws } = await open(template);
   const { order } = input;
   fillOrderHeader(ws, input, vnDay(order.submittedAt ?? order.createdAt), order.code);
@@ -248,7 +355,7 @@ export async function fillPurchaseDraft(template: ArrayBuffer | Uint8Array, inpu
   for (const [role, col] of columns) putDate(ws, `${col}3`, stepOf(input.steps, role)?.targetDate ?? null);
   signBox(ws, input.steps, columns.map(([role, col]) => [role, `${col}5`, `${col}8`] as [ApprovalRole, string, string]));
   putDate(ws, "J37", order.expectedDelivery ?? order.neededBy);
-  put(ws, "J39", order.deliveryAddress || null);
+  put(ws, "J39", deliveryText(order.deliveryAddress) || null);
   const terms = splitLines([paymentTermsText(order), order.note].filter(Boolean).join(" · "), 80, 2);
   put(ws, "J41", terms[0] ?? null);
   put(ws, "J42", terms[1] ?? null);
@@ -271,7 +378,7 @@ export async function fillPurchaseOrder(template: ArrayBuffer | Uint8Array, inpu
   put(ws, "F14", order.supplierPhone || null);
   put(ws, "F16", order.supplierEmail || null);
   putDate(ws, "J39", order.expectedDelivery ?? order.neededBy);
-  put(ws, "J41", order.deliveryAddress || null);
+  put(ws, "J41", deliveryText(order.deliveryAddress) || null);
   const termLines = splitLines([paymentTermsText(order), order.note].filter(Boolean).join(" · "), 80, 2);
   put(ws, "J43", termLines[0] ?? null);
   put(ws, "J44", termLines[1] ?? null);
@@ -292,6 +399,7 @@ export type PaymentFormInput = {
 };
 
 export async function fillPaymentRequest(template: ArrayBuffer | Uint8Array, input: PaymentFormInput): Promise<Uint8Array> {
+  input = { ...input, steps: await prepareSteps(input.steps) };
   const { workbook, sheet: ws } = await open(template);
   const { payment, order, project } = input;
   const poAmount = order.totalActual ?? order.totalEstimate;
@@ -334,6 +442,7 @@ export async function fillPaymentRequest(template: ArrayBuffer | Uint8Array, inp
 export type ExplanatoryFormInput = { report: ExplanatoryReport; project: ProjectInfo; steps: readonly SignStep[] };
 
 export async function fillExplanatory(template: ArrayBuffer | Uint8Array, input: ExplanatoryFormInput): Promise<Uint8Array> {
+  input = { ...input, steps: await prepareSteps(input.steps) };
   const { workbook, sheet: ws } = await open(template);
   const { report, project } = input;
   merge(ws, "S2:U2");
@@ -395,6 +504,7 @@ function splitLines(text: string, width: number, count: number): string[] {
 }
 
 export async function fillContract(template: ArrayBuffer | Uint8Array, input: ContractFormInput): Promise<Uint8Array> {
+  input = { ...input, steps: await prepareSteps(input.steps) };
   const { workbook, sheet: ws } = await open(template);
   const { contract, project } = input;
   const attach = contract.attachments;
@@ -437,10 +547,8 @@ export async function fillContract(template: ArrayBuffer | Uint8Array, input: Co
   for (const [role, col] of boxes) {
     merge(ws, `${col}6:${String.fromCharCode(col.charCodeAt(0) + 1)}9`);
     const step = stepOf(input.steps, role);
-    const name = ws.getCell(`${col}6`);
-    name.value = step?.result === "signed" || step?.result === "returned" ? signText(step, false) : null;
-    name.alignment = { ...name.alignment, wrapText: true, vertical: "middle", horizontal: "center" };
-    name.font = { ...name.font, size: 8 };
+    if (step?.result === "signed" || step?.result === "returned") writeSign(ws, `${col}6`, step, { withTime: false, size: 8 });
+    else ws.getCell(`${col}6`).value = null;
     const time = ws.getCell(`${col}10`);
     time.value = step?.result === "signed" && step.actedAt ? vnDateTime(step.actedAt).replace(/\/(\d{2})(\d{2}) /, "/$2 ") : null;
     time.font = { ...time.font, size: 7 };
@@ -460,6 +568,7 @@ const thin: Partial<ExcelJS.Borders> = { top: { style: "thin" }, left: { style: 
  * bảng vật tư từ dòng 14 (21 dòng sẵn, nhiều hơn thì chèn thêm); ô ký dưới dòng 36.
  */
 export async function fillMaterialRequest(template: ArrayBuffer | Uint8Array, input: MaterialFormInput): Promise<Uint8Array> {
+  input = { ...input, steps: await prepareSteps(input.steps) };
   const { request, project } = input;
   const { workbook, sheet: ws } = await open(template);
   put(ws, "C10", project.name);
@@ -481,7 +590,12 @@ export async function fillMaterialRequest(template: ArrayBuffer | Uint8Array, in
     put(ws, `E${rowNo}`, item.maker);
     put(ws, `F${rowNo}`, item.unit);
     put(ws, `G${rowNo}`, item.quantity);
-    ws.getCell(`G${rowNo}`).numFmt = "#,##0.###";
+    // Khung mẫu dùng chung một đối tượng định dạng cho nhiều ô: gán bản sao riêng cho từng ô, nếu không
+    // đổi định dạng ô ngày sẽ kéo cả ô số lượng (và ngược lại: ngày hiện "46,357.", số lượng hiện "1.")
+    const qty = ws.getCell(`G${rowNo}`);
+    qty.style = { ...qty.style, numFmt: Number.isInteger(item.quantity) ? "#,##0" : "#,##0.###" };
+    const day = ws.getCell(`H${rowNo}`);
+    day.style = { ...day.style, numFmt: "dd/mm/yyyy" };
     putDate(ws, `H${rowNo}`, item.neededOn);
     put(ws, `I${rowNo}`, [item.note, item.budgetCode ? `Mã NS ${item.budgetCode}` : ""].filter(Boolean).join(" · "));
     for (const col of ["B", "D", "E", "I"]) ws.getCell(`${col}${rowNo}`).alignment = { ...ws.getCell(`${col}${rowNo}`).alignment, wrapText: true, vertical: "middle" };
@@ -505,10 +619,12 @@ export async function fillMaterialRequest(template: ArrayBuffer | Uint8Array, in
     const address = range.replace("{r}", String(labelRow + 1)).replace("{e}", String(labelRow + 4));
     merge(ws, address);
     const cell = ws.getCell(address.split(":")[0]!);
-    cell.value = step === "requester" ? `${request.requesterName}
-${dmy(request.requestedOn)}` : step?.result === "signed" ? signText(step) : null;
-    cell.alignment = { horizontal: "center", vertical: "bottom", wrapText: true };
-    cell.font = { name: "Times New Roman", size: 9 };
+    if (step === "requester") {
+      cell.value = `${request.requesterName}
+${dmy(request.requestedOn)}`;
+      cell.alignment = { horizontal: "center", vertical: "bottom", wrapText: true };
+      cell.font = { name: "Times New Roman", size: 9 };
+    } else writeSign(ws, address.split(":")[0]!, step?.result === "signed" ? step : undefined, { withTime: true, size: 9, font: "Times New Roman" });
   }
   ws.pageSetup.printArea = `A1:I${labelRow + 4}`;
   if (input.quotes?.length) addComparisonSheet(workbook, request, project, input.quotes);
@@ -517,15 +633,16 @@ ${dmy(request.requestedOn)}` : step?.result === "signed" ? signText(step) : null
 
 /** Bản dựng trong code (dự phòng khi không tải được khung mẫu). */
 export async function buildMaterialRequest(input: MaterialFormInput): Promise<Uint8Array> {
+  input = { ...input, steps: await prepareSteps(input.steps) };
   const { request, project } = input;
   const workbook = new ExcelJS.Workbook();
   const ws = workbook.addWorksheet("P-COST-08", { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 } } });
   ws.headerFooter.oddHeader = "&R&8P-COST-08";
   ws.headerFooter.oddFooter = "&L&8Rev. 00&R&8Thien Nhat Minh Co., Ltd";
   ws.columns = [{ width: 5 }, { width: 26 }, { width: 2 }, { width: 24 }, { width: 14 }, { width: 8 }, { width: 10 }, { width: 13 }, { width: 18 }];
-  ws.getCell("C1").value = "THIEN NHAT MINH Co. Ltd";
+  ws.getCell("C1").value = TNM_COMPANY.nameEn;
   ws.getCell("C1").font = { bold: true, size: 13, color: { argb: "FF1E3A8A" } };
-  ["Office : 75 Nguyen Cuu Dam, Tan Son Nhi Ward, Tan Phu Dist., HCMC", "Tel.: (84-8) 38126 990    Website: www.thiennhatminh.com", "Tax code: 0303590774"].forEach((text, index) => {
+  TNM_HEADER_LINES.slice(0, 3).forEach((text, index) => {
     ws.getCell(`C${index + 2}`).value = text;
     ws.getCell(`C${index + 2}`).font = { size: 9 };
   });
@@ -585,9 +702,11 @@ export async function buildMaterialRequest(input: MaterialFormInput): Promise<Ui
     ws.getCell(`${col}${row}`).font = { bold: true };
     ws.getCell(`${col}${row}`).alignment = { horizontal: "center" };
     const sign = ws.getCell(`${col}${row + 1}`);
-    sign.value = step === "requester" ? `${request.requesterName}\n${dmy(request.requestedOn)}` : step?.result === "signed" ? signText(step) : null;
-    sign.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-    sign.font = { size: 9 };
+    if (step === "requester") {
+      sign.value = `${request.requesterName}\n${dmy(request.requestedOn)}`;
+      sign.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      sign.font = { size: 9 };
+    } else writeSign(ws, `${col}${row + 1}`, step?.result === "signed" ? step : undefined, { withTime: true, size: 9 });
   }
   if (input.quotes?.length) addComparisonSheet(workbook, request, project, input.quotes);
   return finish(workbook);

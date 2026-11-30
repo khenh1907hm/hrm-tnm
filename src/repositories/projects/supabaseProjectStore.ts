@@ -36,7 +36,7 @@ async function run(request: PromiseLike<{ error: PostgrestError | null }>, dupli
 }
 
 const projectFromRow = (row: Row): Project => ({
-  id: str(row.id), code: str(row.code), name: str(row.name), customerId: strOrNull(row.customer_id), customerName: str(row.customer_name), site: str(row.site),
+  id: str(row.id), code: str(row.code), name: str(row.name), customerId: strOrNull(row.customer_id), customerName: str(row.customer_name), site: str(row.site), address: str(row.address),
   pmEmployeeId: strOrNull(row.pm_employee_id), plannedStart: str(row.planned_start), plannedEnd: str(row.planned_end), actualStart: strOrNull(row.actual_start), actualEnd: strOrNull(row.actual_end),
   stdHours: num(row.std_hours), weeklyOff: ((row.weekly_off ?? [0]) as number[]).map(Number), status: row.status as Project["status"], note: str(row.note), updatedAt: str(row.updated_at),
   siteLat: row.site_lat === null || row.site_lat === undefined ? null : Number(row.site_lat), siteLng: row.site_lng === null || row.site_lng === undefined ? null : Number(row.site_lng),
@@ -213,7 +213,7 @@ export function createSupabaseProjectStore(client: SupabaseClient): ProjectStore
     },
     async saveProject(input) {
       const payload = {
-        code: input.code.trim(), name: input.name.trim(), customer_id: input.customerId, customer_name: input.customerName.trim(), site: input.site.trim(), pm_employee_id: input.pmEmployeeId,
+        code: input.code.trim(), name: input.name.trim(), customer_id: input.customerId, customer_name: input.customerName.trim(), site: input.site.trim(), address: (input.address ?? "").trim(), pm_employee_id: input.pmEmployeeId,
         planned_start: input.plannedStart, planned_end: input.plannedEnd, actual_start: input.actualStart, actual_end: input.actualEnd, std_hours: input.stdHours, weekly_off: input.weeklyOff,
         status: input.status, note: input.note,
         site_lat: input.siteLat, site_lng: input.siteLng, site_radius_m: input.siteRadiusM,

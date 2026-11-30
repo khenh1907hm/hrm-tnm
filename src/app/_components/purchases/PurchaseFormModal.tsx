@@ -13,7 +13,7 @@ import { AttachmentsField, type PendingFile } from "./AttachmentsField";
 import { filesAvailable, listAttachments, uploadAttachment, type PurchaseAttachment } from "./purchaseFiles";
 import { readQuote } from "./quoteImport";
 import { finalQuotePrice } from "../../../modules/purchases/quoteParse";
-import { DELIVERY_LABELS, deliveryAddressFor, deliveryKindOf, type DeliveryKind } from "../../../modules/purchases/delivery";
+import { DELIVERY_LABELS, deliveryAddressFor, deliveryKindOf, deliveryText, type DeliveryKind } from "../../../modules/purchases/delivery";
 
 type ItemDraft = PurchaseDraft["items"][number];
 const blankItem = (): ItemDraft => ({ id: "", name: "", spec: "", unit: "", quantity: 1, unitPrice: 0 });
@@ -86,8 +86,8 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
   };
   const set = <K extends keyof typeof draft>(key: K, value: (typeof draft)[K]) => setDraft((current) => ({ ...current, [key]: value }));
   // Giao tới: Văn phòng / Dự án / Khác; đổi dự án thì địa chỉ giao theo dự án mới
-  const [delivery, setDelivery] = useState<DeliveryKind>(() => deliveryKindOf(start?.deliveryAddress ?? "", props.fixedKind ?? (props.defaultProjectId ? "project" : "office")));
   const projectById = (id: string | null) => props.projects.find((project) => project.id === id) ?? null;
+  const [delivery, setDelivery] = useState<DeliveryKind>(() => deliveryKindOf(start?.deliveryAddress ?? "", projectById(start?.projectId ?? props.defaultProjectId ?? null), props.fixedKind ?? (props.defaultProjectId ? "project" : "office")));
   const chooseDelivery = (kind: DeliveryKind) => {
     setDelivery(kind);
     set("deliveryAddress", deliveryAddressFor(kind, projectById(draft.projectId), draft.deliveryAddress));
@@ -187,7 +187,8 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
             </select>
             {delivery === "other"
               ? <input value={draft.deliveryAddress} placeholder="Địa chỉ nhận hàng" style={{ marginTop: 4 }} onChange={(event) => set("deliveryAddress", event.target.value)} />
-              : <small className="field-hint">{draft.deliveryAddress || "Chọn dự án để lấy địa chỉ công trình"}</small>}
+              : <small className="field-hint">{deliveryText(draft.deliveryAddress)
+                || (delivery === "project" && draft.projectId ? "Dự án chưa có địa chỉ công trình: nhập ở Sửa dự án (tab Settings của dự án)." : "Chọn dự án để lấy địa chỉ công trình")}</small>}
           </label>
           <label className="field"><span>Nhà cung cấp{draft.kind === "project" ? " *" : ""}</span><input className={ai("supplier")} value={draft.supplier} placeholder="Tên công ty nhà cung cấp" onChange={(event) => set("supplier", event.target.value)} /></label>
           <label className="field"><span>Người liên hệ (Tới)</span><input className={ai("supplierContact")} value={draft.supplierContact} placeholder="vd: Phòng kinh doanh / Ông Nguyễn Văn A" onChange={(event) => set("supplierContact", event.target.value)} /></label>
