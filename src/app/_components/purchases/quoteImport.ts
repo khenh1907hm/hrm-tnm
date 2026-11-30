@@ -78,7 +78,10 @@ export function normalizeAi(raw: unknown): QuoteData {
     quoteDate: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null, items,
     subtotal: num(data.subtotal), vat: num(data.vat), total: num(data.total),
     vatIncluded: typeof data.vatIncluded === "boolean" ? data.vatIncluded : null,
-    paymentTerms: text(data.paymentTerms), advancePct: pct !== null && pct > 0 && pct < 100 ? pct : null, prepay: data.prepay === true, deliveryText: text(data.deliveryText),
+    paymentTerms: text(data.paymentTerms), advancePct: pct !== null && pct > 0 && pct < 100 ? pct : null, prepay: data.prepay === true,
+    prepayPct: (() => { const value = num(data.prepayPct); return value !== null && value > 0 && value <= 100 ? value : null; })(),
+    paymentDays: (() => { const value = num(data.paymentDays); return value !== null && value > 0 && value <= 365 ? Math.round(value) : null; })(),
+    deliveryText: text(data.deliveryText),
   };
 }
 

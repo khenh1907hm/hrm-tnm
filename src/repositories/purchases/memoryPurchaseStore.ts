@@ -1,6 +1,6 @@
 import { systemClock, todayVN, type Clock } from "../../lib/clock";
 import type { ProjectStore } from "../../modules/projects/store";
-import { actualTotal, estimateTotal, mergeStageDepartments, orderBlock, paymentIssue, paymentTimingIssue, poBlock, receiveBlock } from "../../modules/purchases/flow";
+import { actualTotal, cancellable, estimateTotal, mergeStageDepartments, orderBlock, paymentIssue, paymentTimingIssue, poBlock, receiveBlock } from "../../modules/purchases/flow";
 import type { PurchaseStore } from "../../modules/purchases/store";
 import type { PurchaseApprover, PurchaseEvent, PurchaseOrder, PurchasePayment, PurchaseStatus } from "../../modules/purchases/types";
 import { buildSteps, currentStep, DEPARTMENTS, type ApprovalStep, type DepartmentMembers } from "../../modules/purchases/approval";
@@ -527,7 +527,7 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
       data.contracts = data.contracts.filter((item) => item.id !== id); data.steps = data.steps.filter((step) => !(step.docType === "contract" && step.docId === id)); return done();
     },
     async cancel(id, note) {
-      const order = orderOf(id); reason(note); if (order.status === "completed" || order.status === "cancelled") fail("PO_BAD_STATUS");
+      const order = orderOf(id); reason(note); if (!cancellable(order.status)) fail("PO_CANCEL_TOO_LATE");
       for (const payment of data.payments) if (payment.orderId === id && (payment.status === "requested" || payment.status === "approved")) Object.assign(payment, { status: "rejected", decisionNote: "Đơn bị hủy" });
       Object.assign(order, { status: "cancelled", decisionNote: note.trim() }); log(id, "cancel", note); return done();
     },

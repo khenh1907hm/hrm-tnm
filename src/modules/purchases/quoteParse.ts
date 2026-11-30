@@ -23,6 +23,10 @@ export type QuoteData = {
   paymentTerms: string;
   advancePct: number | null;
   prepay: boolean;
+  /** % thanh toán trước khi giao / nhận hàng ghi trên báo giá (null: không ghi, hoặc trả hết phần còn lại trước giao). */
+  prepayPct?: number | null;
+  /** Số ngày thanh toán (công nợ) sau khi nhận hàng / hóa đơn, nếu báo giá ghi. */
+  paymentDays?: number | null;
   deliveryText: string;
 };
 export type QuoteParse = QuoteData & { confident: boolean; problems: string[] };
@@ -66,6 +70,8 @@ function itemCells(cells: readonly string[]) {
 }
 
 const HEADER = /\b(stt|ten (san pham|hang|vat tu)|description|don gia|thanh tien|unit price|amount|so luong|qty)\b/;
+/** Dòng tổng tiền (không phải điều khoản thanh toán). */
+const TOTAL_LINE = /^(tong cong|tong thanh toan|grand total|total)\b/;
 const TOTAL = /\b(tong cong|tong tien|tong gia tri|tong thanh toan|grand total|total|cong tien hang|thanh tien truoc thue|tien thue|thue gtgt|vat)\b/;
 
 export function parseQuoteRows(rows: readonly (readonly string[])[]): QuoteParse {
@@ -148,14 +154,34 @@ export function parseQuoteRows(rows: readonly (readonly string[])[]): QuoteParse
   const vatIncluded = /(da|duoc)\s*(bao gom|gom|co)\s*(thue|vat|gtgt)|including vat|vat included|incl\.? vat/.test(foldedAll) ? true
     : /chua\s*(bao gom|gom|co)\s*(thue|vat|gtgt)|excluding vat|excl\.? vat|not include vat/.test(foldedAll) ? false : null;
 
-  // Thanh toán, giao hàng
-  const payLine = joined.find((line) => /thanh to[aá]n|payment/i.test(line) && /%|ngay|tr[uư][oớ]c|sau|days?/i.test(line)) ?? "";
+  // Thanh toán: gom mọi dòng nói về thanh toán / tạm ứng / công nợ (điều khoản có thể chia nhiều gạch đầu dòng)
+  const payLines = joined.filter((line) => /thanh to[aá]n|payment|t[aạ]m [uứ]ng|đ[aặ]t c[oọ]c|c[oô]ng n[oợ]|deposit/i.test(line) && /%|ng[aà]y|tr[uư][oớ]c|sau|days?/i.test(line) && !TOTAL_LINE.test(fold(line)));
+  const payLine = payLines.join("; ");
   const payFold = fold(payLine);
-  const pct = Number(payFold.match(/(\d{1,3})\s*%/)?.[1] ?? NaN);
-  const advanceWord = /(tam ung|dat coc|advance|deposit)/.test(payFold);
-  const prepayWord = /(truoc khi giao|ngay sau khi dat hang|truoc khi nhan hang|thanh toan truoc|before delivery|in advance)/.test(payFold);
-  const advancePct = advanceWord && pct > 0 && pct < 100 ? pct : null;
-  const prepay = prepayWord && (!Number.isFinite(pct) || pct >= 100);
+  // "tạm ứng 30%" (số đứng sau) / "40% trước khi giao" (số đứng trước): ưu tiên kiểu hay gặp của từng loại
+  const pctNear = (words: string, numberFirst: boolean) => {
+    const after = new RegExp(`(?:${words})[^%;\\d]{0,30}(\\d{1,3})\\s*%`).exec(payFold)?.[1];
+    const before = new RegExp(`(\\d{1,3})\\s*%[^;%]{0,40}?(?:${words})`).exec(payFold)?.[1];
+    const value = Number((numberFirst ? before ?? after : after ?? before) ?? NaN);
+    return value > 0 && value <= 100 ? value : null;
+  };
+  const advancePct = (() => { const value = pctNear("tam ung|dat coc|advance|deposit", false); return value !== null && value < 100 ? value : null; })();
+  const prepayWords = "truoc khi giao|truoc khi nhan hang|ngay sau khi dat hang|sau khi dat hang|before delivery|in advance";
+  const prepayPctRaw = pctNear(prepayWords, true);
+  const prepayWord = new RegExp(prepayWords).test(payFold) || /thanh toan truoc/.test(payFold);
+  // "100% ngay sau khi đặt hàng" = trả trước toàn bộ; "40% trước khi giao" = trả trước một phần
+  const prepayPct = prepayPctRaw !== null && prepayPctRaw !== advancePct ? prepayPctRaw : null;
+  const prepay = prepayPct !== null || (prepayWord && advancePct === null);
+  const paymentDays = (() => {
+    // Số ngày ngay sau "công nợ / thanh toán … trong": bỏ thời gian giao hàng ("giao hàng 01-02 ngày")
+    for (const hit of payFold.matchAll(/(?:cong no|thanh toan|payment|net)[^;]{0,60}?(\d{1,3})\s*(?:ngay|days?)/g)) {
+      const near = hit[0].slice(-30);
+      if (/giao|delivery/.test(near)) continue;
+      const value = Number(hit[1]);
+      if (value > 0 && value <= 365) return value;
+    }
+    return null;
+  })();
   const deliveryText = clean(joined.find((line) => /giao h[aà]ng|th[oờ]i gian giao|delivery/i.test(line) && /\d/.test(line)) ?? "");
 
   // Độ tin cậy
@@ -168,7 +194,7 @@ export function parseQuoteRows(rows: readonly (readonly string[])[]): QuoteParse
 
   return {
     supplier, taxCode, contact, address, phone, email, quoteNo, quoteDate, items, subtotal, vat, total, vatIncluded,
-    paymentTerms: clean(payLine), advancePct, prepay, deliveryText, confident, problems,
+    paymentTerms: clean(payLine), advancePct, prepay, prepayPct, paymentDays, deliveryText, confident, problems,
   };
 }
 

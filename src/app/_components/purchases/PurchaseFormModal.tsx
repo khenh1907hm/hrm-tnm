@@ -74,10 +74,10 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
         // Ghi chú, lý do mua: người lập tự nhập, không lấy từ báo giá
         if (data.advancePct) { next.advanceRequired = true; next.advancePct = data.advancePct; fields.add("terms"); }
         // Báo giá ghi thanh toán trước giao: phần còn lại sau tạm ứng trả trước khi nhận hàng
-        if (data.prepay) { next.prepayRequired = true; next.prepayPct = Math.max(0, 100 - (next.advanceRequired ? next.advancePct ?? 0 : 0)) || null; fields.add("terms"); }
-        // Báo giá ghi hạn thanh toán "30 ngày" (công nợ) → chọn "Sau 30 ngày"; không ghi thì giữ quy định TNM
-        const dueDays = /(?:thanh\s*to[aá]n|c[oô]ng\s*n[oợ]|payment|net)[^.;\n]{0,40}?(\d{1,3})\s*(?:ng[aà]y|days?)/i.exec(data.paymentTerms ?? "");
-        if (dueDays && Number(dueDays[1]) > 0 && Number(dueDays[1]) <= 365 && !/giao/i.test(dueDays[0])) { next.paymentDueMode = "days"; next.paymentDueDays = Number(dueDays[1]); fields.add("terms"); }
+        // Trả trước nhận hàng: báo giá ghi % thì lấy %, không ghi thì là phần còn lại sau tạm ứng
+        if (data.prepay) { next.prepayRequired = true; next.prepayPct = data.prepayPct ?? (Math.max(0, 100 - (next.advanceRequired ? next.advancePct ?? 0 : 0)) || null); fields.add("terms"); }
+        // Báo giá ghi công nợ / thanh toán "30 ngày" → chọn "Sau 30 ngày"; không ghi thì giữ quy định TNM (ngày 15 tháng sau)
+        if (data.paymentDays) { next.paymentDueMode = "days"; next.paymentDueDays = data.paymentDays; fields.add("terms"); }
         return next;
       });
       // Chỉ lấy giá cuối cùng của báo giá: một dòng "Theo báo giá số …", chi tiết xem ở tệp báo giá đính kèm

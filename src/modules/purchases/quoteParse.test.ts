@@ -75,3 +75,19 @@ describe("parseQuoteRows (báo giá Nam Long)", () => {
     expect(other.confident).toBe(false);
   });
 });
+
+describe("điều khoản thanh toán nhiều phần trên báo giá", () => {
+  const terms = (...lines: string[]) => parseQuoteRows([["CÔNG TY TNHH THIẾT BỊ DEMO"], ...lines.map((line) => [line])]);
+  it("tạm ứng + trước giao + công nợ", () => {
+    const result = terms("Thanh toán: tạm ứng 30% khi ký PO, 40% trước khi giao hàng, 30% còn lại thanh toán trong 30 ngày sau khi nhận hàng và hóa đơn.");
+    expect([result.advancePct, result.prepay, result.prepayPct, result.paymentDays]).toEqual([30, true, 40, 30]);
+  });
+  it("tạm ứng, phần còn lại sau nhận hàng theo quy định khách", () => {
+    const result = terms("Hình thức thanh toán: tạm ứng 30% sau khi ký đơn hàng, 70% còn lại thanh toán sau khi giao hàng, nghiệm thu.");
+    expect([result.advancePct, result.prepay, result.prepayPct, result.paymentDays]).toEqual([30, false, null, null]);
+  });
+  it("trả sau 100%, công nợ 30 ngày", () => {
+    const result = terms("Thanh toán: chuyển khoản 100% trong vòng 30 ngày kể từ ngày nhận đủ hàng và hóa đơn.");
+    expect([result.advancePct, result.prepay, result.paymentDays]).toEqual([null, false, 30]);
+  });
+});

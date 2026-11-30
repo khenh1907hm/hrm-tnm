@@ -140,6 +140,9 @@ export function stepStates(order: StepOrder, payments: readonly Pick<PurchasePay
   return states;
 }
 
+/** Còn hủy được đơn: chưa nhận hàng (đã nhận / hoàn tất / đã hủy thì không). */
+export const cancellable = (status: PurchaseStatus) => ["draft", "submitted", "rejected", "approved", "ordered"].includes(status);
+
 export type PurchaseAction =
   | "edit" | "submit" | "approve" | "reject" | "order" | "track" | "requestAdvance" | "requestPrepayment" | "requestFinal"
   | "receive" | "stockIn" | "collectDocs" | "complete" | "cancel" | "decidePayment" | "pay" | "issuePo" | "supplierAccept";
@@ -182,7 +185,8 @@ export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterI
   if (status === "received" && order.stockedAt && !order.docsCollectedAt && may("final")) actions.add("collectDocs");
   if ((handler || may("final")) && status === "received" && order.stockedAt && order.docsCollectedAt
     && !payments.some((payment) => payment.status === "requested" || payment.status === "approved")) actions.add("complete");
-  if (status !== "completed" && status !== "cancelled" && ((mine && ["draft", "submitted", "rejected", "approved"].includes(status)) || me.isApprover || me.isAdmin)) actions.add("cancel");
+  // Hủy đơn: chỉ trước khi nhận hàng. Người lập: tới khi duyệt; người duyệt / Admin: tới khi đang giao. Đã nhận hàng, nhập kho, hoàn tất thì không hủy được.
+  if (cancellable(status) && ((mine && ["draft", "submitted", "rejected", "approved"].includes(status)) || me.isApprover || me.isAdmin)) actions.add("cancel");
   if (me.isApprover && payments.some((payment) => payment.status === "requested" && !payment.usesChain)) actions.add("decidePayment");
   if (me.isPayer && payments.some((payment) => payment.status === "approved")) actions.add("pay");
   return actions;

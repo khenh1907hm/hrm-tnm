@@ -13,7 +13,7 @@ Trả về DUY NHẤT một JSON theo đúng khuôn sau (không thêm chữ nào
  "items": [{"name": "tên hàng", "spec": "quy cách / mã hàng / model", "unit": "đơn vị tính", "quantity": số, "unitPrice": số, "amount": số}],
  "subtotal": số hoặc null, "vat": số tiền thuế hoặc null, "total": tổng thanh toán hoặc null,
  "vatIncluded": true nếu đơn giá đã gồm VAT, false nếu chưa, null nếu không rõ,
- "paymentTerms": "điều khoản thanh toán nguyên văn ngắn gọn", "advancePct": phần trăm tạm ứng/đặt cọc (<100) hoặc null,
+ "paymentTerms": "điều khoản thanh toán nguyên văn ngắn gọn", "advancePct": phần trăm tạm ứng/đặt cọc (<100) hoặc null, "prepayPct": phần trăm thanh toán trước khi giao / nhận hàng (không tính tạm ứng) hoặc null, "paymentDays": số ngày công nợ / thanh toán sau khi nhận hàng hoặc null,
  "prepay": true nếu phải thanh toán toàn bộ trước khi giao hàng / ngay khi đặt hàng, "deliveryText": "thời gian giao hàng nguyên văn ngắn gọn"}
 Quy tắc: số là số thuần (không dấu chấm/phẩy phân cách nghìn, đơn vị VNĐ). Không bịa: không thấy thì để "" hoặc null. Giữ nguyên tiếng Việt có dấu.`;
 
