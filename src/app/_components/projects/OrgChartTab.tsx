@@ -123,7 +123,7 @@ const POSITIONS: [string, string][] = [
 ];
 
 /**
- * Không xem được hồ sơ nhân sự: chọn qua hàm máy chủ org_chart_people (mã, tên, chức vụ, số điện thoại của nhân sự đang làm);
+ * Không xem được hồ sơ nhân sự: chọn qua hàm máy chủ org_chart_people (mã, tên, chức vụ, số điện thoại, email của nhân sự đang làm);
  * máy chủ chưa có hoặc trả rỗng thì chọn trong thành viên dự án.
  */
 function serverSource(store: ProjectStore, members: readonly ProjectMember[]): EmployeeSource {
@@ -150,12 +150,12 @@ function membersSource(members: readonly ProjectMember[]): EmployeeSource {
   };
 }
 
-/** Điền tên, số điện thoại, ảnh từ hồ sơ nhân sự cho các ô đã gắn nhân sự. */
+/** Điền tên, số điện thoại, email, ảnh từ hồ sơ nhân sự cho các ô đã gắn nhân sự. */
 async function factsFor(employees: EmployeeSource, employeeId: string) {
   if (!employees) return null;
   const [option, blob] = await Promise.all([employees.get?.(employeeId).catch(() => null) ?? null, employees.photo?.(employeeId).catch(() => null) ?? null]);
   const photo = blob ? await toPortrait(blob).catch(() => null) : null;
-  return option || photo ? { name: option?.name, phone: option?.phone, photo } : null;
+  return option || photo ? { name: option?.name, phone: option?.phone, email: option?.email, photo } : null;
 }
 
 export type OrgChartEditorProps = {
@@ -194,9 +194,9 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
   const { onChartChange } = props;
   useEffect(() => { onChartChange?.(chart); }, [chart, onChartChange]);
 
-  /** Bổ sung số điện thoại, ảnh (và tên khi overwrite) từ hồ sơ nhân sự. */
+  /** Bổ sung số điện thoại, email, ảnh (và tên khi overwrite) từ hồ sơ nhân sự. */
   const enrich = useCallback(async (base: OrgChart, overwrite: boolean) => {
-    const linked = base.people.filter((person) => person.employeeId && (overwrite || !person.phone.trim() || !person.photo));
+    const linked = base.people.filter((person) => person.employeeId && (overwrite || !person.phone.trim() || !person.email.trim() || !person.photo));
     const facts = await Promise.all(linked.map(async (person) => [person.id, await factsFor(employees, person.employeeId!)] as const));
     const byId = new Map(facts.filter(([, value]) => value));
     if (!byId.size) return;
@@ -468,7 +468,7 @@ function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employe
         <header><h2 id="oc-person-title">{person.titleEn || "Ô sơ đồ"}{person.name ? ` · ${person.name}` : ""}</h2><button type="button" className="close" aria-label="Đóng" onClick={props.onClose}>×</button></header>
         <div className="oc-modal-body">
         {keyRole && <p className="oc-key-note">Ô này là <b>{KEY_ROLE_LABELS[keyRole]}</b> theo Cài đặt dự án (tab Settings). {props.onKeyRole ? "Chọn người khác ở đây sẽ đổi luôn trong Cài đặt." : "Chỉ PM / Admin đổi được người, ở tab Settings."}</p>}
-        {(!keyRole || props.onKeyRole) && <EmployeePicker label={keyRole ? `Đổi ${KEY_ROLE_LABELS[keyRole]} (lấy tên, số điện thoại, ảnh từ hồ sơ)` : "Chọn nhân viên (lấy tên, số điện thoại, ảnh từ hồ sơ)"} source={props.employees} onPick={(option) => {
+        {(!keyRole || props.onKeyRole) && <EmployeePicker label={keyRole ? `Đổi ${KEY_ROLE_LABELS[keyRole]} (lấy tên, số điện thoại, email, ảnh từ hồ sơ)` : "Chọn nhân viên (lấy tên, số điện thoại, email, ảnh từ hồ sơ)"} source={props.employees} onPick={(option) => {
           if (!option || assigning) return;
           if (keyRole && props.onKeyRole) {
             if (option.id === person.employeeId) return;
@@ -477,7 +477,7 @@ function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employe
             void props.onKeyRole(keyRole, option).then(() => props.setNotice(`Đã đặt ${KEY_ROLE_LABELS[keyRole]}: ${option.name}. Sơ đồ và Cài đặt đã khớp.`, "success"), (error: unknown) => props.setNotice(errorMessage(error), "error")).finally(() => setAssigning(false));
             return;
           }
-          onChange({ employeeId: option.id, name: option.name.toUpperCase(), phone: option.phone ?? "", photo: null });
+          onChange({ employeeId: option.id, name: option.name.toUpperCase(), phone: option.phone ?? "", email: option.email ?? "", photo: null });
           if (option.hasPhoto && props.employees?.photo) {
             setLoading(true);
             void props.employees.photo(option.id).then((blob) => blob ? pickPhoto(blob) : undefined).catch(() => props.setNotice("Không tải được ảnh của nhân viên, hãy chọn ảnh thủ công.", "error")).finally(() => setLoading(false));

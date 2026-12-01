@@ -149,11 +149,11 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
   const employeeSource = useMemo<EmployeeSource>(() => app && can(actor, "employeeRead") ? {
     search: async (query: string) => {
       const result = await app.employees.list(actor, { query, page: 1, pageSize: 100 });
-      return result.ok ? result.value.items.filter((employee) => !employee.archivedAt && employee.status !== "resigned").map((employee) => ({ id: employee.id, code: employee.code, name: employee.name, position: employee.position, phone: employee.phone, hasPhoto: Boolean(employee.photo) })) : [];
+      return result.ok ? result.value.items.filter((employee) => !employee.archivedAt && employee.status !== "resigned").map((employee) => ({ id: employee.id, code: employee.code, name: employee.name, position: employee.position, phone: employee.phone, email: employee.email ?? "", hasPhoto: Boolean(employee.photo) })) : [];
     },
     get: async (employeeId: string) => {
       const found = await app.employees.get(actor, employeeId);
-      return found.ok ? { id: found.value.id, code: found.value.code, name: found.value.name, position: found.value.position, phone: found.value.phone, hasPhoto: Boolean(found.value.photo) } : null;
+      return found.ok ? { id: found.value.id, code: found.value.code, name: found.value.name, position: found.value.position, phone: found.value.phone, email: found.value.email ?? "", hasPhoto: Boolean(found.value.photo) } : null;
     },
     photo: (employeeId: string) => photoLoaderRef.current(employeeId),
     // Sơ đồ tổ chức dự án: xuất hồ sơ / chứng chỉ của người trên sơ đồ bằng đúng hộp xuất bên Nhân sự

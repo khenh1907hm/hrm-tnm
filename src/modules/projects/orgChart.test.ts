@@ -73,6 +73,10 @@ describe("subcontractor org chart", () => {
     expect(chart.people.filter((person) => person.branch === "group").map((person) => [person.name, person.workerCount])).toEqual([["TỔ MỘT", 1]]);
     expect(applyEmployeeFacts(pm, { phone: "0909", photo: null }, false)).toMatchObject({ phone: "0909", photo: null });
     expect(applyEmployeeFacts({ ...pm, phone: "0123" }, { phone: "0909" }, false).phone).toBe("0123");
+    // Email lấy từ hồ sơ khi ô còn trống; ô đã nhập tay thì giữ, trừ khi lấy lại toàn bộ
+    expect(applyEmployeeFacts(pm, { email: "TN.Duc@ThienNhatMinh.com" }, false).email).toBe("tn.duc@thiennhatminh.com");
+    expect(applyEmployeeFacts({ ...pm, email: "x@y.vn" }, { email: "tn.duc@thiennhatminh.com" }, false).email).toBe("x@y.vn");
+    expect(applyEmployeeFacts({ ...pm, email: "x@y.vn" }, { email: "tn.duc@thiennhatminh.com" }, true).email).toBe("tn.duc@thiennhatminh.com");
     const plain = layoutOrgChart(chart.people);
     const editing = layoutOrgChart([...chart.people, ...ghostSlots(chart.people)]);
     expect(plain.boxes.some((box) => box.ghost)).toBe(false);

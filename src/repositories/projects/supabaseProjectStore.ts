@@ -115,7 +115,7 @@ export function createSupabaseProjectStore(client: SupabaseClient): ProjectStore
     async orgChartPeople(query, employeeId) {
       const { data, error } = await client.rpc("org_chart_people", { p_query: query, p_id: employeeId ?? null });
       if (error) raise(error);
-      return ((data ?? []) as Row[]).map((row) => ({ id: str(row.id), code: str(row.code), name: str(row.name), position: str(row.position), phone: str(row.phone) }));
+      return ((data ?? []) as Row[]).map((row) => ({ id: str(row.id), code: str(row.code), name: str(row.name), position: str(row.position), phone: str(row.phone), email: str(row.email) }));
     },
     async listDailyReports(projectId, range) {
       let query = client.from("project_daily_reports").select("*").eq("project_id", projectId);

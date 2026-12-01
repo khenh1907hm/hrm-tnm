@@ -91,7 +91,7 @@ export interface ProjectStore {
   saveDailyReport(projectId: string, input: DailyReportInput): Promise<DailyReportSaved>;
   markDailyReportSent(id: string, error: string): Promise<void>;
   /** Nhân sự đang làm để chọn vào sơ đồ (mã, tên, chức vụ, số điện thoại) cho người không xem được hồ sơ nhân sự. */
-  orgChartPeople(query: string, employeeId?: string): Promise<{ id: string; code: string; name: string; position: string; phone: string }[]>;
+  orgChartPeople(query: string, employeeId?: string): Promise<{ id: string; code: string; name: string; position: string; phone: string; email: string }[]>;
 
   /** Dự án đang thi công mà người đăng nhập là thành viên (để tự chấm công). */
   myAttendance(): Promise<AttendanceContext[]>;

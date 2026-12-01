@@ -164,7 +164,6 @@ export function mergeMembers(chart: OrgChart, members: readonly ProjectMember[],
     const slot = ROLE_SLOT[member.role];
     if (!slot || known.has(member.employeeId)) continue;
     known.add(member.employeeId);
-    // Email không có trong hồ sơ: để trống, người lập tự nhập hoặc bấm Gợi ý
     const filled = { name: member.displayName.toUpperCase(), employeeId: member.employeeId };
     const emptySite = slot.section === 'site' && slot.branch === 'main' ? people.find((person) => person.section === 'site' && person.branch === 'main' && !person.name.trim()) : undefined;
     if (emptySite) { people = people.map((person) => person === emptySite ? { ...person, ...filled } : person); continue; }
@@ -218,14 +217,15 @@ export function buildFromProject(newId: () => string, project: { customerName: s
   return mergeMembers(defaultOrgChart(newId, project, today, template), members, newId, today);
 }
 
-/** Thông tin hồ sơ nhân sự để điền ô: tên, số điện thoại, ảnh (đã thu nhỏ). Trường trống thì giữ giá trị cũ. */
-export type EmployeeFacts = { name?: string | undefined; phone?: string | undefined; photo?: string | null };
+/** Thông tin hồ sơ nhân sự để điền ô: tên, số điện thoại, email, ảnh (đã thu nhỏ). Trường trống thì giữ giá trị cũ. */
+export type EmployeeFacts = { name?: string | undefined; phone?: string | undefined; email?: string | undefined; photo?: string | null };
 export function applyEmployeeFacts(person: OrgPerson, facts: EmployeeFacts, overwrite: boolean): OrgPerson {
   const take = (current: string, next: string | undefined) => next && (overwrite || !current.trim()) ? next : current;
   return {
     ...person,
     name: take(person.name, facts.name?.toUpperCase()),
     phone: take(person.phone, facts.phone),
+    email: take(person.email, facts.email?.trim().toLowerCase()),
     photo: facts.photo && (overwrite || !person.photo) ? facts.photo : person.photo,
   };
 }
