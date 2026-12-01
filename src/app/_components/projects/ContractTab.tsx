@@ -1,6 +1,9 @@
 "use client";
 import { SkeletonDetail } from "../Skeleton";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import type { ReactNode } from "react";
+import { AsideSlotContext } from "./asideSlot";
 import { SavedAttachments } from "../purchases/AttachmentsField";
 import { contractFiles, filesAvailable, type Attachment } from "../purchases/purchaseFiles";
 import { FilePlus2, FileSearch, FileUp, Save, Send, Trash2 } from "lucide-react";
@@ -24,6 +27,9 @@ const TONE: Record<ProjectContract["status"], string> = { draft: "", submitted: 
  * Giá trị hợp đồng đã duyệt được gợi ý vào ngân sách P-COST-03.
  */
 export function ContractTab({ store: projectStore, data, viewer, setNotice }: TabProps) {
+  // Chuỗi ký đưa sang khung bên phải của tab (nếu có), không thì để tại chỗ
+  const asideSlot = useContext(AsideSlotContext);
+  const inAside = (node: ReactNode) => asideSlot ? createPortal(node, asideSlot) : node;
   const store = useMemo(() => getPurchaseStore(projectStore.mode), [projectStore.mode]);
   const [list, setList] = useState<ProjectContract[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -194,7 +200,7 @@ export function ContractTab({ store: projectStore, data, viewer, setNotice }: Ta
           </>
         )}
       </section>
-      {current && current.status !== "draft" && <ApprovalChain store={store} docType="contract" docId={current.id} refreshKey={attempt} title={`Chuỗi ký Confirm Contract lần ${current.revision}`} onChanged={() => setAttempt((value) => value + 1)} setNotice={setNotice} />}
+      {current && current.status !== "draft" && inAside(<ApprovalChain store={store} docType="contract" docId={current.id} refreshKey={attempt} title={`Chuỗi ký Confirm Contract lần ${current.revision}`} compact={Boolean(asideSlot)} onChanged={() => setAttempt((value) => value + 1)} setNotice={setNotice} />)}
       {current?.status === "rejected" && <p className="warn-text">Xác nhận bị trả về: sửa rồi bấm Lưu và gửi ký lại.</p>}
     </div>
   );

@@ -80,6 +80,8 @@ export type PurchaseOrder = {
    */
   paymentDueMode?: PaymentDueMode;
   paymentDueDays?: number | null;
+  /** Thuế suất VAT (%) theo báo giá NCC; giá đơn lưu chưa VAT, đề nghị thanh toán cộng lại VAT theo thuế suất này. Đơn cũ: 8. */
+  vatRate?: number;
   /** PO chính thức (P-CC-08) do Hành chánh phát hành sau khi Lãnh đạo duyệt, và ngày NCC ký nhận PO (PO chỉ hiệu lực khi NCC ký bản sao gửi lại). */
   poNo: string;
   poIssuedAt: string | null;
@@ -98,7 +100,7 @@ export type PurchaseOrder = {
   docsNote: string;
 };
 
-export type PurchaseDraft = Pick<PurchaseOrder, "kind" | "projectId" | "title" | "department" | "neededBy" | "deliveryAddress" | "supplier" | "supplierContact" | "supplierAddress" | "supplierPhone" | "supplierEmail" | "note" | "budgetCode" | "advanceRequired" | "advancePct" | "prepayRequired" | "prepayPct" | "paymentDueMode" | "paymentDueDays"> & { items: Omit<PurchaseItem, "receivedQty" | "acceptedQty" | "inspectionNote">[] };
+export type PurchaseDraft = Pick<PurchaseOrder, "kind" | "projectId" | "title" | "department" | "neededBy" | "deliveryAddress" | "supplier" | "supplierContact" | "supplierAddress" | "supplierPhone" | "supplierEmail" | "note" | "budgetCode" | "advanceRequired" | "advancePct" | "prepayRequired" | "prepayPct" | "paymentDueMode" | "paymentDueDays" | "vatRate"> & { items: Omit<PurchaseItem, "receivedQty" | "acceptedQty" | "inspectionNote">[] };
 
 export type PaymentKind = "advance" | "prepayment" | "final";
 export const PAYMENT_KIND_LABELS: Record<PaymentKind, string> = { advance: "Tạm ứng", prepayment: "Thanh toán trước", final: "Thanh toán còn lại" };

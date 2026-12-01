@@ -1,5 +1,8 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import type { ReactNode } from "react";
+import { AsideSlotContext } from "./asideSlot";
 import { FilePlus2, RefreshCw, Save, Send, Trash2 } from "lucide-react";
 import { formatVnd } from "../../../modules/projects/cost";
 import type { Project } from "../../../modules/projects/types";
@@ -29,6 +32,9 @@ const dmy = (iso: string | null) => iso ? iso.slice(0, 10).split("-").reverse().
  */
 export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project; codes: readonly CostCode[]; canEdit: boolean; setNotice: Notify; onApproved: () => void; refreshKey?: unknown }) {
   const { store, project, setNotice } = props;
+  // Chuỗi ký đưa sang khung bên phải của tab (nếu có), không thì để tại chỗ
+  const asideSlot = useContext(AsideSlotContext);
+  const inAside = (node: ReactNode) => asideSlot ? createPortal(node, asideSlot) : node;
   const [reports, setReports] = useState<ExplanatoryReport[] | null>(null);
   const [drafts, setDrafts] = useState<PurchaseOrder[]>([]);
   const [editing, setEditing] = useState<ExplanatoryDraft | null>(null);
@@ -207,7 +213,7 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
           <FormExportButtons code="P-COST-05" fileBase={opened.number} setNotice={setNotice} build={async (forms, template) => forms.fillExplanatory(template!, {
             report: opened, project: { code: project.code, name: project.name }, steps: opened.status === "draft" ? [] : await store.listSteps("explanatory", opened.id),
           })} />
-          {opened.status !== "draft" && <ApprovalChain store={store} docType="explanatory" docId={opened.id} refreshKey={attempt} title={`Chuỗi ký ${opened.number}`} onChanged={() => { setAttempt((value) => value + 1); props.onApproved(); }} setNotice={setNotice} />}
+          {opened.status !== "draft" && inAside(<ApprovalChain store={store} docType="explanatory" docId={opened.id} refreshKey={attempt} title={`Chuỗi ký ${opened.number}`} compact={Boolean(asideSlot)} onChanged={() => { setAttempt((value) => value + 1); props.onApproved(); }} setNotice={setNotice} />)}
           {opened.status === "approved" && <p className="muted">Đã cộng phần tăng vào ngân sách đang dùng. Mở lại đơn nháp và bấm Lập đơn, gửi duyệt.</p>}
         </div>
       )}

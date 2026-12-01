@@ -1,6 +1,9 @@
 "use client";
 import { SkeletonTable } from "../Skeleton";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import type { ReactNode } from "react";
+import { AsideSlotContext } from "./asideSlot";
 import { FilePlus2, FileUp, Save, Send, Trash2 } from "lucide-react";
 import type { ProjectContract } from "../../../modules/purchases/contract";
 import { FormExportButtons } from "../purchases/FormExport";
@@ -29,6 +32,9 @@ const pctText = (value: number | null) => value === null ? "—" : `${(value * 1
  * giá gốc, ngân sách, nhà cung cấp, dự phòng, lợi nhuận A / B; gửi ký Phụ trách → P. Kỹ thuật → Lãnh đạo.
  */
 export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, reload }: TabProps) {
+  // Chuỗi ký đưa sang khung bên phải của tab (nếu có), không thì để tại chỗ
+  const asideSlot = useContext(AsideSlotContext);
+  const inAside = (node: ReactNode) => asideSlot ? createPortal(node, asideSlot) : node;
   const store = useMemo(() => getPurchaseStore(projectStore.mode), [projectStore.mode]);
   const [sheets, setSheets] = useState<BudgetSheet[] | null>(null);
   const [codes, setCodes] = useState<CostCode[]>([]);
@@ -201,7 +207,8 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
           </>
         )}
       </section>
-      {current && current.status !== "draft" && <ApprovalChain store={store} docType="budget" docId={current.id} refreshKey={attempt} title={`Chuỗi ký ngân sách ${current.number}`} onChanged={() => { refresh(); void reload(); }} setNotice={setNotice} />}
+      {/* Chuỗi ký nằm khung bên phải (trên Người duyệt), như phiếu YCVT và đơn hàng */}
+      {current && current.status !== "draft" && inAside(<ApprovalChain store={store} docType="budget" docId={current.id} refreshKey={attempt} title={`Chuỗi ký ngân sách ${current.number}`} compact={Boolean(asideSlot)} onChanged={() => { refresh(); void reload(); }} setNotice={setNotice} />)}
       {current?.status === "rejected" && <p className="warn-text">Ngân sách bị trả về: sửa rồi bấm Lưu và gửi ký lại.</p>}
       <p className="muted">Vượt ngân sách, đổi mã hoặc bảo hành: lập Explanatory Report (P-COST-05) ở tab Explanatory Report.</p>
     </div>

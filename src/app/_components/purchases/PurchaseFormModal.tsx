@@ -34,9 +34,9 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
   const start = props.initial;
   const [draft, setDraft] = useState<Omit<PurchaseDraft, "items">>(() => start
     ? { kind: start.kind, projectId: start.projectId, title: start.title, department: start.department, neededBy: start.neededBy, deliveryAddress: start.deliveryAddress, supplier: start.supplier, supplierContact: start.supplierContact, supplierAddress: start.supplierAddress, supplierPhone: start.supplierPhone, supplierEmail: start.supplierEmail, note: start.note, budgetCode: start.budgetCode,
-      advanceRequired: start.advanceRequired, advancePct: start.advancePct, prepayRequired: start.prepayRequired, prepayPct: start.prepayRequired ? start.prepayPct ?? paymentSplit(start).prepay : null, paymentDueMode: start.paymentDueMode ?? "tnm", paymentDueDays: start.paymentDueDays ?? null }
+      advanceRequired: start.advanceRequired, advancePct: start.advancePct, prepayRequired: start.prepayRequired, prepayPct: start.prepayRequired ? start.prepayPct ?? paymentSplit(start).prepay : null, paymentDueMode: start.paymentDueMode ?? "tnm", paymentDueDays: start.paymentDueDays ?? null, vatRate: start.vatRate ?? 8 }
     : { kind: props.fixedKind ?? (props.defaultProjectId ? "project" : "office"), projectId: props.defaultProjectId ?? null, title: "", department: "", neededBy: null,
-      deliveryAddress: deliveryAddressFor(props.fixedKind ?? (props.defaultProjectId ? "project" : "office"), props.projects.find((project) => project.id === props.defaultProjectId) ?? null), supplier: "", supplierContact: "", supplierAddress: "", supplierPhone: "", supplierEmail: "", note: "", budgetCode: null, advanceRequired: false, advancePct: null, prepayRequired: false, prepayPct: null, paymentDueMode: "tnm", paymentDueDays: null });
+      deliveryAddress: deliveryAddressFor(props.fixedKind ?? (props.defaultProjectId ? "project" : "office"), props.projects.find((project) => project.id === props.defaultProjectId) ?? null), supplier: "", supplierContact: "", supplierAddress: "", supplierPhone: "", supplierEmail: "", note: "", budgetCode: null, advanceRequired: false, advancePct: null, prepayRequired: false, prepayPct: null, paymentDueMode: "tnm", paymentDueDays: null, vatRate: 8 });
   const [items, setItems] = useState<ItemDraft[]>(() => start?.items.map((item) => ({ id: item.id, name: item.name, spec: item.spec, unit: item.unit, quantity: item.quantity, unitPrice: item.unitPrice })) ?? [blankItem()]);
   // Giá cuối cùng theo báo giá: thuế suất, giá nhập có gồm VAT không, số đã nhập (để tự tách giá chưa VAT)
   const [vat, setVat] = useState<{ rate: number; included: boolean; entered: number } | null>(null);
@@ -91,6 +91,7 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
           const rate = data.vat && final.amount > 0 ? snapVat(data.vat / final.amount * 100) : 8;
           const included = !data.vat && Boolean(data.vatIncluded);
           setVat({ rate, included, entered: final.amount });
+          setDraft((current) => ({ ...current, vatRate: rate }));
           setItems([{ id: "", name, spec, unit: "Gói", quantity: 1, unitPrice: included ? Math.round(final.amount / (1 + rate / 100)) : final.amount }]);
           fields.add("items");
         }
@@ -119,9 +120,10 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
   };
   // Giá cuối cùng theo báo giá (một dòng "Theo báo giá …"): chỉ hiện một ô giá, chọn VAT để tự tách giá chưa VAT
   const finalMode = items.length === 1 && /^Theo báo giá/i.test(items[0]!.name);
-  const finalVat = vat ?? { rate: 8, included: false, entered: items[0]?.unitPrice ?? 0 };
+  const finalVat = vat ?? { rate: draft.vatRate ?? 8, included: false, entered: items[0]?.unitPrice ?? 0 };
   const applyFinal = (next: { rate: number; included: boolean; entered: number }) => {
     setVat(next);
+    setDraft((current) => ({ ...current, vatRate: next.rate }));
     setItems((current) => current.map((item, index) => index === 0 ? { ...item, unitPrice: next.included ? Math.round(next.entered / (1 + next.rate / 100)) : next.entered } : item));
   };
   const setItem = (index: number, patch: Partial<ItemDraft>) => setItems((current) => current.map((item, at) => at === index ? { ...item, ...patch } : item));
@@ -240,7 +242,7 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
                     {VAT_RATES.map((rate) => <option key={rate} value={rate}>{rate}%</option>)}</select></label>
                 </div>
                 <p className="po-final-sum">Giá chưa VAT <b>{formatVnd(net)}</b> · VAT {finalVat.rate}% {formatVnd(tax)} · Tổng thanh toán <b>{formatVnd(net + tax)}</b>
-                  <small className="muted"> (đơn, ngân sách và PO tính theo giá chưa VAT)</small></p>
+                  <small className="muted"> (đơn, ngân sách và PO tính theo giá chưa VAT; đề nghị thanh toán cộng lại VAT)</small></p>
                 <button type="button" className="link-button" onClick={() => { setVat(null); setItems([{ ...items[0]!, name: "", spec: "" }]); }}>Nhập chi tiết từng dòng hàng thay vì giá cuối cùng</button>
               </div>
             );
@@ -260,7 +262,9 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
                     <td><button type="button" className="button danger icon-button" aria-label="Xóa dòng" disabled={items.length === 1} onClick={() => setItems((current) => current.filter((_, at) => at !== index))}><Trash2 size={14} aria-hidden="true" /></button></td>
                   </tr>
                 ))}</tbody>
-                <tfoot><tr><td colSpan={5}>Tổng</td><td className="pj-num">{formatVnd(estimateTotal(items))}</td><td /></tr></tfoot>
+                <tfoot><tr><td colSpan={5}>Tổng (chưa VAT)</td><td className="pj-num">{formatVnd(estimateTotal(items))}</td><td /></tr>
+                  <tr><td colSpan={5}><label className="po-vat-pick">VAT <select aria-label="Thuế suất VAT" value={draft.vatRate ?? 8} onChange={(event) => setDraft((current) => ({ ...current, vatRate: Number(event.target.value) }))}>{VAT_RATES.map((rate) => <option key={rate} value={rate}>{rate}%</option>)}</select></label></td><td className="pj-num">{formatVnd(Math.round(estimateTotal(items) * (draft.vatRate ?? 8) / 100))}</td><td /></tr>
+                  <tr><td colSpan={5}><b>Tổng thanh toán (gồm VAT)</b></td><td className="pj-num"><b>{formatVnd(estimateTotal(items) + Math.round(estimateTotal(items) * (draft.vatRate ?? 8) / 100))}</b></td><td /></tr></tfoot>
               </table>
             </div>
             <button type="button" className="button" onClick={() => setItems((current) => [...current, blankItem()])}><Plus className="ico" size={16} aria-hidden="true" /> Thêm dòng</button>

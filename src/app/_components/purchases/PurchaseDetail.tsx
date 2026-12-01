@@ -289,7 +289,12 @@ function PaymentPanel(props: { kinds: PaymentKind[]; order: PurchaseOrder; payme
   };
   const [kind, setKind] = useState<PaymentKind>(props.kinds[0]!);
   const [amount, setAmount] = useState(suggest(props.kinds[0]!));
-  const [vat, setVat] = useState(0);
+  // Thuế GTGT tự tính theo thuế suất của đơn (như báo giá) để đề nghị đúng số tiền phải trả; sửa tay thì giữ số đã sửa
+  const rate = order.vatRate ?? 8;
+  const vatOf = (net: number) => Math.round(net * rate / 100);
+  const [vat, setVat] = useState(vatOf(suggest(props.kinds[0]!)));
+  const [vatEdited, setVatEdited] = useState(false);
+  const changeAmount = (next: number) => { setAmount(next); if (!vatEdited) setVat(vatOf(next)); };
   const [invoiceNo, setInvoiceNo] = useState("");
   const [invoiceDate, setInvoiceDate] = useState("");
   const [payee, setPayee] = useState(order.supplier);
@@ -298,10 +303,10 @@ function PaymentPanel(props: { kinds: PaymentKind[]; order: PurchaseOrder; payme
   const issue = paymentIssue(order, props.payments, { kind, amount, vatAmount: vat, invoiceNo });
   return (
     <div className="po-inline">
-      <label className="field"><span>Loại</span><select value={kind} onChange={(event) => { const next = event.target.value as PaymentKind; setKind(next); setAmount(suggest(next)); }}>{props.kinds.map((item) => <option key={item} value={item}>{PAYMENT_KIND_LABELS[item]}</option>)}</select></label>
-      <label className="field"><span>Số tiền trước thuế (VNĐ) *</span><input inputMode="numeric" autoFocus value={moneyInput(amount)} onChange={(event) => setAmount(parseMoney(event.target.value))} /><small className="field-hint">Còn có thể đề nghị {formatVnd(props.remaining)}</small></label>
-      <label className="field"><span>Thuế GTGT (VNĐ)</span><input inputMode="numeric" value={moneyInput(vat)} onChange={(event) => setVat(parseMoney(event.target.value))} />
-        <span className="button-row"><button type="button" className="link-button" onClick={() => setVat(Math.round(amount * 0.08))}>8%</button><button type="button" className="link-button" onClick={() => setVat(Math.round(amount * 0.1))}>10%</button></span></label>
+      <label className="field"><span>Loại</span><select value={kind} onChange={(event) => { const next = event.target.value as PaymentKind; setKind(next); changeAmount(suggest(next)); }}>{props.kinds.map((item) => <option key={item} value={item}>{PAYMENT_KIND_LABELS[item]}</option>)}</select></label>
+      <label className="field"><span>Số tiền trước thuế (VNĐ) *</span><input inputMode="numeric" autoFocus value={moneyInput(amount)} onChange={(event) => changeAmount(parseMoney(event.target.value))} /><small className="field-hint">Còn có thể đề nghị {formatVnd(props.remaining)}</small></label>
+      <label className="field"><span>Thuế GTGT (VNĐ) · {rate}% theo báo giá</span><input inputMode="numeric" value={moneyInput(vat)} onChange={(event) => { setVatEdited(true); setVat(parseMoney(event.target.value)); }} />
+        <span className="button-row">{[0, 5, 8, 10].map((pct) => <button key={pct} type="button" className="link-button" onClick={() => { setVatEdited(pct !== rate); setVat(Math.round(amount * pct / 100)); }}>{pct}%</button>)}</span></label>
       {isAdvance
         ? <p className="field"><span>Số hóa đơn</span><small className="field-hint">Tạm ứng: ghi “tạm ứng”, hóa đơn nộp khi thanh toán.</small></p>
         : <>
@@ -310,7 +315,7 @@ function PaymentPanel(props: { kinds: PaymentKind[]; order: PurchaseOrder; payme
         </>}
       <label className="field"><span>Người nhận</span><input value={payee} onChange={(event) => setPayee(event.target.value)} /></label>
       <label className="field"><span>Nội dung</span><input value={note} placeholder={isAdvance ? "vd: Tạm ứng 30% theo báo giá" : "vd: Thanh toán đợt 2 theo hóa đơn"} onChange={(event) => setNote(event.target.value)} /></label>
-      <p className="field"><span>Giá trị đề nghị</span><b>{formatVnd(amount + vat)}</b></p>
+      <p className="field"><span>Giá trị đề nghị (gồm VAT)</span><b>{formatVnd(amount + vat)}</b></p>
       {issue && amount > 0 && <p className="form-error" role="alert">{projectText(issue)}</p>}
       <div className="button-row"><button type="button" className="button" onClick={props.onCancel}>Hủy</button><button type="button" className="button primary" disabled={Boolean(issue)} onClick={() => void props.onSubmit({ kind, amount, vatAmount: vat, invoiceNo, invoiceDate: invoiceDate || null, payee, note })}>{order.usesChain ? "Gửi ký duyệt" : "Gửi sếp duyệt"}</button></div>
     </div>
