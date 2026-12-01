@@ -46,3 +46,5 @@
 .bug-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
 .bug-head .pill { margin-left: auto; }
 .bug-msg { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.top-avatar-face { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 50%; }
+.top-avatar:has(.has-photo) { padding: 0; overflow: hidden; }

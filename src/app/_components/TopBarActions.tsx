@@ -9,6 +9,7 @@ import { DOC_PROJECT_TAB } from "../../modules/purchases/store";
 import { markNotificationsRead, myAccount, myNotifications, openAppLink, saveNotifySettings, type AppNotification, type MyAccount } from "./accountApi";
 import { projectOrderPath, projectPath, purchasePath } from "./routes";
 import "./topbar.css";
+import { Avatar } from "./Avatar";
 
 type Pending = { stepId: string; docType: ApprovalDocType; title: string; projectCode: string; role: ApprovalRole; targetDate: string; link: string };
 
@@ -92,7 +93,7 @@ export function TopBarActions(props: { compact?: boolean; email?: string | null;
         {count > 0 && <span className="top-badge">{count > 99 ? "99+" : count}</span>}
       </button>
       <button type="button" className="top-icon top-avatar" aria-label="Hồ sơ và email nhận thông báo" aria-expanded={open === "profile"} onClick={() => setOpen(open === "profile" ? null : "profile")}>
-        {account ? <span>{initials}</span> : <UserRound size={20} aria-hidden="true" />}
+        {account ? <Avatar employeeId={account.employeeId} text={initials} className="top-avatar-face" /> : <UserRound size={20} aria-hidden="true" />}
         {account?.isDirector && <Crown className="top-crown" size={12} aria-hidden="true" />}
       </button>
 
@@ -167,7 +168,7 @@ function ProfilePop(props: { account: MyAccount | null; onSaved: (account: MyAcc
   return (
     <div className="top-pop" role="dialog" aria-label="Hồ sơ">
       <div className="top-profile-head">
-        <span className="top-avatar-lg">{(account.fullName || "?").split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase()}</span>
+        <Avatar employeeId={account.employeeId} className="top-avatar-lg" text={(account.fullName || "?").split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase()} />
         <span>
           <b>{account.fullName || account.loginEmail}</b>
           <small className="muted">{account.loginEmail}</small>

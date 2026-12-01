@@ -7,6 +7,7 @@ import type { ProjectMember } from "../../../modules/projects/types";
 import type { Notify } from "../Toast";
 import { ApprovalTreePanel } from "./ApprovalTreePanel";
 import { participantsOf } from "./ProjectApproversPanel";
+import { Avatar } from "../Avatar";
 
 /** Các mục cần ký duyệt của dự án, theo đúng thứ tự trên quy trình công ty. */
 const ITEMS: readonly { type: TreeDocType; prefix: string; form: string; name: string }[] = [
@@ -71,7 +72,7 @@ export function ApprovalsTab(props: { projectId: string; canEdit: boolean; membe
                     <td>{blocks.length ? "Duyệt theo trình tự" : "Theo phòng ban"}<br /><small className="muted">{flow}</small></td>
                     <td>
                       <span className="ad-people">
-                        {people.slice(0, 8).map((id) => <span key={id} className="ad-avatar" title={nameOf(id)}>{initials(nameOf(id))}</span>)}
+                        {people.slice(0, 8).map((id) => <Avatar key={id} employeeId={id} className="ad-avatar" title={nameOf(id)} text={initials(nameOf(id))} />)}
                         {people.length > 8 && <span className="ad-avatar more">+{people.length - 8}</span>}
                         {directors.length > 0 && blocks.length > 0 && <span className="ad-avatar boss" title={`Giám đốc: ${directors.map((boss) => boss.name).join(", ")}`}>GĐ</span>}
                         {!people.length && !blocks.length && <small className="muted">Theo phòng ban công ty</small>}

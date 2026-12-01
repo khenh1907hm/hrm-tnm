@@ -697,3 +697,7 @@ input, select, textarea, img { max-width: 100%; }
 select { text-overflow: ellipsis; }
 .form-grid > *, .modal-card > * { min-width: 0; }
 @media (max-width: 860px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Ảnh đại diện (ảnh thẻ) trong vòng tròn tên người */
+.has-photo { overflow: hidden; padding: 0; background: var(--surface-2, #e2e8f0) !important; }
+.avatar-photo { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }

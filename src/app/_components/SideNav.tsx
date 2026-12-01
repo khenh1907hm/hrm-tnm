@@ -1,7 +1,9 @@
 "use client";
 import { BellRing, ClipboardCheck, FileSpreadsheet, FolderKanban, Inbox, PanelLeftClose, PanelLeftOpen, Settings, ShoppingCart, Users, type LucideIcon, ClipboardList } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Avatar } from "./Avatar";
+import { myAccount } from "./accountApi";
 import type { Actor } from "../../modules/auth/permissions";
 import { ChangePasswordModal } from "./ChangePasswordModal";
 import { NAV_SECTIONS, openViews, sectionOf, type NavSection, type NavSectionKey } from "./navSections";
@@ -32,6 +34,9 @@ function groupsOf(actor: Actor): [string, { section: NavSection; target: PageVie
 const initialsOf = (email: string | null) => (email ?? "?").replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
 
 export function SideNav(props: { mode: "demo" | "live"; email: string | null; onSignOut: () => void; view: PageView; onNavigate: (view: PageView) => void; alertCount: number; actor: Actor; onActorChange: (actor: Actor) => void; onPreviewEmployee?: (() => void) | undefined }) {
+  // Ảnh thẻ của nhân sự gắn với tài khoản đang đăng nhập (thay cho chữ cái)
+  const [myEmployeeId, setMyEmployeeId] = useState<string | null>(null);
+  useEffect(() => { if (props.mode === "live") void myAccount().then((account) => setMyEmployeeId(account?.employeeId ?? null), () => undefined); }, [props.mode]);
   const { view, onNavigate, alertCount, actor, onActorChange } = props;
   // Thu gọn còn icon; nhớ theo trình duyệt
   const [collapsed, setCollapsed] = useState(() => {
@@ -84,7 +89,7 @@ export function SideNav(props: { mode: "demo" | "live"; email: string | null; on
       ) : (
         <div className="side-foot">
           <div className="side-user-card">
-            <span className="side-avatar" aria-hidden="true">{initialsOf(props.email)}</span>
+            <Avatar employeeId={myEmployeeId} className="side-avatar" text={initialsOf(props.email)} />
             <div className="side-user-text"><span className="side-user" title={props.email ?? ""}>{props.email}</span><small>{ROLE_LABELS[actor.role]}</small></div>
           </div>
         </div>

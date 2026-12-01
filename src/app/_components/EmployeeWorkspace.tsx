@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import "./employee.css";
+import { Avatar } from "./Avatar";
+import { myAccount } from "./accountApi";
 import { isWorkerEmail } from "../../lib/workerLogin";
 import { usePathname } from "next/navigation";
 import { Camera, ClipboardCheck, FolderKanban, KeyRound, LogOut, PackageSearch, ShoppingCart, Sparkles, Users, Wrench, type LucideIcon, ClipboardSignature, ClipboardList } from "lucide-react";
@@ -128,6 +130,8 @@ export function EmployeeWorkspace(props: { role?: Exclude<ActorRole, "admin">; c
   // Đặt hàng dự án là tab trong Dự án: chỉ hiện riêng trên thanh bên khi người này không vào được trang Dự án
   const links = nav.filter((key) => key !== "projectPurchases" || !nav.includes("projects")).map((key) => [key, ...NAV_META[key]!] as const);
   const isActive = (key: PageView) => view === key || (key === "projects" && view === "projectPurchases" && nav.includes("projects"));
+  const [myEmployeeId, setMyEmployeeId] = useState<string | null>(null);
+  useEffect(() => { if (props.mode === "live") void myAccount().then((account) => setMyEmployeeId(account?.employeeId ?? null), () => undefined); }, [props.mode]);
   const initials = (props.email ?? "?").replace(/@.*/, "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
   // Tài khoản chấm công hiện mã nhân viên (TNM001) thay cho email nội bộ
   const login = props.email ? (isWorkerEmail(props.email) ? props.email.split("@")[0]!.toUpperCase() : props.email) : "";
@@ -135,7 +139,7 @@ export function EmployeeWorkspace(props: { role?: Exclude<ActorRole, "admin">; c
     <>
       {props.mode === "demo"
         ? <><span className="emp-account-line">Đang xem thử vai trò {label}</span>{props.onExitPreview && <button type="button" className="button" onClick={props.onExitPreview}>Quay lại Admin</button>}</>
-        : <><span className="emp-account-line"><span className="emp-avatar" aria-hidden="true">{initials}</span><span><b title={props.email ?? ""}>{login}</b><small>{label}</small></span></span></>}
+        : <><span className="emp-account-line"><Avatar employeeId={myEmployeeId} className="emp-avatar" text={initials} /><span><b title={props.email ?? ""}>{login}</b><small>{label}</small></span></span></>}
       {props.mode === "live" && props.email && <button type="button" className="button" onClick={() => { setMenuOpen(false); setChangingPassword(true); }}><KeyRound className="ico" size={16} aria-hidden="true" /> Đổi mật khẩu</button>}
       {props.mode === "live" && <button type="button" className="button" onClick={props.onSignOut}><LogOut className="ico" size={16} aria-hidden="true" /> Đăng xuất</button>}
     </>
@@ -148,7 +152,7 @@ export function EmployeeWorkspace(props: { role?: Exclude<ActorRole, "admin">; c
         <Image className="emp-topbar-logo" src="/tnm-emblem.png" alt="Thiên Nhật Minh" width={120} height={75} priority />
         <b>{VIEW_TITLES[view]}</b>
         {props.mode === "live" && <TopBarActions compact email={props.email} onSignOut={props.onSignOut} onNotice={(message) => setNotice(message, "success")} />}
-        <button type="button" className="emp-avatar-button" aria-label="Tài khoản" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><span className="emp-avatar">{initials}</span></button>
+        <button type="button" className="emp-avatar-button" aria-label="Tài khoản" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><Avatar employeeId={myEmployeeId} className="emp-avatar" text={initials} /></button>
       </header>
       {menuOpen && <div className="emp-menu" role="dialog" aria-label="Tài khoản">{account}</div>}
       <nav className="emp-tabbar" aria-label="Chức năng">

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { Avatar } from "../Avatar";
 import { Check, ChevronLeft, ChevronRight, Send, X } from "lucide-react";
 import { addDays } from "../../../lib/dates";
 import type { Issue } from "../../../lib/result";
@@ -143,7 +144,7 @@ export function TimesheetEntry(props: TimesheetEntryProps) {
           return (
             <div key={line.employeeId} className={present ? "ts-row" : "ts-row absent"}>
               <button type="button" className="ts-name" disabled={!editable} onClick={() => setAttendance(line, present ? "leave" : "present")} aria-label={`${member?.displayName ?? line.employeeId}: ${ATTENDANCE_LABELS[line.attendance]}. Chạm để đổi`}>
-                <span className="pj-avatar" aria-hidden="true">{(member?.displayName ?? "?").split(/\s+/).at(-1)?.[0] ?? "?"}</span>
+                <Avatar employeeId={line.employeeId} className="pj-avatar" text={(member?.displayName ?? "?").split(/\s+/).at(-1)?.[0] ?? "?"} />
                 <span><b>{member?.displayName ?? line.employeeId}</b><br /><small className="muted">{member?.role === "leader" ? "Tổ trưởng · " : ""}{ATTENDANCE_LABELS[line.attendance]}{line.otHours > 0 ? ` · Tăng ca ${OT_TYPE_LABELS[line.otType].toLowerCase()}` : ""}</small></span>
               </button>
               {present && (

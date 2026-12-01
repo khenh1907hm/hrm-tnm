@@ -5,6 +5,7 @@ import { formatVnd } from "../../../modules/projects/cost";
 import { buildMemberTree, directReports, teamsOf, treeIssues, wouldCreateCycle, type MemberNode } from "../../../modules/projects/tree";
 import { MEMBER_ROLE_LABELS, MEMBER_ROLES, type MemberRole, type ProjectMember } from "../../../modules/projects/types";
 import type { TabProps } from "./ProjectDetail";
+import { Avatar } from "../Avatar";
 import { EmployeePicker } from "./ProjectsPage";
 import { defaultJoinDate, errorMessage, moneyInput, parseMoney, projectText, type EmployeeOption } from "./projectShared";
 
@@ -49,7 +50,7 @@ export function MembersTab({ store, data, viewer, employees, reload, setNotice }
           <button type="button" className="pj-toggle" aria-label={open ? "Thu gọn" : "Mở rộng"} disabled={!node.children.length} onClick={() => setCollapsed((current) => { const next = new Set(current); if (open) next.add(member.id); else next.delete(member.id); return next; })}>
             {node.children.length ? open ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" /> : null}
           </button>
-          <span className="pj-avatar" aria-hidden="true">{initials(member.displayName)}</span>
+          <Avatar employeeId={member.employeeId} className="pj-avatar" text={initials(member.displayName)} />
           <span className="pj-who">
             <b>{member.displayName}{left && <span className="pill" style={{ marginLeft: 6 }}>Đã rời</span>}</b>
             <small>{MEMBER_ROLE_LABELS[member.role]}{member.team ? ` · ${member.team}` : ""}{member.subcontractId ? ` · ${data.subcontracts.find((item) => item.id === member.subcontractId)?.name ?? "Thầu phụ"}` : ""} · {member.employeeCode}</small>
