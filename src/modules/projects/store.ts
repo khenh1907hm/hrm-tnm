@@ -21,6 +21,8 @@ export interface ProjectStore {
 
   listProjects(): Promise<Project[]>;
   saveProject(input: ProjectInput & { id?: string }): Promise<Project>;
+  /** Xóa hẳn dự án (chỉ Admin; dự án đã có chấm công hoặc đơn đặt hàng thì không xóa được: PROJECT_HAS_DATA). */
+  deleteProject(id: string): Promise<void>;
   getBudgets(projectId: string): Promise<ProjectBudget[] | null>;
   saveBudgets(projectId: string, budgets: readonly ProjectBudget[], reason: string): Promise<void>;
 

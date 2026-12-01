@@ -38,7 +38,7 @@ export function ProjectsPage(props: Props) {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [usage, setUsage] = useState<Record<string, { used: number; budget: number }>>({});
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<ProjectStatus | "open">("open");
+  const [status, setStatus] = useState<ProjectStatus | "open" | "all">("open");
   const [form, setForm] = useState<Project | "new" | null>(null);
   // Dự án chỉ "tạo thành công" khi Confirm Contract được duyệt: xanh lá = đã duyệt, đỏ = bị từ chối, xanh dương = chờ duyệt
   const [states, setStates] = useState<Record<string, ContractState>>({});
@@ -62,7 +62,7 @@ export function ProjectsPage(props: Props) {
 
   const shown = useMemo(() => {
     const tokens = normalizeText(query).split(/\s+/).filter(Boolean);
-    return (projects ?? []).filter((project) => (status === "open" ? project.status !== "archived" && project.status !== "done" : project.status === status)
+    return (projects ?? []).filter((project) => (status === "all" || (status === "open" ? project.status !== "archived" && project.status !== "done" : project.status === status))
       && tokens.every((token) => normalizeText(`${project.code} ${project.name} ${project.customerName} ${project.site}`).includes(token)));
   }, [projects, query, status]);
 
@@ -100,12 +100,22 @@ export function ProjectsPage(props: Props) {
       <div className="pj-toolbar">
         <label className="sr-only" htmlFor="pj-search">Tìm dự án</label>
         <input id="pj-search" type="search" placeholder="Tìm theo mã, tên, khách hàng, địa điểm" value={query} onChange={(event) => setQuery(event.target.value)} />
-        <label className="sr-only" htmlFor="pj-status">Trạng thái</label>
-        <select id="pj-status" value={status} onChange={(event) => setStatus(event.target.value as ProjectStatus | "open")}>
-          <option value="open">Đang mở (kế hoạch, thi công, tạm dừng)</option>
-          {(Object.keys(PROJECT_STATUS_LABELS) as ProjectStatus[]).map((key) => <option key={key} value={key}>{PROJECT_STATUS_LABELS[key]}</option>)}
-        </select>
       </div>
+      {/* Thanh lọc theo trạng thái: dự án Hoàn thành / Lưu trữ (đã ẩn) không hiện ở "Đang mở", bấm để xem lại */}
+      {projects && <nav className="section-tabs employee-status-tabs" aria-label="Lọc dự án theo trạng thái">
+        {([
+          ["open", "Đang mở", (project: Project) => project.status !== "archived" && project.status !== "done"],
+          ["planning", PROJECT_STATUS_LABELS.planning, (project: Project) => project.status === "planning"],
+          ["active", PROJECT_STATUS_LABELS.active, (project: Project) => project.status === "active"],
+          ["paused", PROJECT_STATUS_LABELS.paused, (project: Project) => project.status === "paused"],
+          ["done", PROJECT_STATUS_LABELS.done, (project: Project) => project.status === "done"],
+          ["archived", "Đã ẩn (lưu trữ)", (project: Project) => project.status === "archived"],
+          ["all", "Tất cả", () => true],
+        ] as const).map(([key, label, match]) => (
+          <a key={key} href="#" role="tab" aria-selected={status === key} className={status === key ? "is-active" : undefined}
+            onClick={(event) => { event.preventDefault(); setStatus(key); }}>{label} <span className="pill">{projects.filter(match).length}</span></a>
+        ))}
+      </nav>}
       {!projects ? <SkeletonCards label="Đang tải dự án…" /> : !shown.length ? (
         <div className="panel empty-state">
           <Search size={28} aria-hidden="true" />

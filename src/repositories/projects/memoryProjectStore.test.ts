@@ -19,6 +19,17 @@ async function setup() {
 }
 
 describe("memory project store", () => {
+  it("deleteProject refuses a project with timesheets; an empty project is removed with its members", async () => {
+    const { store, project } = await setup();
+    await expect(store.deleteProject(project.id)).rejects.toThrow("PROJECT_HAS_DATA");
+    const empty = await store.saveProject({ ...projectInput, code: "DA-2026-002", status: "planning" });
+    await store.saveMember({ projectId: empty.id, employeeId: "e2", displayName: "B", employeeCode: "TNM002", role: "worker", parentId: null, team: "", subcontractId: null, joinedOn: "2026-10-01", leftOn: null });
+    await store.deleteProject(empty.id);
+    expect((await store.listProjects()).map((item) => item.id)).toEqual([project.id]);
+    expect(await store.listMembers(empty.id)).toEqual([]);
+    await expect(store.deleteProject(empty.id)).rejects.toThrow("PROJECT_NOT_FOUND");
+  });
+
   it("PRJ_13 submit → approve snapshots the cost; reject needs a reason; reopen removes the cost", async () => {
     const { store, project, sheet } = await setup();
     await expect(store.approveTimesheet(sheet.id)).rejects.toThrow("TS_NOT_SUBMITTED");

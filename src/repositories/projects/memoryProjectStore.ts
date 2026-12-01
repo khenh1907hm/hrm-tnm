@@ -200,6 +200,13 @@ export function createMemoryProjectStore(options: { initial?: ProjectData; persi
     async photoUrl(path) { return photos.get(path) ?? null; },
 
     async listProjects() { return clone(data.projects).sort((a, b) => b.plannedStart.localeCompare(a.plannedStart) || a.code.localeCompare(b.code)); },
+    async deleteProject(id) {
+      if (!data.projects.some((project) => project.id === id)) fail("PROJECT_NOT_FOUND");
+      if (data.timesheets.some((sheet) => sheet.projectId === id)) fail("PROJECT_HAS_DATA");
+      data.projects = data.projects.filter((project) => project.id !== id);
+      data.members = data.members.filter((member) => member.projectId !== id);
+      persist();
+    },
     async saveProject(input) {
       const code = input.code.trim().toLowerCase();
       if (data.projects.some((project) => project.id !== input.id && project.code.trim().toLowerCase() === code)) fail("PROJECT_CODE_DUPLICATE");

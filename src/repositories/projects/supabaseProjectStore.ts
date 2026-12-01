@@ -211,6 +211,10 @@ export function createSupabaseProjectStore(client: SupabaseClient): ProjectStore
     async listProjects() {
       return (await rows(client.from("projects").select("*").order("planned_start", { ascending: false }))).map(projectFromRow);
     },
+    async deleteProject(id) {
+      const { error } = await client.rpc("project_delete", { p_id: id });
+      if (error) raise(error, "PROJECT_SAVE_FAILED", "PROJECT_HAS_DATA");
+    },
     async saveProject(input) {
       const payload = {
         code: input.code.trim(), name: input.name.trim(), customer_id: input.customerId, customer_name: input.customerName.trim(), site: input.site.trim(), address: (input.address ?? "").trim(), pm_employee_id: input.pmEmployeeId,
