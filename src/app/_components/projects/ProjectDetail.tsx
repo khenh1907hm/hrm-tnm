@@ -1,5 +1,5 @@
 "use client";
-import { SettingsTab } from "./SettingsTab";
+import dynamic from "next/dynamic";
 import { SkeletonDetail } from "../Skeleton";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowLeft, Eye, EyeOff, MapPin, Pencil, Trash2 } from "lucide-react";
@@ -14,22 +14,27 @@ import {
   type ProjectMember, type Subcontract, type SubcontractPayment, type Timesheet, type TimesheetCost,
 } from "../../../modules/projects/types";
 import type { Notify } from "../Toast";
-import { ChecksTab } from "./ChecksTab";
-import { OrgChartTab } from "./OrgChartTab";
 import { ApprovalTreePanel } from "./ApprovalTreePanel";
 import { AsideSlotContext } from "./asideSlot";
 import { CONTRACT_STATE_UI, myAccount, projectApprovers, projectContractStates, type ContractState } from "../accountApi";
-import { BudgetSheetTab } from "./BudgetSheetTab";
-import { ContractTab } from "./ContractTab";
-import { DailyReportTab } from "./DailyReportTab";
 import { OverviewTab } from "./OverviewTab";
 import { errorMessage, viewerFor, type EmployeeSource, type ProjectViewer } from "./projectShared";
 import { formatDateVn } from "./ProjectsPage";
-import { ReportsTab } from "./ReportsTab";
-import { TimesheetsTab } from "./TimesheetsTab";
-import { MonthlyReportTab } from "./MonthlyReportTab";
-import { ExplanatoryTab } from "./ExplanatoryTab";
-import { ProjectProcurement, type ProcurementStage } from "../purchases/ProjectProcurement";
+import type { ProcurementStage } from "../purchases/ProjectProcurement";
+
+/** Mỗi tab tải khi mở (Excel, PDF, sơ đồ… không nằm trong lần mở dự án đầu tiên). */
+const TabLoading = () => <SkeletonDetail />;
+const SettingsTab = dynamic(() => import("./SettingsTab").then((mod) => mod.SettingsTab), { loading: TabLoading });
+const ChecksTab = dynamic(() => import("./ChecksTab").then((mod) => mod.ChecksTab), { loading: TabLoading });
+const OrgChartTab = dynamic(() => import("./OrgChartTab").then((mod) => mod.OrgChartTab), { loading: TabLoading });
+const BudgetSheetTab = dynamic(() => import("./BudgetSheetTab").then((mod) => mod.BudgetSheetTab), { loading: TabLoading });
+const ContractTab = dynamic(() => import("./ContractTab").then((mod) => mod.ContractTab), { loading: TabLoading });
+const DailyReportTab = dynamic(() => import("./DailyReportTab").then((mod) => mod.DailyReportTab), { loading: TabLoading });
+const ReportsTab = dynamic(() => import("./ReportsTab").then((mod) => mod.ReportsTab), { loading: TabLoading });
+const TimesheetsTab = dynamic(() => import("./TimesheetsTab").then((mod) => mod.TimesheetsTab), { loading: TabLoading });
+const MonthlyReportTab = dynamic(() => import("./MonthlyReportTab").then((mod) => mod.MonthlyReportTab), { loading: TabLoading });
+const ExplanatoryTab = dynamic(() => import("./ExplanatoryTab").then((mod) => mod.ExplanatoryTab), { loading: TabLoading });
+const ProjectProcurement = dynamic(() => import("../purchases/ProjectProcurement").then((mod) => mod.ProjectProcurement), { loading: TabLoading });
 
 /** Toàn bộ dữ liệu một dự án (tải một lần, tải lại sau mỗi thao tác). Các mục tiền là [] khi người xem không được xem tiền. */
 export type ProjectData = {

@@ -1,10 +1,7 @@
 "use client";
-import { SkeletonPage, SkeletonShell } from "./_components/Skeleton";
+import { SkeletonPage, SkeletonShell, SkeletonTiles } from "./_components/Skeleton";
 
 import { TopBarActions } from "./_components/TopBarActions";
-import { MonthlyReportsPage } from "./_components/reports/MonthlyReportsPage";
-import { ApprovalSettingsPage } from "./_components/ApprovalSettingsPage";
-import { BugReportsPage } from "./_components/BugReports";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { can, type Actor } from "../modules/auth/permissions";
@@ -13,52 +10,71 @@ import type { Certificate, FileRef } from "../modules/certificates/types";
 import type { CertificateTypeRecord } from "../modules/certificate-types/types";
 import type { Employee } from "../modules/employees/types";
 import type { ProfileTemplateConfig } from "../modules/excel-template/types";
-import { ExportExcelModal } from "./ExportExcelModal";
-import { ReportTemplatesPanel } from "./ReportTemplatesPanel";
-import { AlertsView } from "./_components/AlertsView";
-import { AccountsView } from "./_components/AccountsView";
-import { AuditLogView } from "./_components/AuditLogView";
-import { CertificateFormModal, type CertificateFormMode } from "./_components/CertificateFormModal";
-import { EmployeeDetailView } from "./_components/EmployeeDetailView";
-import { EmployeeFormModal, type EmployeeFormInitial } from "./_components/EmployeeFormModal";
+import type { CertificateFormMode } from "./_components/CertificateFormModal";
+import type { EmployeeFormInitial } from "./_components/EmployeeFormModal";
 import { DEFAULT_EMPLOYEE_FILTERS, EMPTY_PAGE_INFO, EmployeeListView, toListInput, type EmployeeFilters, type EmployeePageInfo } from "./_components/EmployeeListView";
-import { BatchExportModal } from "./_components/BatchExportModal";
-import { CertificateFolderExportModal } from "./_components/CertificateFolderExportModal";
-import { ExportPdfDialog, prepareExportDialog, type ExportDialogInit } from "./_components/ExportPdfDialog";
-import { FilePreviewModal, type PreviewFile } from "./_components/FilePreviewModal";
-import { SettingsPanel } from "./_components/SettingsPanel";
+import type { ExportDialogInit } from "./_components/ExportPdfDialog";
+import type { PreviewFile } from "./_components/FilePreviewModal";
 import { SideNav } from "./_components/SideNav";
 import { SectionTabs } from "./_components/SectionTabs";
-import { MyWorkPage } from "./_components/MyWorkPage";
-import { SignaturesView } from "./_components/SignaturesView";
 import { emptyEmployee, issueText, type App, type ExpiringCertificateRow, type PageView, type SignatureRow } from "./_components/shared";
 import { useReportTemplates } from "./_components/useReportTemplates";
 import { usePartners } from "./_components/usePartners";
 import { useToast } from "./_components/Toast";
-import { EmployeeExtraPanel } from "./_components/EmployeeExtraPanel";
 import { ReasonDialog } from "./_components/ReasonDialog";
-import { ImportEmployeesModal } from "./_components/ImportEmployeesModal";
-import { ClaudeHoSoImportModal } from "./_components/ClaudeHoSoImportModal";
-import { downloadXlsx } from "./_components/profileExport";
-import { buildEmployeeRosterWorkbook } from "../modules/exports/employeeRoster";
 import { useBackend, type Backend } from "./_components/useBackend";
 import { filtersFromSearch, filtersToSearch } from "./_components/listQuery";
 import { getSupabaseClient } from "../lib/supabase/client";
 import { LoginScreen, PendingAccessScreen } from "./_components/LoginScreen";
-import { EmployeeWorkspace, ToolsPage } from "./_components/EmployeeWorkspace";
 import type { FileFolder } from "./_components/fileStore";
 import { photoRef } from "../modules/employees/photo";
 import { canOpenView, firstOpenView, mobileAppPath, parseRoute, PREFER_DESKTOP_KEY, projectPath, purchasePath, routePath, shouldUseMobileApp, VIEW_TITLES } from "./_components/routes";
-import { PurchasesPage } from "./_components/purchases/PurchasesPage";
 import { getPurchaseStore } from "./_components/purchases/usePurchaseStore";
-import SkillsClient from "./skills/SkillsClient";
-import { ProjectsPage } from "./_components/projects/ProjectsPage";
-import { TimesheetPage } from "./_components/projects/TimesheetPage";
-import { LaborRatesPage } from "./_components/projects/LaborRatesPage";
 import { useProjectStore } from "./_components/projects/useProjectStore";
 import { projectsByEmployee, type EmployeeProject } from "../modules/projects/employeeProjects";
 import { systemClock, todayVN } from "../lib/clock";
 import type { EmployeeSource } from "./_components/projects/projectShared";
+
+import dynamic from "next/dynamic";
+
+/**
+ * Trang / hộp ít dùng tải khi mở (không nằm trong lần tải đầu): thư viện Excel, PDF, OCR… chỉ tải khi cần.
+ * Trong lúc tải hiện khung xương của trang.
+ */
+const Lazy = () => <SkeletonPage />;
+const NoLoader = () => null;
+// Khung xương cùng dáng với trang sắp hiện (thẻ dự án, ô tổng quan, trang chi tiết) để không bị nhảy hình
+const LazyCards = () => <SkeletonPage kind="cards" />;
+const LazyDetail = () => <SkeletonPage kind="detail" />;
+const LazyTiles = () => <SkeletonTiles />;
+const MonthlyReportsPage = dynamic(() => import("./_components/reports/MonthlyReportsPage").then((m) => m.MonthlyReportsPage), { loading: Lazy });
+const ApprovalSettingsPage = dynamic(() => import("./_components/ApprovalSettingsPage").then((m) => m.ApprovalSettingsPage), { loading: LazyDetail });
+const BugReportsPage = dynamic(() => import("./_components/BugReports").then((m) => m.BugReportsPage), { loading: Lazy });
+const ExportExcelModal = dynamic(() => import("./ExportExcelModal").then((m) => m.ExportExcelModal), { loading: NoLoader });
+const ReportTemplatesPanel = dynamic(() => import("./ReportTemplatesPanel").then((m) => m.ReportTemplatesPanel), { loading: Lazy });
+const AlertsView = dynamic(() => import("./_components/AlertsView").then((m) => m.AlertsView), { loading: Lazy });
+const AccountsView = dynamic(() => import("./_components/AccountsView").then((m) => m.AccountsView), { loading: Lazy });
+const AuditLogView = dynamic(() => import("./_components/AuditLogView").then((m) => m.AuditLogView), { loading: Lazy });
+const BatchExportModal = dynamic(() => import("./_components/BatchExportModal").then((m) => m.BatchExportModal), { loading: NoLoader });
+const CertificateFolderExportModal = dynamic(() => import("./_components/CertificateFolderExportModal").then((m) => m.CertificateFolderExportModal), { loading: NoLoader });
+const FilePreviewModal = dynamic(() => import("./_components/FilePreviewModal").then((m) => m.FilePreviewModal), { loading: NoLoader });
+const SettingsPanel = dynamic(() => import("./_components/SettingsPanel").then((m) => m.SettingsPanel), { loading: LazyDetail });
+const MyWorkPage = dynamic(() => import("./_components/MyWorkPage").then((m) => m.MyWorkPage), { loading: LazyTiles });
+const SignaturesView = dynamic(() => import("./_components/SignaturesView").then((m) => m.SignaturesView), { loading: Lazy });
+const EmployeeExtraPanel = dynamic(() => import("./_components/EmployeeExtraPanel").then((m) => m.EmployeeExtraPanel), { loading: Lazy });
+const ImportEmployeesModal = dynamic(() => import("./_components/ImportEmployeesModal").then((m) => m.ImportEmployeesModal), { loading: NoLoader });
+const ClaudeHoSoImportModal = dynamic(() => import("./_components/ClaudeHoSoImportModal").then((m) => m.ClaudeHoSoImportModal), { loading: NoLoader });
+const PurchasesPage = dynamic(() => import("./_components/purchases/PurchasesPage").then((m) => m.PurchasesPage), { loading: Lazy });
+const ProjectsPage = dynamic(() => import("./_components/projects/ProjectsPage").then((m) => m.ProjectsPage), { loading: LazyCards });
+const TimesheetPage = dynamic(() => import("./_components/projects/TimesheetPage").then((m) => m.TimesheetPage), { loading: LazyDetail });
+const LaborRatesPage = dynamic(() => import("./_components/projects/LaborRatesPage").then((m) => m.LaborRatesPage), { loading: Lazy });
+const EmployeeDetailView = dynamic(() => import("./_components/EmployeeDetailView").then((m) => m.EmployeeDetailView), { loading: LazyDetail });
+const CertificateFormModal = dynamic(() => import("./_components/CertificateFormModal").then((m) => m.CertificateFormModal), { loading: NoLoader });
+const EmployeeFormModal = dynamic(() => import("./_components/EmployeeFormModal").then((m) => m.EmployeeFormModal), { loading: NoLoader });
+const ExportPdfDialog = dynamic(() => import("./_components/ExportPdfDialog").then((m) => m.ExportPdfDialog), { loading: NoLoader });
+const SkillsClient = dynamic(() => import("./skills/SkillsClient"), { loading: Lazy });
+const EmployeeWorkspace = dynamic(() => import("./_components/EmployeeWorkspace").then((m) => m.EmployeeWorkspace), { loading: () => <SkeletonShell /> });
+const ToolsPage = dynamic(() => import("./_components/EmployeeWorkspace").then((m) => m.ToolsPage), { loading: Lazy });
 
 /** Chọn màn hình theo trạng thái: đang tải, đăng nhập (chế độ thật) hoặc vào app. */
 export default function HrmClient() {
@@ -451,6 +467,7 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
   const openExportDialog = async () => {
     if (!app || !selected) return;
     await ensureFiles([...certificateFileRefs(employeeCertificates), ...await signatureFileRefs()]);
+    const { prepareExportDialog } = await import("./_components/ExportPdfDialog");
     const prepared = await prepareExportDialog(app, actor, selected, employeeCertificates);
     if (!prepared.ok) { setNotice(prepared.message); return; }
     setCertificateTypes(prepared.init.certificateTypes);
@@ -463,6 +480,7 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
     try {
       const result = await app.exports.employeeRoster(actor, { employeeIds: selectedIds });
       if (!result.ok) { setNotice(issueText(result.errors[0]?.code ?? "EXPORT_SELECTION_INVALID"), "error"); return; }
+      const [{ buildEmployeeRosterWorkbook }, { downloadXlsx }] = await Promise.all([import("../modules/exports/employeeRoster"), import("./_components/profileExport")]);
       const bytes = await buildEmployeeRosterWorkbook(result.value);
       downloadXlsx(bytes, `DanhSachNhanSu_${result.value.employees.length}nguoi_${result.value.today.replaceAll("-", "")}.xlsx`);
       setNotice(`Đã xuất Excel thông tin ${result.value.employees.length} nhân sự.`, "success");

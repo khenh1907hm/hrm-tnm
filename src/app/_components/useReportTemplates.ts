@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanProfileConfig, profileConfigFromScan } from "../../modules/excel-template/engine/profileConfig";
-import { scanTemplate } from "../../modules/excel-template/engine/scanTemplate";
 import type { ExcelReportTemplate, ProfileCustomField } from "../../modules/excel-template/types";
 import { createDefaultDemoTemplate, loadTemplates, saveTemplates, uint8ArrayToBase64 } from "../../modules/excel-template/templateStorage";
 
@@ -21,6 +20,7 @@ async function loadSeedTemplates(existingIds: ReadonlySet<string>): Promise<Exce
       const file = await fetch(`/templates/${entry.file}`, { cache: "no-store" });
       if (!file.ok) continue;
       const bytes = new Uint8Array(await file.arrayBuffer());
+      const { scanTemplate } = await import("../../modules/excel-template/engine/scanTemplate");
       const scanned = profileConfigFromScan(await scanTemplate(bytes));
       const profile = {
         ...scanned,

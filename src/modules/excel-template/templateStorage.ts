@@ -1,4 +1,3 @@
-import { createDefaultStarterTemplate } from "./populateTemplate";
 import type { ExcelReportTemplate } from "./types";
 
 export const STORAGE_KEY_TEMPLATES = "tnm_excel_report_templates";
@@ -26,6 +25,8 @@ export function base64ToUint8Array(base64: string): Uint8Array {
 }
 
 export async function createDefaultDemoTemplate(): Promise<ExcelReportTemplate> {
+  // ExcelJS chỉ tải khi cần dựng mẫu (không nằm trong lần tải đầu của app)
+  const { createDefaultStarterTemplate } = await import("./populateTemplate");
   const starterBytes = await createDefaultStarterTemplate();
   const base64 = uint8ArrayToBase64(starterBytes);
 
