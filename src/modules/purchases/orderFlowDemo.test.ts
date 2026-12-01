@@ -123,6 +123,8 @@ describe("quy trình đặt hàng demo: thanh tiến trình từng bước", () 
     expect(await now()).toEqual(["docs"]);
     await store.collectDocs(id, "");
     expect(await now()).toEqual(["final"]);
+    // Mới chi tạm ứng 30%: chưa hoàn tất được, phải đề nghị và chi 70% còn lại
+    await expect(store.complete(id, "")).rejects.toThrow("PO_UNPAID");
     await store.requestPayment(id, { kind: "final", amount: 2_800_000, vatAmount: 320_000, invoiceNo: "HD-2", invoiceDate: "2026-11-15", payee: "Viễn Tin Nam Long", note: "" });
     const final = (await store.listPayments(id)).find((payment) => payment.kind === "final")!;
     await signAll("payment", final.id);

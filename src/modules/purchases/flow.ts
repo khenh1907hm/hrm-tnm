@@ -152,7 +152,7 @@ export type PurchaseAction =
  * Người lập: sửa và lập đơn khi nháp / bị từ chối; đặt hàng, đề nghị chi, nhận hàng, hoàn tất. Sếp: duyệt đơn, duyệt khoản chi,
  * và làm được mọi việc của người lập trừ sửa đơn. Kế toán (payer): chi khoản đã duyệt. Hủy: người lập trước khi đặt hàng, sếp hoặc Admin khi chưa xong.
  */
-export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterId"> & Partial<Pick<PurchaseOrder, "usesChain" | "advanceRequired" | "advancePct" | "prepayPct" | "prepayRequired" | "poIssuedAt" | "supplierAcceptedAt" | "stockedAt" | "docsCollectedAt">>, me: { userId: string; isAdmin: boolean; isProjectLead?: boolean; isPoIssuer?: boolean; /** Giai đoạn người xem làm được theo phòng ban được giao (purchase_stage_permissions). */ stages?: ReadonlySet<EnforcedStage> } & PurchaseRoles, payments: readonly (Pick<PurchasePayment, "status"> & Partial<Pick<PurchasePayment, "kind" | "usesChain">>)[] = []): Set<PurchaseAction> {
+export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterId"> & Partial<Pick<PurchaseOrder, "usesChain" | "advanceRequired" | "advancePct" | "prepayPct" | "prepayRequired" | "poIssuedAt" | "supplierAcceptedAt" | "stockedAt" | "docsCollectedAt" | "totalEstimate" | "totalActual">>, me: { userId: string; isAdmin: boolean; isProjectLead?: boolean; isPoIssuer?: boolean; /** Giai đoạn người xem làm được theo phòng ban được giao (purchase_stage_permissions). */ stages?: ReadonlySet<EnforcedStage> } & PurchaseRoles, payments: readonly (Pick<PurchasePayment, "status"> & Partial<Pick<PurchasePayment, "kind" | "usesChain" | "amount">>)[] = []): Set<PurchaseAction> {
   const actions = new Set<PurchaseAction>();
   const mine = order.requesterId === me.userId;
   const handler = mine || me.isApprover || me.isAdmin;
@@ -184,12 +184,23 @@ export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterI
   if (status === "received" && !order.stockedAt && may("stocked")) actions.add("stockIn");
   if (status === "received" && order.stockedAt && !order.docsCollectedAt && may("final")) actions.add("collectDocs");
   if ((handler || may("final")) && status === "received" && order.stockedAt && order.docsCollectedAt
-    && !payments.some((payment) => payment.status === "requested" || payment.status === "approved")) actions.add("complete");
+    && !payments.some((payment) => payment.status === "requested" || payment.status === "approved") && !unpaidBlock(order, payments)) actions.add("complete");
   // Hủy đơn: chỉ trước khi nhận hàng. Người lập: tới khi duyệt; người duyệt / Admin: tới khi đang giao. Đã nhận hàng, nhập kho, hoàn tất thì không hủy được.
   if (cancellable(status) && ((mine && ["draft", "submitted", "rejected", "approved"].includes(status)) || me.isApprover || me.isAdmin)) actions.add("cancel");
   if (me.isApprover && payments.some((payment) => payment.status === "requested" && !payment.usesChain)) actions.add("decidePayment");
   if (me.isPayer && payments.some((payment) => payment.status === "approved")) actions.add("pay");
   return actions;
+}
+
+/**
+ * Hoàn tất chỉ khi đã chi đủ giá trị đơn (tiền trước thuế): tạm ứng / trả trước + thanh toán còn lại = giá trị thực nhận.
+ * Ví dụ tạm ứng 30% · sau nhận hàng 70%: chi xong tạm ứng mà chưa đề nghị và chi 70% còn lại thì chưa hoàn tất được.
+ */
+export function unpaidBlock(order: Partial<Pick<PurchaseOrder, "totalEstimate" | "totalActual">>, payments: readonly (Pick<PurchasePayment, "status"> & Partial<Pick<PurchasePayment, "amount">>)[]): string | null {
+  const basis = order.totalActual ?? order.totalEstimate;
+  if (basis === undefined || basis === null || basis <= 0) return null;
+  const paid = payments.filter((payment) => payment.status === "paid").reduce((sum, payment) => sum + (payment.amount ?? 0), 0);
+  return paid < basis ? "PO_UNPAID" : null;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { systemClock, todayVN, type Clock } from "../../lib/clock";
 import type { ProjectStore } from "../../modules/projects/store";
-import { actualTotal, cancellable, estimateTotal, mergeStageDepartments, orderBlock, paymentIssue, paymentTimingIssue, poBlock, receiveBlock } from "../../modules/purchases/flow";
+import { actualTotal, cancellable, estimateTotal, mergeStageDepartments, orderBlock, paymentIssue, paymentTimingIssue, poBlock, receiveBlock, unpaidBlock } from "../../modules/purchases/flow";
 import type { PurchaseStore } from "../../modules/purchases/store";
 import type { PurchaseApprover, PurchaseEvent, PurchaseOrder, PurchasePayment, PurchaseStatus } from "../../modules/purchases/types";
 import { buildSteps, currentStep, DEPARTMENTS, type ApprovalStep, type DepartmentMembers } from "../../modules/purchases/approval";
@@ -251,6 +251,8 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
       if (!order.stockedAt) fail("PO_NOT_STOCKED");
       if (!order.docsCollectedAt) fail("PO_DOCS_NOT_COLLECTED");
       if (data.payments.some((payment) => payment.orderId === id && (payment.status === "requested" || payment.status === "approved"))) fail("PO_PAYMENTS_PENDING");
+      const unpaid = unpaidBlock(order, data.payments.filter((payment) => payment.orderId === id));
+      if (unpaid) fail(unpaid);
       if (order.kind === "project" && order.projectId && (order.totalActual ?? 0) > 0 && options.projects) {
         await options.projects.saveExpense({ projectId: order.projectId, spentOn: todayVN(clock), category: "material", description: `Đơn hàng ${order.code}: ${order.title}`.slice(0, 500), supplier: order.supplier, amount: order.totalActual!, status: "approved" });
       }
