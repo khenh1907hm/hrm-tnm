@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardCheck, HardHat, Presentation, Trash2, UserCheck, Wrench } from "lucide-react";
+import { ClipboardCheck, HardHat, Presentation, Trash2, UserCheck, Users, Wrench } from "lucide-react";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import type { Actor } from "../../../modules/auth/permissions";
 import type { ProjectStore } from "../../../modules/projects/store";
@@ -11,13 +11,15 @@ import { projectPath } from "../routes";
 import { SkeletonTable } from "../Skeleton";
 import type { Notify } from "../Toast";
 import * as api from "./inspectionApi";
+import { ManpowerCharts } from "./ManpowerCharts";
 import { SiteInspections, type InspectionViewer } from "./SiteInspections";
 import "../projects/projects.css";
 import "../purchases/purchases.css";
 import "./reports.css";
 
-type Tab = "site" | "tools" | "monthly";
-const tabFromUrl = (): Tab => { if (typeof window === "undefined") return "site"; const value = new URLSearchParams(window.location.search).get("muc"); return value === "thiet-bi" ? "tools" : value === "bao-cao-thang" ? "monthly" : "site"; };
+type Tab = "site" | "tools" | "manpower" | "monthly";
+const TAB_PARAM: Record<Tab, string> = { site: "", tools: "thiet-bi", manpower: "manpower", monthly: "bao-cao-thang" };
+const tabFromUrl = (): Tab => { if (typeof window === "undefined") return "site"; const value = new URLSearchParams(window.location.search).get("muc"); return value === "thiet-bi" ? "tools" : value === "manpower" ? "manpower" : value === "bao-cao-thang" ? "monthly" : "site"; };
 const openFromUrl = () => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("phieu"));
 const dmy = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 
@@ -84,7 +86,7 @@ function InspectorSettings(props: { employees: EmployeeSource; setNotice: Notify
 }
 
 /**
- * BÁO CÁO HẰNG THÁNG: Báo cáo công trình (Sếp kiểm tra công trường), Báo cáo thiết bị (kiểm tra dụng cụ điện),
+ * BÁO CÁO HẰNG THÁNG: Báo cáo công trình (Sếp kiểm tra công trường), Báo cáo thiết bị (kiểm tra dụng cụ điện), Manpower Chart,
  * và Báo cáo tháng (gộp các mục thành một file PowerPoint, đang chuẩn bị).
  */
 export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectStore; employees: EmployeeSource; setNotice: Notify }) {
@@ -110,7 +112,7 @@ export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectS
   }, []);
   const go = (next: Tab, id: string | null = null) => {
     const params = new URLSearchParams();
-    if (next !== "site") params.set("muc", next === "tools" ? "thiet-bi" : "bao-cao-thang");
+    if (TAB_PARAM[next]) params.set("muc", TAB_PARAM[next]);
     if (id) params.set("phieu", id);
     window.history.pushState(null, "", `/bao-cao-hang-thang${params.size ? `?${params}` : ""}`);
     setTab(next); setOpenId(id);
@@ -119,12 +121,12 @@ export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectS
   return (
     <section className="pj-page">
       {!openId && <div className="page-head">
-        <div><h1>Báo cáo hằng tháng</h1><p>Báo cáo công trình, báo cáo thiết bị của các dự án; sau này gộp lại thành file PowerPoint báo cáo tháng.</p></div>
+        <div><h1>Báo cáo hằng tháng</h1><p>Báo cáo công trình, báo cáo thiết bị, Manpower Chart của các dự án; sau này gộp lại thành file PowerPoint báo cáo tháng.</p></div>
         {(isDirector || props.actor.role === "admin") && <button type="button" className="button" onClick={() => setSettings((value) => !value)}><UserCheck className="ico" size={16} aria-hidden="true" /> Người lập báo cáo</button>}
       </div>}
       {settings && !openId && <InspectorSettings employees={props.employees} setNotice={setNotice} />}
       {!openId && <nav aria-label="Loại báo cáo"><ol className="op-track op-nav">
-        {([["site", "Báo cáo công trình", "QHSE photo report", HardHat], ["tools", "Báo cáo thiết bị", "Tool & machine check", Wrench], ["monthly", "Báo cáo tháng", "Gộp PowerPoint", Presentation]] as const).map(([key, label, sub, Icon], index) => (
+        {([["site", "Báo cáo công trình", "QHSE photo report", HardHat], ["tools", "Báo cáo thiết bị", "Tool & machine check", Wrench], ["manpower", "Manpower Chart", "Nhân lực theo tháng", Users], ["monthly", "Báo cáo tháng", "Gộp PowerPoint", Presentation]] as const).map(([key, label, sub, Icon], index) => (
           <li key={key} className={`op-step ${tab === key ? "is-current" : "is-todo"}`}>
             <button type="button" className="op-nav-btn" aria-current={tab === key ? "page" : undefined} onClick={() => go(key)}>
               <span className="op-num" aria-hidden="true">{index + 1}</span>
@@ -136,6 +138,7 @@ export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectS
       {!live ? <p className="muted">Báo cáo hằng tháng cần đăng nhập (chế độ thật).</p>
         : tab === "site" ? (viewer ? <SiteInspections viewer={viewer} openId={openId} onOpen={(id) => go("site", id)} setNotice={setNotice} /> : <SkeletonTable rows={4} />)
           : tab === "tools" ? <ToolReports setNotice={setNotice} />
+            : tab === "manpower" ? <ManpowerCharts projectStore={props.projectStore} setNotice={setNotice} />
             : (
               <section className="panel pj-section">
                 <h2><ClipboardCheck className="ico" size={18} aria-hidden="true" /> Báo cáo tháng (PowerPoint)</h2>
