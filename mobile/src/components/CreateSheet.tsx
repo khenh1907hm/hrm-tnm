@@ -4,32 +4,38 @@ import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts, radius, space, text, type Tone } from "@/lib/theme";
 import { AppIcon, type IconName } from "./AppIcon";
-import { useToast } from "./Toast";
 import { useFeatures, type FeatureKey } from "@/lib/roleFeatures";
 import { MODAL_ORIENTATIONS } from "@/lib/layout";
 
 /**
- * Mục "Tạo mới" của nút + giữa thanh menu. Thêm loại đơn / phiếu mới: thêm một dòng, có `href` là mở được,
- * chưa có `href` thì hiện "Sắp có". `features`: chỉ hiện khi chức danh được bật một trong các mục này (không ghi thì ai cũng thấy).
+ * Mục "Tạo mới" của nút + giữa thanh menu, chia nhóm. Thêm loại đơn / phiếu mới: thêm một dòng, có `href` là mở được,
+ * chưa có `href` thì nằm ở nhóm "Sắp có". `features`: chỉ hiện khi chức danh được bật một trong các mục này (không ghi thì ai cũng thấy).
  */
-const ACTIONS: { icon: IconName; tone: Tone; title: string; sub: string; href?: Href; features?: FeatureKey[] }[] = [
-  { icon: "box", tone: "orange", title: "Mua hàng", sub: "Chứng từ QA/QC, nhận hàng, nhập kho, chi", href: "/orders" as Href, features: ["docs", "receive", "stock", "pay"] },
-  { icon: "task", tone: "navy", title: "Báo cáo của tôi", sub: "Số liệu theo vai trò: mua hàng, thanh toán, kho, dự án, nhân sự", href: "/role-report" as Href, features: ["rep_purchase", "rep_payment", "rep_stock", "rep_project", "rep_people"] },
-  { icon: "report", tone: "rose", title: "Báo cáo ngày", sub: "Công việc, nhân lực, ảnh thi công", href: "/report", features: ["daily"] },
-  { icon: "task", tone: "orange", title: "Báo cáo hằng tháng", sub: "Báo cáo công trình, báo cáo thiết bị", href: "/monthly" as Href, features: ["monthly"] },
-  { icon: "camera", tone: "rose", title: "Báo cáo công trình", sub: "Chụp lỗi, khoanh, giao trưởng dự án sửa", href: "/inspection" as Href, features: ["inspection"] },
-  { icon: "shield", tone: "sky", title: "Báo cáo thiết bị", sub: "Kiểm tra dụng cụ điện, ảnh từng máy, OK / NG", href: "/tool-check" as Href, features: ["tool_check"] },
-  { icon: "calendar", tone: "sky", title: "Đơn xin nghỉ phép", sub: "Nghỉ phép, nghỉ việc riêng" },
-  { icon: "clock", tone: "orange", title: "Đăng ký tăng ca", sub: "Làm thêm giờ, ngày nghỉ" },
-  { icon: "box", tone: "navy", title: "Đề xuất vật tư", sub: "Yêu cầu vật tư cho công trường" },
-  { icon: "money", tone: "orange", title: "Đề nghị tạm ứng", sub: "Tạm ứng, thanh toán chi phí" },
+type Group = "buy" | "site" | "report";
+type Action = { group: Group; icon: IconName; tone: Tone; title: string; sub: string; href?: Href; features?: FeatureKey[] };
+const ACTIONS: Action[] = [
+  { group: "buy", icon: "plus", tone: "orange", title: "Tạo đơn mua", sub: "Văn phòng hoặc dự án, kèm ảnh báo giá", href: "/order-new" as Href },
+  { group: "buy", icon: "box", tone: "navy", title: "Việc mua hàng của tôi", sub: "Chứng từ QA/QC, nhận hàng, nhập kho, chi", href: "/orders" as Href, features: ["docs", "receive", "stock", "pay"] },
+  { group: "site", icon: "report", tone: "rose", title: "Báo cáo ngày", sub: "Công việc, nhân lực, ảnh thi công", href: "/report", features: ["daily"] },
+  { group: "site", icon: "camera", tone: "rose", title: "Báo cáo công trình", sub: "Chụp lỗi, khoanh, giao trưởng dự án sửa", href: "/inspection" as Href, features: ["inspection"] },
+  { group: "site", icon: "shield", tone: "sky", title: "Báo cáo thiết bị", sub: "Kiểm tra dụng cụ điện, ảnh từng máy, OK / NG", href: "/tool-check" as Href, features: ["tool_check"] },
+  { group: "report", icon: "task", tone: "navy", title: "Báo cáo của tôi", sub: "Số liệu theo vai trò: mua hàng, thanh toán, kho, dự án, nhân sự", href: "/role-report" as Href, features: ["rep_purchase", "rep_payment", "rep_stock", "rep_project", "rep_people"] },
+  { group: "report", icon: "task", tone: "orange", title: "Báo cáo hằng tháng", sub: "Báo cáo công trình, báo cáo thiết bị", href: "/monthly" as Href, features: ["monthly"] },
 ];
+const SOON = ["Đơn xin nghỉ phép", "Đăng ký tăng ca", "Đề nghị tạm ứng"];
+const GROUP_LABEL: Record<Group, string> = { buy: "Mua hàng", site: "Công trường", report: "Báo cáo" };
+/** Nhóm hay dùng nhất lên đầu theo chức danh: Sếp, Nhân sự xem số liệu trước; người không chức danh (công trường) làm báo cáo trước; còn lại mua hàng trước. */
+function groupOrder(positions: readonly string[]): Group[] {
+  if (!positions.length) return ["site", "buy", "report"];
+  if (positions.some((key) => key === "accounting" || key === "warehouse" || key === "intake" || key === "technical")) return ["buy", "site", "report"];
+  return ["report", "buy", "site"];
+}
 
 export function CreateSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const insets = useSafeAreaInsets();
-  const toast = useToast();
   const mine = useFeatures(visible);
   const actions = ACTIONS.filter((action) => !action.features || action.features.some((key) => mine?.features.includes(key)));
+  const groups = groupOrder(mine?.positions ?? []).map((key) => ({ key, items: actions.filter((action) => action.group === key) })).filter((group) => group.items.length > 0);
   const slide = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -38,8 +44,8 @@ export function CreateSheet({ visible, onClose }: { visible: boolean; onClose: (
     Animated.timing(slide, { toValue: 1, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [visible, slide]);
 
-  const pick = (action: (typeof ACTIONS)[number]) => {
-    if (!action.href) { toast(`${action.title}: đang phát triển, sẽ có trong bản sau.`, "ok"); return; }
+  const pick = (action: Action) => {
+    if (!action.href) return;
     onClose();
     router.navigate(action.href);
   };
@@ -52,16 +58,21 @@ export function CreateSheet({ visible, onClose }: { visible: boolean; onClose: (
           <View style={styles.handle} />
           <Text style={styles.title}>Tạo mới</Text>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.grid}>
-            {actions.map((action) => (
-              <Pressable key={action.title} onPress={() => pick(action)} style={({ pressed }) => [styles.item, pressed && styles.pressed]} accessibilityRole="button">
-                <AppIcon name={action.icon} tone={action.tone} size={40} />
-                <View style={styles.itemText}>
-                  <Text style={styles.itemTitle} numberOfLines={1}>{action.title}</Text>
-                  <Text style={styles.itemSub} numberOfLines={1}>{action.sub}</Text>
-                </View>
-                {!action.href ? <Text style={styles.soon}>Sắp có</Text> : null}
-              </Pressable>
+            {groups.map((group) => (
+              <View key={group.key} style={styles.group}>
+                <Text style={styles.groupLabel}>{GROUP_LABEL[group.key]}</Text>
+                {group.items.map((action) => (
+                  <Pressable key={action.title} onPress={() => pick(action)} style={({ pressed }) => [styles.item, pressed && styles.pressed]} accessibilityRole="button">
+                    <AppIcon name={action.icon} tone={action.tone} size={40} />
+                    <View style={styles.itemText}>
+                      <Text style={styles.itemTitle} numberOfLines={1}>{action.title}</Text>
+                      <Text style={styles.itemSub} numberOfLines={1}>{action.sub}</Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
             ))}
+            <Text style={styles.soon}>Sắp có: {SOON.join(" · ")}</Text>
           </ScrollView>
         </Animated.View>
       </View>
@@ -82,5 +93,7 @@ const styles = StyleSheet.create({
   itemText: { flex: 1, minWidth: 0 },
   itemTitle: { fontSize: text.small, lineHeight: 20, fontFamily: fonts.bold, color: colors.navy },
   itemSub: { fontSize: text.caption, lineHeight: 16, fontFamily: fonts.regular, color: colors.muted },
-  soon: { fontSize: 11, fontFamily: fonts.bold, color: colors.skyDeep, backgroundColor: colors.skyTint, borderRadius: radius.pill, paddingHorizontal: space.xs, paddingVertical: 2, overflow: "hidden" },
+  group: { gap: space.xs },
+  groupLabel: { fontSize: text.caption, lineHeight: 16, fontFamily: fonts.bold, color: colors.faint, marginTop: space.xxs },
+  soon: { fontSize: text.caption, lineHeight: 18, fontFamily: fonts.medium, color: colors.faint, paddingVertical: space.xs },
 });

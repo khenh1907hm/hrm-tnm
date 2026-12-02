@@ -186,9 +186,9 @@ export function useBackend(): Backend {
   if (session === undefined) return { status: "loading" };
   if (session === null) return { status: "signedOut", signIn };
   if (profile?.userId === session.user.id && profile.role === "pending") return { status: "pending", email: session.user.email ?? null, signOut };
-  if (ownProfile && ownProfile.role !== "pending" && ownProfile.role !== "admin" && !needsHrWorkspace(access)) return { status: "employee", role: ownProfile.role, canUseTools: access.includes("tools"), actor: { id: session.user.id, role: ownProfile.role, access }, mode: "live", email: session.user.email ?? null, signOut };
+  if (ownProfile && ownProfile.role !== "pending" && ownProfile.role !== "admin" && !needsHrWorkspace(access)) return { status: "employee", role: ownProfile.role, canUseTools: access.includes("tools"), actor: { id: session.user.id, role: ownProfile.role, access, positions: ownProfile.positions }, mode: "live", email: session.user.email ?? null, signOut };
   // Chỉ trả app dựng cho đúng người và đúng vai trò hiện tại; trong lúc dựng lại thì hiện "đang tải"
   const ready = readyLive(live, { userId: session.user.id, role: currentRole });
   if (!ready || !currentRole || !ownProfile || ownProfile.role === "pending") return { status: "loading" };
-  return { status: "ready", mode: "live", app: ready.app, actor: { id: session.user.id, role: ownProfile.role, ...(ownProfile.role === "admin" ? {} : { access }) }, setActor: () => undefined, email: session.user.email ?? null, fileStore, signOut, dataStatus };
+  return { status: "ready", mode: "live", app: ready.app, actor: { id: session.user.id, role: ownProfile.role, positions: ownProfile.positions, ...(ownProfile.role === "admin" ? {} : { access }) }, setActor: () => undefined, email: session.user.email ?? null, fileStore, signOut, dataStatus };
 }

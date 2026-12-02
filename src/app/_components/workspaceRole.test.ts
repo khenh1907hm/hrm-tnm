@@ -21,10 +21,12 @@ describe("workspaceRole", () => {
     expect(isLimitedRole("pending")).toBe(false);
   });
 
-  it("Kỹ sư mở thẳng trang Công cụ, nhãn Kỹ sư", () => {
+  it("PRC_84 mở thẳng Việc của tôi; Mua hàng nằm ngay sau với mọi vai trò", () => {
     expect(LIMITED_ROLE_INFO.engineer.label).toBe("Kỹ sư");
-    expect(LIMITED_ROLE_INFO.engineer.home).toBe("tools");
-    expect(LIMITED_ROLE_INFO.engineer.nav[0]).toBe("tools");
+    for (const info of Object.values(LIMITED_ROLE_INFO)) {
+      expect(info.home).toBe("approvals");
+      expect(info.nav.slice(0, 2)).toEqual(["approvals", "purchases"]);
+    }
   });
 
   it("khung giới hạn chỉ có các màn hình được phép", () => {

@@ -2,7 +2,8 @@ export type Role = "admin" | "hr";
 /** Vai trò (bộ phận) của người đang thao tác. Kỹ sư, Nhân viên chỉ vào được phần nhân sự khi Admin tick thêm quyền. */
 export type ActorRole = Role | "engineer" | "employee";
 /** `access` là các mục quyền của riêng người này; không có thì dùng mặc định theo vai trò. */
-export type Actor = { id: string; role: ActorRole; access?: readonly AccessKey[] };
+/** `positions` là chức danh công ty (nếu có): chỉ dùng để sắp lại giao diện, quyền nằm ở `access`. */
+export type Actor = { id: string; role: ActorRole; access?: readonly AccessKey[]; positions?: readonly string[] };
 export const PERMISSIONS = {
   // HR xử lý toàn bộ nghiệp vụ nhân sự và hành chính; chỉ Nhật ký thay đổi (và quản trị tài khoản ở API riêng) dành cho Admin
   employeeRead: ["admin", "hr"], employeeWrite: ["admin", "hr"], employeeImport: ["admin", "hr"], employeeArchive: ["admin", "hr"], employeeReveal: ["admin", "hr"],

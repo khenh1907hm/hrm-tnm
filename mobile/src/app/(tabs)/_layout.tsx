@@ -7,28 +7,32 @@ import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-nat
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Glyph, type IconName } from "@/components/AppIcon";
 import { CreateSheet } from "@/components/CreateSheet";
+import { loadBoard } from "@/lib/approvals";
+import { useBadges } from "@/lib/badges";
+import { loadTasks } from "@/lib/orders";
 import { colors, fonts, gradients } from "@/lib/theme";
 
 const TABS: Record<string, { label: string; icon: IconName }> = {
   index: { label: "Điểm danh", icon: "clock" },
+  orders: { label: "Mua hàng", icon: "box" },
   approve: { label: "Duyệt", icon: "check" },
-  settings: { label: "Cài đặt", icon: "settings" },
   account: { label: "Tài khoản", icon: "user" },
 };
-/** Báo cáo ngày (report) không nằm trên thanh menu: mở từ nút + → Báo cáo ngày. Nút + chen vào giữa, sau tab thứ mấy. */
+/** Không nằm trên thanh menu: Báo cáo ngày (mở từ nút +), Cài đặt máy (mở từ Tài khoản). Nút + chen vào giữa, sau tab thứ mấy. */
 const CENTER_AFTER = 2;
 
-function TabItem({ focused, label, icon, onPress }: { focused: boolean; label: string; icon: IconName; onPress: () => void }) {
+function TabItem({ focused, label, icon, badge, onPress }: { focused: boolean; label: string; icon: IconName; badge: number; onPress: () => void }) {
   const anim = useRef(new Animated.Value(focused ? 1 : 0)).current;
   useEffect(() => { Animated.spring(anim, { toValue: focused ? 1 : 0, useNativeDriver: true, friction: 7, tension: 90 }).start(); }, [focused, anim]);
   return (
-    <Pressable onPress={onPress} style={styles.item} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={label}>
+    <Pressable onPress={onPress} style={styles.item} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={badge ? `${label}, ${badge} việc chờ` : label}>
       <Animated.View style={[styles.bubbleWrap, { opacity: anim, transform: [{ scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }]}>
         <LinearGradient colors={gradients.sunrise} locations={gradients.sunriseStops} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.bubble} />
       </Animated.View>
       <Animated.View style={{ transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [0, -1] }) }] }}>
         <Glyph name={icon} size={20} color={focused ? "#fff" : colors.faint} fillOpacity={focused ? 0.3 : 0.14} />
       </Animated.View>
+      {badge > 0 ? <View style={styles.badge}><Text style={styles.badgeText}>{badge > 99 ? "99+" : badge}</Text></View> : null}
       <Text style={[styles.label, focused && styles.labelOn]} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
@@ -49,6 +53,9 @@ function CenterButton({ onPress }: { onPress: () => void }) {
 function GlassTabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const [creating, setCreating] = useState(false);
+  const badges = useBadges();
+  // Đếm việc chờ khi mở app; sau đó mỗi màn tự cập nhật khi tải danh sách
+  useEffect(() => { void loadTasks().catch(() => undefined); void loadBoard().catch(() => undefined); }, []);
   return (
     <View style={[styles.outer, { paddingBottom: Math.max(insets.bottom, 8) }]} pointerEvents="box-none">
       <View style={styles.wrap} pointerEvents="box-none">
@@ -65,6 +72,7 @@ function GlassTabBar({ state, navigateToTab }: BottomTabBarProps) {
               focused={focused}
               label={meta.label}
               icon={meta.icon}
+              badge={route.name === "orders" || route.name === "approve" ? badges[route.name] : 0}
               onPress={() => {
                 if (focused) return;
                 if (Platform.OS !== "web") void Haptics.selectionAsync().catch(() => undefined);
@@ -94,9 +102,10 @@ export default function TabsLayout() {
       screenOptions={{ headerShown: false, animation: "shift", sceneStyle: { backgroundColor: colors.bg } }}
     >
       <Tabs.Screen name="index" />
+      <Tabs.Screen name="orders" />
       <Tabs.Screen name="approve" />
-      <Tabs.Screen name="settings" />
       <Tabs.Screen name="account" />
+      <Tabs.Screen name="settings" />
       <Tabs.Screen name="report" />
     </Tabs>
   );
@@ -118,6 +127,8 @@ const styles = StyleSheet.create({
   item: { flex: 1, height: 56, alignItems: "center", justifyContent: "center", gap: 4 },
   bubbleWrap: { position: "absolute", top: 4, width: 48, height: 28, alignItems: "center", justifyContent: "center" },
   bubble: { width: 48, height: 28, borderRadius: 14 },
+  badge: { position: "absolute", top: 2, left: "50%", marginLeft: 10, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.bad, borderWidth: 1.5, borderColor: "#fff", alignItems: "center", justifyContent: "center" },
+  badgeText: { color: "#fff", fontSize: 10, lineHeight: 13, fontFamily: fonts.bold },
   label: { fontSize: 11, lineHeight: 16, fontFamily: fonts.semibold, color: colors.faint },
   labelOn: { color: colors.orange, fontFamily: fonts.bold },
 });

@@ -1,6 +1,6 @@
+import { router } from "expo-router";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { AppIcon, type IconName } from "@/components/AppIcon";
-import { NotificationBell } from "@/components/NotificationBell";
 import { Card, FadeSlide, Screen, SectionTitle } from "@/components/Screen";
 import { useToast } from "@/components/Toast";
 import { Columns } from "@/lib/layout";
@@ -31,7 +31,7 @@ export default function SettingsScreen() {
   const toast = useToast();
   const { settings, update, reset } = useSettings();
   return (
-    <Screen wide title="Cài đặt" subtitle="Lưu trên máy này" right={<NotificationBell />}>
+    <Screen wide title="Cài đặt" subtitle="Lưu trên máy này" onBack={() => router.navigate("/account")}>
       <Columns leftFlex={1} left={<>
       <FadeSlide delay={40}><SectionTitle>Điểm danh · Vị trí GPS</SectionTitle></FadeSlide>
       <FadeSlide delay={70}>

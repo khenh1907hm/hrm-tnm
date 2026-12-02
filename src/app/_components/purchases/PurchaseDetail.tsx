@@ -211,6 +211,8 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
   </>;
   const requestKinds = ([["advance", "requestAdvance"], ["prepayment", "requestPrepayment"], ["final", "requestFinal"]] as const).filter(([, action]) => actions.has(action)).map(([kind]) => kind);
 
+  // Nút ít dùng gom vào "Thao tác khác" để bước kế tiếp luôn dễ thấy
+  const hasMore = (actions.has("track") && order.status !== "approved") || (actions.has("receive") && order.status === "received") || ["reschedule", "amend", "cancel"].some((key) => actions.has(key as "cancel"));
   return (
     <section className="pj-page">
       <div>
@@ -286,14 +288,22 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
             {actions.has("supplierAccept") && <button type="button" className="button primary" onClick={() => { const note = window.prompt("NCC đã ký xác nhận (bản sao PO hoặc báo giá có ô Xác nhận đơn hàng). Ghi chú (ngày ký, tệp đã tải lên…):", ""); if (note !== null) void act(() => store.supplierAccept(order.id, note), "Đã ghi nhận NCC ký xác nhận."); }}><Check className="ico" size={16} aria-hidden="true" /> NCC đã ký xác nhận{needsSupplierAccept(order) ? "" : " (không bắt buộc)"}</button>}
             {actions.has("order") && <button type="button" className="button primary" onClick={() => setPanel("order")}><Truck className="ico" size={16} aria-hidden="true" /> Đặt hàng</button>}
             {requestKinds.length > 0 && <button type="button" className="button" onClick={() => setPanel("payment")}>Đề nghị {requestKinds.map((kind) => PAYMENT_KIND_LABELS[kind].toLowerCase()).join(" / ")}</button>}
-            {actions.has("track") && order.status !== "approved" && <button type="button" className="button" onClick={() => setPanel("track")}>Cập nhật theo dõi</button>}
-            {actions.has("reschedule") && <button type="button" className="button" title="Giữ % từng mốc, tách đợt / đổi hạn; áp dụng ngay" onClick={() => setPanel("reschedule")}><CalendarClock className="ico" size={16} aria-hidden="true" /> Đổi hạn / chia đợt</button>}
-            {actions.has("amend") && <button type="button" className="button" title="Đổi % các mốc, số lần thanh toán; ký duyệt lại" onClick={() => setPanel("amend")}><FileSignature className="ico" size={16} aria-hidden="true" /> Phụ lục PO: đổi thanh toán</button>}
-            {actions.has("receive") && <button type="button" className={`button ${order.status === "received" ? "" : "primary"}`} onClick={() => setPanel("receive")}><PackageCheck className="ico" size={16} aria-hidden="true" /> {order.status === "received" ? "Sửa nhận hàng, kiểm đếm" : "Nhận hàng, kiểm đếm"}</button>}
+            {actions.has("receive") && order.status !== "received" && <button type="button" className="button primary" onClick={() => setPanel("receive")}><PackageCheck className="ico" size={16} aria-hidden="true" /> Nhận hàng, kiểm đếm</button>}
             {actions.has("stockIn") && <button type="button" className="button primary" onClick={() => setPanel("stockIn")}><Warehouse className="ico" size={16} aria-hidden="true" /> Nhập kho</button>}
             {actions.has("collectDocs") && <button type="button" className={`button ${order.stockedAt ? "primary" : ""}`} title={order.stockedAt ? undefined : "NCC gửi chứng từ trước thì ghi nhận luôn, không cần chờ nhập kho"} onClick={() => { const note = window.prompt("Đã thu đủ chứng từ. Ghi chú (vd: HĐ GTGT số…, BBGN, phiếu nhập kho, CO/CQ):", ""); if (note !== null) void act(() => store.collectDocs(order.id, note), "Đã ghi nhận đủ chứng từ. Đề nghị thanh toán phần còn lại (nếu còn)."); }}><FolderCheck className="ico" size={16} aria-hidden="true" /> Đã thu đủ chứng từ{order.stockedAt ? "" : " (trước)"}</button>}
             {actions.has("complete") && <button type="button" className="button primary" onClick={() => void act(() => store.complete(order.id, ""), order.kind === "project" ? "Đã hoàn tất. Tiền thực nhận đã ghi vào chi phí vật tư của dự án." : "Đã hoàn tất đơn hàng.")}><Check className="ico" size={16} aria-hidden="true" /> Hoàn tất đơn (Thành công)</button>}
-            {actions.has("cancel") && <><span className="po-actionbar-gap" aria-hidden="true" /><button type="button" className="button danger" onClick={() => { const why = ask("Lý do hủy đơn (ít nhất 3 ký tự):"); if (why) void act(() => store.cancel(order.id, why), "Đã hủy đơn."); }}>Hủy đơn</button></>}
+            {hasMore && (
+              <details className="po-more" onClick={(event) => { if ((event.target as HTMLElement).closest(".po-more-menu button")) event.currentTarget.removeAttribute("open"); }}>
+                <summary className="button">Thao tác khác</summary>
+                <div className="po-more-menu">
+                  {actions.has("track") && order.status !== "approved" && <button type="button" className="button" onClick={() => setPanel("track")}>Cập nhật theo dõi</button>}
+                  {actions.has("receive") && order.status === "received" && <button type="button" className="button" onClick={() => setPanel("receive")}><PackageCheck className="ico" size={16} aria-hidden="true" /> Sửa nhận hàng, kiểm đếm</button>}
+                  {actions.has("reschedule") && <button type="button" className="button" title="Giữ % từng mốc, tách đợt / đổi hạn; áp dụng ngay" onClick={() => setPanel("reschedule")}><CalendarClock className="ico" size={16} aria-hidden="true" /> Đổi hạn / chia đợt</button>}
+                  {actions.has("amend") && <button type="button" className="button" title="Đổi % các mốc, số lần thanh toán; ký duyệt lại" onClick={() => setPanel("amend")}><FileSignature className="ico" size={16} aria-hidden="true" /> Phụ lục PO: đổi thanh toán</button>}
+                  {actions.has("cancel") && <button type="button" className="button danger" onClick={() => { const why = ask("Lý do hủy đơn (ít nhất 3 ký tự):"); if (why) void act(() => store.cancel(order.id, why), "Đã hủy đơn."); }}>Hủy đơn</button>}
+                </div>
+              </details>
+            )}
           </div>
         </div>
       </section>

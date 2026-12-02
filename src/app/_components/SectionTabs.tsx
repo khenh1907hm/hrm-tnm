@@ -4,12 +4,11 @@ import { openViews, sectionOf, TAB_LABELS } from "./navSections";
 import { routePath, VIEW_TITLES } from "./routes";
 import type { PageView } from "./shared";
 
-/** Tab ở đầu trang cho phần gồm nhiều màn hình (Nhân sự, Tài liệu, Cài đặt). Phần chỉ một màn hình thì không hiện. */
+/** Tab ở đầu trang cho phần gồm nhiều màn hình (Mua hàng, Nhân sự, Tài liệu, Cài đặt). Phần chỉ một màn hình thì không hiện. */
 export function SectionTabs(props: { actor: Actor; view: PageView; onNavigate: (view: PageView) => void }) {
   const section = sectionOf(props.view);
   const views = section ? openViews(props.actor, section) : [];
-  // Phần Dự án không hiện thanh tab (Danh sách dự án / Đặt hàng dự án): đặt hàng nằm trong từng dự án
-  if (views.length < 2 || section?.key === "projects") return null;
+  if (views.length < 2) return null;
   return (
     <nav className="section-tabs" aria-label={section!.label}>
       {views.map((view) => (

@@ -1,5 +1,6 @@
 import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
+import { router, type Href } from "expo-router";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { AppIcon, Glyph, type IconName } from "@/components/AppIcon";
 import { SecondaryButton } from "@/components/GradientButton";
@@ -19,6 +20,17 @@ function Row({ icon, tone, label, value }: { icon: IconName; tone: Tone; label: 
       <AppIcon name={icon} tone={tone} size={32} />
       <View style={styles.rowText}><Text style={styles.rowLabel}>{label}</Text><Text style={styles.rowValue} numberOfLines={1}>{value}</Text></View>
     </View>
+  );
+}
+
+/** Hàng bấm được (mở một màn khác). */
+function LinkRow({ icon, tone, label, sub, href }: { icon: IconName; tone: Tone; label: string; sub: string; href: Href }) {
+  return (
+    <Pressable onPress={() => router.navigate(href)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+      <AppIcon name={icon} tone={tone} size={32} />
+      <View style={styles.rowText}><Text style={styles.rowValue}>{label}</Text><Text style={styles.rowLabel}>{sub}</Text></View>
+      <Glyph name="chevron" size={16} color={colors.faint} fillOpacity={0} />
+    </Pressable>
   );
 }
 
@@ -47,6 +59,13 @@ export default function AccountScreen() {
           <Row icon="shield" tone="orange" label="Vai trò" value={role ? ROLE_LABEL[role] ?? role : "—"} />
           {mine?.positions.length ? <Row icon="check" tone="rose" label="Chức danh" value={positionsText(mine.positions)} /> : null}
           <Row icon="lock" tone="sky" label="Đăng nhập" value="Mỗi tài khoản chỉ dùng một nơi, tối đa 24 giờ" />
+        </Card>
+      </FadeSlide>
+      <FadeSlide delay={135}>
+        <Card>
+          {mine?.features.some((key) => key.startsWith("rep_")) ? <LinkRow icon="task" tone="navy" label="Báo cáo của tôi" sub="Số liệu theo chức danh" href={"/role-report" as Href} /> : null}
+          <LinkRow icon="bell" tone="orange" label="Thông báo" sub="Phiếu cần ký, nhắc việc" href={"/notifications" as Href} />
+          <LinkRow icon="settings" tone="sky" label="Cài đặt máy" sub="GPS, camera điểm danh" href={"/settings" as Href} />
         </Card>
       </FadeSlide>
       <FadeSlide delay={160}>

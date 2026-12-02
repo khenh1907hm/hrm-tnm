@@ -394,12 +394,21 @@
 .po-actionbar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px -18px -16px; padding: 12px 18px;
   background: var(--surface); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-card) var(--radius-card); box-shadow: 0 -6px 16px rgba(15, 23, 42, .06); }
 .po-actionbar:empty { display: none; }
-.po-actionbar-gap { flex: 1 1 auto; }
+/* Nút ít dùng: menu mở lên trên, sát mép phải thanh thao tác */
+.po-more { position: relative; margin-left: auto; }
+.po-more > summary { list-style: none; cursor: pointer; }
+.po-more > summary::-webkit-details-marker { display: none; }
+.po-more > summary::after { content: "▴"; margin-left: 6px; font-size: 11px; }
+.po-more-menu { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 6; display: grid; gap: 6px; min-width: 230px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: 0 12px 32px rgba(15, 23, 42, .18); }
+.po-more-menu .button { justify-content: flex-start; text-align: left; }
 @media (max-width: 640px) {
-  /* Điện thoại: một hàng nút cuộn ngang, không che nửa màn hình */
-  .po-actionbar { margin: 4px -12px -12px; padding: 8px 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-  .po-actionbar .button { flex: none; white-space: nowrap; padding: 7px 12px; }
-  .po-actionbar-gap { flex: 0 0 4px; }
+  /* Điện thoại: nút chính chia đều, cao dễ bấm */
+  .po-actionbar { margin: 4px -12px -12px; padding: 8px 12px; }
+  .po-actionbar > .button { flex: 1 1 44%; min-height: 44px; }
+  .po-more { flex: 1 1 100%; }
+  .po-more > summary { text-align: center; min-height: 40px; }
+  .po-more-menu { left: 0; }
+  .po-more-menu .button { min-height: 44px; }
 }
 /* Điều kiện thanh toán dài (nhiều đợt / phụ lục) xuống dòng, không bóp ô bước hiện tại */
 .op-now > .op-terms { max-width: 34ch; white-space: normal; border-radius: 12px; }

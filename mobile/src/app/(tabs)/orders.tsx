@@ -1,20 +1,22 @@
 import * as ImagePicker from "expo-image-picker";
-import { router } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams, type Href } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { NumberField, TextField } from "@/components/Fields";
 import { FormPopup, type PopupState } from "@/components/FormPopup";
 import { GradientButton, SecondaryButton } from "@/components/GradientButton";
 import { LogoLoader } from "@/components/LogoLoader";
+import { NotificationBell } from "@/components/NotificationBell";
 import { Card, Screen } from "@/components/Screen";
 import { useToast } from "@/components/Toast";
+import { ROLE_LABEL } from "@/lib/approvals";
 import { dmy } from "@/lib/dates";
 import { errorText } from "@/lib/errors";
 import {
   canPickFiles, collectDocs, FILE_KINDS, loadFiles, loadTasks, pay, PAY_LABEL, pickFiles, receive, STATUS_LABEL, stockIn, uploadFile, uploadPhoto,
-  type OrderFile, type OrderTask, type TaskOrder, type TaskPayment,
+  loadHome, submitOrder, type MyOrder, type OrderFile, type OrderTask, type PurchaseHome, type TaskOrder, type TaskPayment,
 } from "@/lib/orders";
-import { useFeatures, type FeatureKey } from "@/lib/roleFeatures";
+import { positionsText, useFeatures, type FeatureKey } from "@/lib/roleFeatures";
 import { colors, fonts, radius, space, text } from "@/lib/theme";
 
 /** Nhóm việc trên màn hình: chức năng nào bật thì thấy việc đó (quyền thật vẫn do máy chủ kiểm tra). */
@@ -178,12 +180,50 @@ function PayForm({ order, run }: { order: TaskOrder; run: Run }) {
   );
 }
 
-/** MUA HÀNG trên điện thoại theo vai trò: chứng từ QA/QC làm trước, nhận hàng, nhập kho, thực hiện chi. */
+/** Đơn của tôi đang ở đâu, chờ ai (câu ngắn cho người lập). */
+function whereNow(o: MyOrder): string {
+  if (o.status === "draft") return "Chưa gửi duyệt.";
+  if (o.status === "submitted") return o.usesChain ? `Chờ ${o.waitingRole ? ROLE_LABEL[o.waitingRole] ?? o.waitingRole : "ký"} duyệt.` : "Chờ sếp duyệt.";
+  if (o.status === "rejected") return `Bị trả về: ${o.decisionNote || "xem lý do ở web"}`;
+  if (o.status === "approved") return o.usesChain && !o.issued ? "Đã duyệt, chờ phát hành PO (làm trên web)." : "Đã duyệt, chờ đặt hàng.";
+  if (o.status === "ordered") return o.expected ? `Đang giao, hẹn ${dmy(o.expected)}.` : "Đang giao.";
+  if (o.status === "received") return !o.stocked ? "Đã nhận hàng, chờ nhập kho." : !o.docsDone ? "Đã nhập kho, chờ thu chứng từ." : "Chờ thanh toán, hoàn tất.";
+  return o.status === "completed" ? "Đã hoàn tất." : o.decisionNote || "Đã hủy.";
+}
+
+function MyOrderCard({ order, run }: { order: MyOrder; run: Run }) {
+  const editable = order.status === "draft" || order.status === "rejected";
+  return (
+    <Card style={styles.card}>
+      <View style={styles.row}>
+        <Text style={styles.code} numberOfLines={1}>{order.code}</Text>
+        <Text style={[styles.badge, order.status === "rejected" && styles.badgeBad, order.status === "completed" && styles.badgeOk]}>{STATUS_LABEL[order.status] ?? order.status}</Text>
+      </View>
+      <Text style={styles.title} numberOfLines={2}>{order.title}</Text>
+      <Text style={styles.note}>{[order.projectCode === "VP" ? "Văn phòng" : order.projectCode, order.supplier, order.total ? vnd(order.total) : ""].filter(Boolean).join(" · ")}</Text>
+      <Text style={[styles.where, order.status === "rejected" && { color: colors.bad }]}>{whereNow(order)}</Text>
+      {editable ? (
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}><SecondaryButton label="Sửa đơn" onPress={() => router.push(`/order-new?id=${order.id}` as Href)} /></View>
+          <View style={{ flex: 1 }}><GradientButton label="Gửi duyệt" onPress={() => run({
+            title: "Gửi duyệt đơn này?", confirm: "Gửi duyệt", done: "Đã gửi duyệt.", work: () => submitOrder(order.id),
+            lines: [{ label: "Đơn", value: order.code }, { label: "Nội dung", value: order.title }],
+          })} /></View>
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+/** MUA HÀNG (tab của mọi vai trò): việc cần làm theo chức danh (chứng từ, nhận hàng, nhập kho, chi), đơn của tôi, lập đơn mới. */
 export default function OrdersScreen() {
   const mine = useFeatures();
+  const params = useLocalSearchParams<{ tab?: string; at?: string }>();
   const [orders, setOrders] = useState<TaskOrder[] | null>(null);
+  const [home, setHome] = useState<PurchaseHome | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [pickedView, setView] = useState<"tasks" | "mine" | null>(null);
   const [picked, setPicked] = useState<FeatureKey | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [job, setJob] = useState<Job | null>(null);
@@ -191,15 +231,24 @@ export default function OrdersScreen() {
 
   const load = useCallback(async () => {
     setRefreshing(true);
-    try { setOrders(await loadTasks()); setProblem(null); } catch (error) { setProblem(errorText(error)); setOrders((current) => current ?? []); } finally { setRefreshing(false); }
+    try {
+      const [tasks, next] = await Promise.all([loadTasks(), loadHome()]);
+      setOrders(tasks); setHome(next); setProblem(null);
+    } catch (error) { setProblem(errorText(error)); setOrders((current) => current ?? []); } finally { setRefreshing(false); }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  // Mở tab (hoặc quay lại sau khi lập đơn) là tải lại
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  // Lập đơn xong quay về đây: mở "Đơn của tôi" (at đổi mỗi lần)
+  useEffect(() => { if (params.tab === "mine") setView("mine"); }, [params.tab, params.at]);
 
   const groups = GROUPS.filter((g) => mine?.features.includes(g.key));
   const ordersOf = (group: (typeof GROUPS)[number]) => (orders ?? []).filter((o) => o.tasks.some((t) => group.tasks.includes(t)));
   // Mở sẵn nhóm đang có việc phải làm (nhóm chứng từ chỉ khi các nhóm khác trống)
   const active = groups.find((g) => g.key === picked) ?? groups.find((g) => g.key !== "docs" && ordersOf(g).length > 0) ?? groups[0] ?? null;
   const list = active ? ordersOf(active) : [];
+  const todo = (orders ?? []).filter((o) => o.tasks.some((t) => t !== "upload" && groups.some((g) => g.tasks.includes(t)))).length;
+  const myOrders = home?.orders ?? [];
+  const view = pickedView ?? (todo > 0 ? "tasks" : "mine");
 
   const run: Run = (next) => { setJob(next); setPopup({ kind: "confirm", title: next.title, lines: next.lines, confirmLabel: next.confirm }); };
   const confirm = async () => {
@@ -214,8 +263,19 @@ export default function OrdersScreen() {
   };
 
   return (
-    <Screen title="Mua hàng" subtitle="Chứng từ · Nhận hàng · Nhập kho · Chi" refreshing={refreshing} onRefresh={() => void load()} onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
-      {orders === null || mine === null ? <View style={styles.center}><LogoLoader size={64} stroke={4} variant="light" /></View> : <>
+    <Screen title="Mua hàng" subtitle={mine?.positions.length ? positionsText(mine.positions) : "Đơn của bạn và việc cần làm"} right={<NotificationBell />} refreshing={refreshing} onRefresh={() => void load()}>
+      {home === null || home.canRequest ? <GradientButton label="＋ Tạo đơn mua" onPress={() => router.push("/order-new" as Href)} /> : null}
+      <View style={styles.segment} accessibilityRole="tablist">
+        {([["tasks", "Việc cần làm", todo], ["mine", "Đơn của tôi", myOrders.length]] as const).map(([key, label, count]) => (
+          <Pressable key={key} onPress={() => setView(key)} style={[styles.segItem, view === key && styles.segOn]} accessibilityRole="tab" accessibilityState={{ selected: view === key }}>
+            <Text style={[styles.segText, view === key && styles.segTextOn]}>{label}{count ? ` (${count})` : ""}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {orders === null || mine === null ? <View style={styles.center}><LogoLoader size={64} stroke={4} variant="light" /></View> : view === "mine" ? <>
+        {!myOrders.length ? <Card><Text style={styles.note}>{problem ?? "Bạn chưa lập đơn nào. Bấm “Tạo đơn mua” để bắt đầu."}</Text></Card> : null}
+        {myOrders.map((order) => <MyOrderCard key={order.id} order={order} run={run} />)}
+      </> : <>
         <View style={styles.chips}>
           {groups.map((g) => (
             <Pressable key={g.key} onPress={() => { setPicked(g.key); setOpen(null); }} style={[styles.chip, active?.key === g.key && styles.chipOn]} accessibilityRole="tab" accessibilityState={{ selected: active?.key === g.key }}>
@@ -223,7 +283,7 @@ export default function OrdersScreen() {
             </Pressable>
           ))}
         </View>
-        {!list.length ? <Card><Text style={styles.note}>{problem ?? (groups.length ? "Không có đơn nào chờ ở mục này." : "Chức danh của bạn chưa được bật mục mua hàng nào.")}</Text></Card> : null}
+        {!list.length ? <Card><Text style={styles.note}>{problem ?? (groups.length ? "Không có đơn nào chờ ở mục này." : "Chức danh của bạn không có bước mua hàng nào phải xử lý. Đơn bạn lập nằm ở “Đơn của tôi”.")}</Text></Card> : null}
         {list.map((order) => {
           const expanded = open === order.id;
           return (
@@ -257,6 +317,14 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: colors.navy, borderColor: colors.navy },
   chipText: { fontFamily: fonts.bold, fontSize: text.caption, color: colors.navy },
   chipTextOn: { color: "#fff" },
+  segment: { flexDirection: "row", backgroundColor: "#fff", borderRadius: radius.control, padding: space.xxs, borderWidth: 1, borderColor: colors.line },
+  segItem: { flex: 1, height: 40, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  segOn: { backgroundColor: colors.navy },
+  segText: { fontFamily: fonts.bold, fontSize: text.small, color: colors.muted },
+  segTextOn: { color: "#fff" },
+  where: { fontFamily: fonts.bold, fontSize: text.small, lineHeight: 20, color: colors.skyDeep },
+  badgeBad: { color: colors.bad, backgroundColor: colors.badBg },
+  badgeOk: { color: "#0B7A53", backgroundColor: "#E6F7F0" },
   card: { gap: space.sm },
   row: { flexDirection: "row", alignItems: "center", gap: space.xs },
   code: { flex: 1, fontFamily: fonts.black, fontSize: text.small, color: colors.skyDeep },

@@ -1,4 +1,5 @@
 import { SkeletonPage } from "./Skeleton";
+import { SectionTabs } from "./SectionTabs";
 import { TopBarActions } from "./TopBarActions";
 import { ApprovalBoardPage } from "./ApprovalBoardPage";
 import { useCallback, useEffect, useState } from "react";
@@ -33,9 +34,9 @@ const NAV_META: Partial<Record<PageView, readonly [string, LucideIcon]>> = {
   tools: ["Công cụ", Wrench],
   projects: ["Dự án", FolderKanban],
   timesheet: ["Chấm công", ClipboardCheck],
-  projectPurchases: ["Đặt hàng dự án", PackageSearch],
-  purchases: ["Văn phòng", ShoppingCart],
-  approvals: ["Cần duyệt", ClipboardSignature],
+  projectPurchases: ["Mua cho dự án", PackageSearch],
+  purchases: ["Mua hàng", ShoppingCart],
+  approvals: ["Việc của tôi", ClipboardSignature],
   monthlyReports: ["Báo cáo hằng tháng", ClipboardList],
 };
 
@@ -97,9 +98,10 @@ export function EmployeeWorkspace(props: { role?: Exclude<ActorRole, "admin">; c
   const projectStore = useProjectStore(props.mode, null);
   const projects = useHasProjects(projectStore.store, projectStore.ready, props.actor);
   const setNotice = useToast();
-  const nav = roleInfo.nav.filter((key) => (canUseTools || key !== "tools") && (key !== "projects" || projects.has) && (key !== "purchases" || projects.buys) && (key !== "projectPurchases" || projects.buys) && (key !== "approvals" || projects.buys) && (key !== "monthlyReports" || projects.has || projects.buys) && (key !== "timesheet" || projects.attends));
+  const nav = roleInfo.nav.filter((key) => (canUseTools || key !== "tools") && (key !== "projects" || projects.has) && (key !== "projectPurchases" || projects.buys) && (key !== "monthlyReports" || projects.has || projects.buys) && (key !== "timesheet" || projects.attends));
+  // Mua hàng: vai trò nào cũng có; ai tham gia quản lý dự án có thêm tab "Mua cho dự án" ngay trong trang
   // Công nhân có dự án đang thi công: mở thẳng trang Chấm công
-  const home: PageView = projects.attends && !projects.has ? "timesheet" : canUseTools ? roleInfo.home : "skills";
+  const home: PageView = projects.attends && !projects.has ? "timesheet" : roleInfo.home;
   const route = parseRoute(usePathname());
   // Mở thẳng trang dự án/chấm công: chờ biết người này có dự án hay không rồi mới chuyển hướng
   const waitingProjects = route !== null && (route.view === "projects" || route.view === "timesheet" || route.view === "purchases" || route.view === "projectPurchases") && !projects.known;
@@ -127,9 +129,9 @@ export function EmployeeWorkspace(props: { role?: Exclude<ActorRole, "admin">; c
     setMenuOpen(false);
     navigate(key);
   };
-  // Đặt hàng dự án là tab trong Dự án: chỉ hiện riêng trên thanh bên khi người này không vào được trang Dự án
-  const links = nav.filter((key) => key !== "projectPurchases" || !nav.includes("projects")).map((key) => [key, ...NAV_META[key]!] as const);
-  const isActive = (key: PageView) => view === key || (key === "projects" && view === "projectPurchases" && nav.includes("projects"));
+  // Mua cho dự án là một tab của Mua hàng, không đứng riêng trên menu
+  const links = nav.filter((key) => key !== "projectPurchases").map((key) => [key, ...NAV_META[key]!] as const);
+  const isActive = (key: PageView) => view === key || (key === "purchases" && view === "projectPurchases");
   const [myEmployeeId, setMyEmployeeId] = useState<string | null>(null);
   useEffect(() => { if (props.mode === "live") void myAccount().then((account) => setMyEmployeeId(account?.employeeId ?? null), () => undefined); }, [props.mode]);
   const initials = (props.email ?? "?").replace(/@.*/, "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
@@ -183,11 +185,12 @@ export function EmployeeWorkspace(props: { role?: Exclude<ActorRole, "admin">; c
         {props.mode === "live" && <div className="emp-desktop-only"><TopBarActions email={props.email} onSignOut={props.onSignOut} onNotice={(message) => setNotice(message, "success")} /></div>}
         {view === "skills" && <SkillsClient embedded />}
         {view === "approvals" && <><ApprovalBoardPage live={props.mode === "live"} setNotice={setNotice} />
-          {projects.buys && <MyOrdersBoard store={getPurchaseStore(props.mode)} projectStore={projectStore.ready ? projectStore.store : null} onOpenOrder={(orderId) => window.history.pushState(null, "", purchasePath(orderId))} />}</>}
+          <MyOrdersBoard store={getPurchaseStore(props.mode)} projectStore={projectStore.ready ? projectStore.store : null} onOpenOrder={(orderId) => window.history.pushState(null, "", purchasePath(orderId))} /></>}
         {view === "monthlyReports" && props.actor && <MonthlyReportsPage actor={props.actor} projectStore={projectStore.store} employees={null} setNotice={setNotice} />}
         {view === "tools" && <ToolsPage orgChart={props.actor ? { store: projectStore.store, ready: projectStore.ready, actor: props.actor, employees: null, setNotice } : undefined} />}
         {view === "projects" && (!props.actor || waitingProjects ? <SkeletonPage kind="cards" /> : <ProjectsPage store={projectStore.store} ready={projectStore.ready} actor={props.actor} employees={null} projectId={route?.projectId ?? null} setNotice={setNotice}
           onOpen={(projectId) => { const path = projectId ? projectPath(projectId) : routePath("projects"); if (path !== window.location.pathname) window.history.pushState(null, "", path); }} />)}
+        {(view === "purchases" || view === "projectPurchases") && !route?.purchaseId && nav.includes("projectPurchases") && props.actor && <SectionTabs actor={props.actor} view={view} onNavigate={navigate} />}
         {(view === "purchases" || view === "projectPurchases") && props.actor && <PurchasesPage key={view} scope={view === "projectPurchases" ? "project" : "office"} store={getPurchaseStore(props.mode)} projectStore={projectStore.store} ready={projectStore.ready} actor={props.actor} employees={null} orderId={route?.purchaseId ?? null} setNotice={setNotice}
           onOpen={(orderId) => { const path = orderId ? purchasePath(orderId) : routePath("purchases"); if (path !== window.location.pathname) window.history.pushState(null, "", path); }} />}
         {view === "timesheet" && (!props.actor || waitingProjects ? <SkeletonPage kind="cards" /> : <TimesheetPage store={projectStore.store} ready={projectStore.ready} actor={props.actor} setNotice={setNotice} onOpenProject={(projectId) => window.history.pushState(null, "", projectPath(projectId))} />)}

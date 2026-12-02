@@ -6,7 +6,7 @@ import { Avatar } from "./Avatar";
 import { myAccount } from "./accountApi";
 import type { Actor } from "../../modules/auth/permissions";
 import { ChangePasswordModal } from "./ChangePasswordModal";
-import { NAV_SECTIONS, openViews, sectionOf, type NavSection, type NavSectionKey } from "./navSections";
+import { openViews, sectionOf, sectionsFor, type NavSection, type NavSectionKey } from "./navSections";
 import { routePath } from "./routes";
 import type { PageView } from "./shared";
 
@@ -20,7 +20,7 @@ const ROLE_LABELS: Record<Actor["role"], string> = { admin: "Admin", hr: "HR", e
 /** Các phần người này mở được, gom theo nhóm (giữ thứ tự); bấm phần là mở màn hình đầu tiên họ được vào. */
 function groupsOf(actor: Actor): [string, { section: NavSection; target: PageView }[]][] {
   const groups: [string, { section: NavSection; target: PageView }[]][] = [];
-  for (const section of NAV_SECTIONS) {
+  for (const section of sectionsFor(actor.positions ?? [])) {
     const target = openViews(actor, section)[0];
     if (!target) continue;
     const last = groups[groups.length - 1];

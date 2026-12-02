@@ -1,6 +1,8 @@
 import { decode } from "base64-arraybuffer";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Platform } from "react-native";
+import { dispatchEmails } from "./approvals";
+import { setBadge } from "./badges";
 import { supabase } from "./supabase";
 
 /** Việc mua hàng của người đăng nhập (RPC my_purchase_tasks): tải chứng từ, thu đủ chứng từ, nhận hàng, nhập kho, thực hiện chi. */
@@ -11,7 +13,7 @@ export type TaskOrder = {
   id: string; code: string; title: string; supplier: string; projectCode: string; status: string; expected: string | null; usesChain: boolean;
   docsDone: boolean; qualityFiles: number; docsFiles: number; tasks: OrderTask[]; payments: TaskPayment[]; items: TaskItem[];
 };
-export const STATUS_LABEL: Record<string, string> = { approved: "Đã duyệt", ordered: "Đang giao", received: "Đã nhận hàng" };
+export const STATUS_LABEL: Record<string, string> = { draft: "Nháp", submitted: "Chờ duyệt", rejected: "Bị trả về", completed: "Hoàn tất", cancelled: "Đã hủy", approved: "Đã duyệt", ordered: "Đang giao", received: "Đã nhận hàng" };
 export const PAY_LABEL: Record<string, string> = { advance: "Tạm ứng", prepayment: "TT trước nhận hàng", final: "TT còn lại" };
 /** Loại tệp gửi từ điện thoại (khớp purchase_attachments.kind). */
 export const FILE_KINDS = [
@@ -24,6 +26,9 @@ const KNOWN: Record<string, string> = {
   FORBIDDEN: "Bạn không có quyền làm bước này.", PO_BAD_STATUS: "Đơn đã chuyển bước, kéo xuống để tải lại.", PO_NOT_ISSUED: "Đơn chưa phát hành PO.",
   PO_NOT_PAYER: "Chỉ kế toán được thực hiện chi.", PO_PAYMENT_NOT_APPROVED: "Khoản này chưa được duyệt xong.", PO_FINAL_NOT_RECEIVED: "Thanh toán còn lại chỉ chi sau khi đã nhận hàng.",
   PO_PREPAY_NOT_PAID: "Chưa chi thanh toán trước giao nên chưa nhận hàng được.", PO_ALREADY_STOCKED: "Hàng đã nhập kho.",
+  PO_NO_ITEMS: "Đơn chưa có món hàng nào.", PO_BUDGET_CODE_REQUIRED: "Chọn mã ngân sách.", PO_NO_BUDGET: "Dự án chưa có ngân sách được duyệt.",
+  PO_OVER_BUDGET: "Đơn vượt ngân sách còn lại của mã này. Giảm số lượng / đơn giá hoặc chọn mã khác.", PO_SUPPLIER_REQUIRED: "Nhập nhà cung cấp.",
+  PO_ATTACH_REQUIRED: "Đính kèm báo giá (ảnh hoặc PDF).", "row-level security": "Bạn không được đặt mua cho nơi này.",
   PO_RECEIPT_RECORD_REQUIRED: "Nhập số biên bản giao nhận và xác nhận hai bên đã ký.", PO_NOT_FOUND: "Không tìm thấy đơn hàng.",
 };
 const fail = (error: { message: string } | null) => {
@@ -34,13 +39,98 @@ const fail = (error: { message: string } | null) => {
 export async function loadTasks(): Promise<TaskOrder[]> {
   const { data, error } = await supabase.rpc("my_purchase_tasks");
   fail(error);
-  return ((data ?? []) as Row[]).map((row) => ({
+  const list = ((data ?? []) as Row[]).map((row) => ({
     id: str(row.order_id), code: str(row.code), title: str(row.title), supplier: str(row.supplier), projectCode: str(row.project_code), status: str(row.status),
     expected: row.expected ? str(row.expected) : null, usesChain: Boolean(row.uses_chain), docsDone: Boolean(row.docs_done),
     qualityFiles: Number(row.quality_files ?? 0), docsFiles: Number(row.docs_files ?? 0), tasks: (row.tasks ?? []) as OrderTask[],
     payments: (row.payments ?? []) as TaskPayment[],
     items: ((row.items ?? []) as Row[]).map((i) => ({ id: str(i.id), name: str(i.name), spec: str(i.spec), unit: str(i.unit), quantity: Number(i.quantity ?? 0) })),
   }));
+  // Số trên tab Mua hàng: đơn có việc thật sự phải làm (tải chứng từ là việc làm thêm, không tính)
+  setBadge("orders", list.filter((order) => order.tasks.some((task) => task !== "upload")).length);
+  return list;
+}
+
+// ───────── Đơn của tôi, lập đơn (mọi vai trò)
+export type MyOrder = {
+  id: string; code: string; kind: "office" | "project"; title: string; supplier: string; projectCode: string; status: string; total: number; decisionNote: string;
+  neededBy: string | null; expected: string | null; usesChain: boolean; issued: boolean; stocked: boolean; docsDone: boolean; waitingRole: string | null;
+};
+export type BuyProject = { id: string; code: string; name: string; site: string; budgets: { code: string; name: string }[] };
+export type PurchaseHome = { canRequest: boolean; orders: MyOrder[]; projects: BuyProject[] };
+export async function loadHome(): Promise<PurchaseHome> {
+  const { data, error } = await supabase.rpc("my_purchase_home");
+  fail(error);
+  const value = (data ?? {}) as Row;
+  return {
+    canRequest: Boolean(value.can_request),
+    orders: ((value.orders ?? []) as Row[]).map((row) => ({
+      id: str(row.id), code: str(row.code), kind: row.kind === "project" ? "project" : "office", title: str(row.title), supplier: str(row.supplier), projectCode: str(row.project_code),
+      status: str(row.status), total: Number(row.total ?? 0), decisionNote: str(row.decision_note), neededBy: row.needed_by ? str(row.needed_by) : null,
+      expected: row.expected_delivery ? str(row.expected_delivery) : null, usesChain: Boolean(row.uses_chain), issued: Boolean(row.issued), stocked: Boolean(row.stocked),
+      docsDone: Boolean(row.docs_done), waitingRole: row.waiting_role ? str(row.waiting_role) : null,
+    })),
+    projects: ((value.projects ?? []) as Row[]).map((row) => ({ id: str(row.id), code: str(row.code), name: str(row.name), site: str(row.site), budgets: (row.budgets ?? []) as BuyProject["budgets"] })),
+  };
+}
+
+export type DraftItem = { name: string; spec: string; unit: string; quantity: number | null; price: number | null };
+export type OrderDraft = {
+  id: string | null; kind: "office" | "project"; projectId: string | null; budgetCode: string | null; title: string; supplier: string; neededBy: string | null; address: string;
+  note: string; items: DraftItem[];
+};
+const clean = (items: readonly DraftItem[]) => items.filter((item) => item.name.trim());
+export const draftTotal = (items: readonly DraftItem[]) => items.reduce((sum, item) => sum + Math.round((item.quantity ?? 0) * (item.price ?? 0)), 0);
+/** Lỗi nhập đầu tiên (null = gửi được); `files` = số tệp báo giá đã có. */
+export function draftIssue(draft: OrderDraft, files: number): string | null {
+  const items = clean(draft.items);
+  if (!draft.title.trim()) return "Nhập nội dung mua.";
+  if (draft.kind === "project" && !draft.projectId) return "Chọn dự án.";
+  if (draft.kind === "project" && !draft.budgetCode) return "Chọn mã ngân sách.";
+  if (!items.length) return "Thêm ít nhất một món hàng.";
+  if (items.some((item) => !item.quantity || item.quantity <= 0)) return "Số lượng từng món phải lớn hơn 0.";
+  if (draft.kind === "project" && draft.supplier.trim().length < 2) return "Nhập nhà cung cấp.";
+  if (draft.kind === "project" && !files) return "Đính kèm báo giá (ảnh hoặc PDF).";
+  return null;
+}
+/** Lưu nháp. `onId` báo id ngay khi có để lần gửi lại không lập trùng đơn. */
+export async function saveDraft(draft: OrderDraft, onId: (id: string) => void): Promise<string> {
+  const project = draft.kind === "project";
+  // Chỉ ghi các ô có trên điện thoại: đơn nháp lập ở web giữ nguyên VAT, tạm ứng, địa chỉ NCC, hạn thanh toán…
+  const payload = {
+    kind: draft.kind, project_id: project ? draft.projectId : null, budget_code: project ? draft.budgetCode : null, title: draft.title.trim(), supplier: draft.supplier.trim(),
+    needed_by: draft.neededBy, delivery_address: draft.address.trim(), note: draft.note.trim(),
+  };
+  let id = draft.id;
+  if (id) { const { error } = await supabase.from("purchase_orders").update(payload).eq("id", id); fail(error); }
+  else {
+    const { data, error } = await supabase.from("purchase_orders").insert({ ...payload, code: "tam", status: "draft" }).select("id").single();
+    fail(error);
+    id = str((data as Row).id);
+    onId(id);
+  }
+  const removed = await supabase.from("purchase_items").delete().eq("order_id", id);
+  fail(removed.error);
+  const rows = clean(draft.items).map((item, index) => ({ order_id: id, sort: index, name: item.name.trim(), spec: item.spec, unit: item.unit.trim(), quantity: item.quantity || 1, unit_price: Math.round(item.price ?? 0) }));
+  if (rows.length) { const { error } = await supabase.from("purchase_items").insert(rows); fail(error); }
+  return id;
+}
+export async function submitOrder(id: string) {
+  const { error } = await supabase.rpc("purchase_submit", { p_order: id });
+  fail(error);
+  dispatchEmails();
+}
+export async function loadDraft(id: string): Promise<OrderDraft> {
+  const { data, error } = await supabase.from("purchase_orders")
+    .select("id, kind, project_id, budget_code, title, supplier, needed_by, delivery_address, note, purchase_items(sort, name, spec, unit, quantity, unit_price)").eq("id", id).single();
+  fail(error);
+  const row = data as unknown as Row;
+  const items = [...((row.purchase_items ?? []) as Row[])].sort((a, b) => Number(a.sort) - Number(b.sort));
+  return {
+    id, kind: row.kind === "project" ? "project" : "office", projectId: row.project_id ? str(row.project_id) : null, budgetCode: row.budget_code ? str(row.budget_code) : null,
+    title: str(row.title), supplier: str(row.supplier), neededBy: row.needed_by ? str(row.needed_by) : null, address: str(row.delivery_address), note: str(row.note),
+    items: items.map((i) => ({ name: str(i.name), spec: str(i.spec), unit: str(i.unit), quantity: Number(i.quantity), price: Number(i.unit_price) })),
+  };
 }
 
 export async function collectDocs(orderId: string, note: string) {
@@ -64,8 +154,8 @@ export async function pay(paymentId: string, method: string) {
 
 export type OrderFile = { id: string; kind: string; name: string; url: string };
 /** Tệp CO/CQ, chứng từ của đơn (đường dẫn xem tạm 1 giờ). */
-export async function loadFiles(orderId: string): Promise<OrderFile[]> {
-  const { data, error } = await supabase.from("purchase_attachments").select("id, kind, path, file_name").eq("order_id", orderId).in("kind", FILE_KINDS.map((k) => k.kind)).order("created_at");
+export async function loadFiles(orderId: string, kinds: readonly string[] = FILE_KINDS.map((k) => k.kind)): Promise<OrderFile[]> {
+  const { data, error } = await supabase.from("purchase_attachments").select("id, kind, path, file_name").eq("order_id", orderId).in("kind", [...kinds]).order("created_at");
   fail(error);
   const rows = (data ?? []) as Row[];
   if (!rows.length) return [];

@@ -80,8 +80,8 @@ export const VIEW_TITLES: Record<PageView, string> = {
   projects: "Dự án",
   timesheet: "Chấm công",
   laborRates: "Đơn giá & lịch làm việc",
-  purchases: "Đặt hàng văn phòng",
-  projectPurchases: "Đặt hàng dự án",
+  purchases: "Mua hàng văn phòng",
+  projectPurchases: "Mua hàng dự án",
   approvals: "Việc của tôi",
   approvalSettings: "Quy trình duyệt",
   bugReports: "Báo lỗi",
@@ -133,6 +133,8 @@ export function mobileAppPath(pathname: string, search: string): string {
     if (id) return `/app/inspection?id=${encodeURIComponent(id)}`;
     return params.get("muc") === "thiet-bi" ? "/app/tool-check" : "/app/monthly";
   }
+  if (pathname.startsWith(VIEW_PATHS.purchases)) return "/app/orders";
+  if (pathname.startsWith(VIEW_PATHS.approvals)) return "/app/approve";
   if (pathname.startsWith(VIEW_PATHS.timesheet)) return "/app/";
   return "/app/";
 }

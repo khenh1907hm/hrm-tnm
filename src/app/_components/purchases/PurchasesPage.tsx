@@ -164,12 +164,12 @@ export function PurchasesPage(props: { /** "project": Đặt hàng dự án (m�
     <section className="pj-page">
       <div className="page-head">
         <div>{isProject
-          ? <><h1>Đặt hàng dự án</h1><p>Đơn mua vật tư, thiết bị cho các dự án, ký theo cây duyệt của từng dự án (PO Draft → Purchase Order → Request for Payment).</p></>
-          : <><h1>Văn phòng</h1><p>Đơn mua phục vụ văn phòng. Người duyệt: <b>{approverNames}</b>.</p></>}</div>
+          ? <><h1>Mua hàng dự án</h1><p>Đơn mua vật tư, thiết bị cho các dự án, ký theo cây duyệt của từng dự án (PO Draft → Purchase Order → Request for Payment).</p></>
+          : <><h1>Mua hàng văn phòng</h1><p>Đơn mua phục vụ văn phòng. Người duyệt: <b>{approverNames}</b>.</p></>}</div>
         <div className="button-row">
           {isProject && props.actor.role === "admin" && <button type="button" className="button" onClick={() => setDeptSettings((value) => !value)}><Settings2 className="ico" size={16} aria-hidden="true" /> Phòng ban &amp; giai đoạn</button>}
           {!isProject && props.actor.role === "admin" && <button type="button" className="button" onClick={() => setSettings((value) => !value)}><Settings2 className="ico" size={16} aria-hidden="true" /> Người duyệt đơn văn phòng</button>}
-          <button type="button" className="button primary" onClick={() => setCreating(true)}><Plus className="ico" size={16} aria-hidden="true" /> Đơn hàng mới</button>
+          <button type="button" className="button primary" onClick={() => setCreating(true)}><Plus className="ico" size={16} aria-hidden="true" /> Tạo đơn mua</button>
         </div>
       </div>
       {!isProject && context.approvers.some((item) => !item.hasAccount) && <p className="list-notice is-warn">{context.approvers.filter((item) => !item.hasAccount).map((item) => item.name).join(", ")} chưa có tài khoản liên kết hồ sơ nên chưa duyệt được. Admin vào Tài khoản & phân quyền để cấp và liên kết.</p>}

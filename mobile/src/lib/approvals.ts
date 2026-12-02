@@ -1,4 +1,5 @@
 import { apiFetch } from "./auth";
+import { setBadge } from "./badges";
 import { supabase } from "./supabase";
 
 /**
@@ -35,12 +36,14 @@ const fail = (error: { message: string } | null) => {
 export async function loadBoard(): Promise<ApprovalCard[]> {
   const { data, error } = await supabase.rpc("my_approval_board");
   fail(error);
-  return ((data ?? []) as Row[]).map((row) => ({
+  const cards = ((data ?? []) as Row[]).map((row) => ({
     docType: str(row.doc_type), docId: str(row.doc_id), projectCode: str(row.project_code), title: str(row.title), amount: Number(row.amount ?? 0),
     creatorName: str(row.creator_name), column: str(row.column_key) as ApprovalColumn, stepId: row.current_step_id ? str(row.current_step_id) : null,
     role: row.step_role ? str(row.step_role) : null, assignee: str(row.current_assignee), targetDate: row.current_target ? str(row.current_target) : null,
     canSign: Boolean(row.can_sign), signed: Number(row.signed_count ?? 0), total: Number(row.total_count ?? 0), updatedAt: str(row.updated_at), link: str(row.link),
   }));
+  setBadge("approve", cards.filter((card) => card.canSign).length);
+  return cards;
 }
 
 export async function isDirector(): Promise<boolean> {
@@ -50,7 +53,7 @@ export async function isDirector(): Promise<boolean> {
 }
 
 /** Gửi email thông báo cho người ký tiếp (giống bản web), lỗi thì bỏ qua. */
-const dispatchEmails = () => { setTimeout(() => void apiFetch("/api/notifications/approvals", { method: "POST" }).catch(() => undefined), 300); };
+export const dispatchEmails = () => { setTimeout(() => void apiFetch("/api/notifications/approvals", { method: "POST" }).catch(() => undefined), 300); };
 
 export async function sign(stepId: string, approve: boolean, note: string) {
   const { error } = await supabase.rpc("approval_sign", { p_step: stepId, p_approve: approve, p_note: note });
