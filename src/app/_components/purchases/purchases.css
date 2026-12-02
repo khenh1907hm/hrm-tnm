@@ -389,3 +389,17 @@
 .po-amend-table td:nth-child(1) { min-width: 150px; }
 .po-amend-table td:nth-child(2), .po-amend-table td:nth-child(3) { min-width: 190px; }
 .po-amend-table td:nth-child(4) { min-width: 240px; }
+/* Thao tác của đơn ở cuối khung: form đang mở, rồi thanh nút dính đáy màn hình */
+.po-bottom { display: contents; }
+.po-actionbar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px -18px -16px; padding: 12px 18px;
+  background: var(--surface); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-card) var(--radius-card); box-shadow: 0 -6px 16px rgba(15, 23, 42, .06); }
+.po-actionbar:empty { display: none; }
+.po-actionbar-gap { flex: 1 1 auto; }
+@media (max-width: 640px) {
+  /* Điện thoại: một hàng nút cuộn ngang, không che nửa màn hình */
+  .po-actionbar { margin: 4px -12px -12px; padding: 8px 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .po-actionbar .button { flex: none; white-space: nowrap; padding: 7px 12px; }
+  .po-actionbar-gap { flex: 0 0 4px; }
+}
+/* Điều kiện thanh toán dài (nhiều đợt / phụ lục) xuống dòng, không bóp ô bước hiện tại */
+.op-now > .op-terms { max-width: 34ch; white-space: normal; border-radius: 12px; }
