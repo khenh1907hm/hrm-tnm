@@ -1,11 +1,13 @@
 /** Manpower Chart hằng tháng: khu vực, số người từng ngày, công việc và khoảng ngày làm. Phần thuần (không Excel, không mạng). */
 
-export type ManpowerSetupArea = { id: string; name: string; count: number };
+export type ManpowerSetupTask = { id: string; name: string };
+/** tasks: công việc của khu vực, dùng lại mỗi tháng. */
+export type ManpowerSetupArea = { id: string; name: string; count: number; tasks: ManpowerSetupTask[] };
 export type ManpowerSetup = { mainContractor: string; projectTitle: string; workItem: string; subcontractor: string; areas: ManpowerSetupArea[] };
-/** from, to: ngày trong tháng (1–31); null = chưa chọn. */
-export type ManpowerTask = { id: string; name: string; from: number | null; to: number | null };
-/** days: số người của riêng từng ngày khác với count. */
-export type ManpowerArea = ManpowerSetupArea & { days: Record<string, number>; tasks: ManpowerTask[] };
+/** from, to: ngày trong tháng (1–31); null = chưa chọn. on: ngày làm lấy từ detail (không lưu). */
+export type ManpowerTask = { id: string; name: string; from: number | null; to: number | null; on?: number[] };
+/** days: số người của riêng từng ngày khác với count. auto: số người cộng từ detail (không lưu). */
+export type ManpowerArea = { id: string; name: string; count: number; days: Record<string, number>; tasks: ManpowerTask[]; auto?: boolean };
 export type ManpowerChart = { month: string; issuedOn: string; rev: string; areas: ManpowerArea[] };
 export type ManpowerDay = { day: number; iso: string; sunday: boolean };
 
@@ -36,7 +38,7 @@ export const taskPrefix = (index: number, total: number) => (total > 1 ? `Công 
 
 export const countOn = (area: ManpowerArea, day: number) => area.days[String(day)] ?? area.count;
 export const planTotal = (areas: readonly ManpowerArea[], day: number) => areas.reduce((sum, area) => sum + countOn(area, day), 0);
-export const taskCovers = (task: ManpowerTask, day: number) => task.from !== null && task.to !== null && day >= task.from && day <= task.to;
+export const taskCovers = (task: ManpowerTask, day: number) => task.on ? task.on.includes(day) : task.from !== null && task.to !== null && day >= task.from && day <= task.to;
 
 /** Số người của một ngày; bằng số người của hàng thì bỏ phần riêng. */
 export function withDay(area: ManpowerArea, day: number, count: number): ManpowerArea {
@@ -56,9 +58,11 @@ export function newArea(id: string, name = "", count = 0): ManpowerArea {
   return { id, name, count, days: {}, tasks: [] };
 }
 
-/** Bảng mới của tháng từ danh sách khu vực đã thiết lập. */
+export const areaFromSetup = (area: ManpowerSetupArea): ManpowerArea => ({ ...newArea(area.id, area.name, area.count), tasks: area.tasks.filter((task) => task.name.trim()).map((task) => ({ id: task.id, name: task.name, from: null, to: null })) });
+
+/** Bảng mới của tháng từ khu vực và công việc đã thiết lập. */
 export function chartFromSetup(month: string, setup: ManpowerSetup, today: string): ManpowerChart {
-  return { month, issuedOn: today, rev: "00", areas: setup.areas.map((area) => newArea(area.id, area.name, area.count)) };
+  return { month, issuedOn: today, rev: "00", areas: setup.areas.map((area) => areaFromSetup(area)) };
 }
 
 /** Chép khu vực, số người và công việc của tháng trước; khoảng ngày để chọn lại. */
@@ -80,7 +84,14 @@ export const wholeNumber = (value: unknown) => {
 const list = (value: unknown) => (Array.isArray(value) ? value as Record<string, unknown>[] : []);
 
 export function parseSetupAreas(value: unknown): ManpowerSetupArea[] {
-  return list(value).map((row) => ({ id: String(row.id ?? ""), name: String(row.name ?? ""), count: wholeNumber(row.count) })).filter((row) => row.id);
+  return list(value).map((row) => ({ id: String(row.id ?? ""), name: String(row.name ?? ""), count: wholeNumber(row.count),
+    tasks: list(row.tasks).map((task) => ({ id: String(task.id ?? ""), name: String(task.name ?? "") })).filter((task) => task.id) })).filter((row) => row.id);
+}
+
+/** Công việc dán từ Excel: mỗi dòng một công việc, bỏ cột số thứ tự và tiền tố "Công việc 1 :". */
+export function pastedTasks(text: string): string[] {
+  return text.split(/\r?\n/).map((line) => line.split("\t").map((cell) => cell.trim()).filter((cell, index, cells) => cell && !(cells.length > 1 && /^([\d.]+|[IVXLC]+)$/.test(cell))).join(" ")
+    .replace(/^"|"$/g, "").replace(/^công việc\s*\d*\s*:\s*/i, "").trim().slice(0, 300)).filter(Boolean);
 }
 
 /** Đọc dữ liệu đã lưu, bỏ ngày ngoài tháng. */
@@ -103,7 +114,7 @@ export function chartWarnings(chart: ManpowerChart): string[] {
   chart.areas.forEach((area, index) => {
     const label = area.name.trim() || `Khu vực ${roman(index + 1)}`;
     if (!area.name.trim()) out.push(`${label}: chưa có tên khu vực`);
-    const open = area.tasks.filter((task) => task.from === null).length;
+    const open = area.tasks.filter((task) => task.from === null && !task.on).length;
     if (open) out.push(`${label}: ${open} công việc chưa chọn ngày`);
     if (area.tasks.some((task) => !task.name.trim())) out.push(`${label}: có công việc chưa nhập tên`);
   });

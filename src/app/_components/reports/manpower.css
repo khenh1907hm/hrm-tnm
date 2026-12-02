@@ -55,8 +55,43 @@
 .mp-bar-box { display: flex; align-items: flex-end; justify-content: center; gap: 1px; height: 86px; }
 .mp-bar-box i { display: block; width: 11px; min-height: 1px; background: var(--brand); border-radius: 2px 2px 0 0; }
 .mp-bar-box i.actual { background: var(--bad); }
+/* Công việc đã thiết lập, detail, nhập Excel */
+.mp-setup-area { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.mp-setup-tasks { display: grid; gap: 6px; padding-left: 42px; }
+.mp-add { justify-self: start; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--brand); font-size: 13px; font-weight: 600; padding: 4px 6px; border-radius: 5px; white-space: nowrap; }
+.mp-add:hover:not(:disabled) { background: var(--brand-soft); }
+.mp-add:disabled { opacity: .4; }
+.mp-toggle { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; color: var(--brand); padding: 2px; border-radius: 4px; }
+.mp-toggle:hover { background: var(--brand-soft); }
+.mp-toggle small { font-size: 12px; }
+.mp-task .mp-text { flex-basis: calc(100% - 140px); }
+.mp-detail .mp-name { padding-left: 30px; }
+.mp-detail .mp-text { font-size: 12.5px; }
+.mp-text.mp-zone { flex: 0 0 96px; color: var(--muted); }
+.mp-area-name { flex: 1; min-width: 0; color: var(--brand-hover); padding: 4px 6px; }
+.mp-grid .mp-day.is-on-soft { background: var(--brand-soft); font-weight: 600; }
+.mp-grid .mp-day.is-click { cursor: pointer; }
+.mp-grid .mp-day.is-click:hover { outline: 2px solid var(--brand); outline-offset: -2px; }
+.mp-run-button { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.mp-grid .mp-runs-cell { padding: 8px 10px 8px 30px; text-align: left; }
+.mp-runs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mp-runs, .mp-runs-cell > .mp-run-form { position: sticky; left: 70px; display: flex; width: min(1000px, 70vw); }
+.mp-run { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+.mp-run button { border: 0; background: none; color: var(--brand); font-size: 12px; padding: 0 2px; }
+.mp-run-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mp-run-form label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); white-space: nowrap; }
+.mp-run-form input:not([type="checkbox"]), .mp-run-form select { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 220px; }
+.mp-file { cursor: pointer; }
+.mp-file input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.mp-file:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+.mp-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.mp-map td { vertical-align: top; }
+.mp-map select { max-width: 300px; }
+.mp-map-work { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0; }
+.mp-map-work > span:first-child { min-width: 240px; }
 @media (max-width: 900px) {
   .mp-head { grid-template-columns: 1fr; }
   .mp-setup-row { flex-wrap: wrap; }
   .mp-grid .mp-name { position: static; }
+  .mp-setup-tasks { padding-left: 8px; }
 }

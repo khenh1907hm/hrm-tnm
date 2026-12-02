@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { chartFromPrevious, chartFromSetup, chartWarnings, countOn, missingAreas, monthDays, newArea, parseAreas, planTotal, roman, taskPrefix, withDay, withRange, type ManpowerArea, type ManpowerSetup } from "./manpowerChart";
 import { buildManpowerWorkbook } from "./manpowerWorkbook";
 
-const setup: ManpowerSetup = { mainContractor: "NHÀ THẦU A", projectTitle: "DỰ ÁN A", workItem: "Electrical Works", subcontractor: "THIEN NHAT MINH Co. Ltd", areas: [{ id: "a", name: "Khu vực ngoài nhà xưởng", count: 4 }, { id: "b", name: "Khu vực tầng 1F", count: 12 }] };
+const setup: ManpowerSetup = { mainContractor: "NHÀ THẦU A", projectTitle: "DỰ ÁN A", workItem: "Electrical Works", subcontractor: "THIEN NHAT MINH Co. Ltd", areas: [{ id: "a", name: "Khu vực ngoài nhà xưởng", count: 4, tasks: [] }, { id: "b", name: "Khu vực tầng 1F", count: 12, tasks: [{ id: "s1", name: "Kéo dây đèn" }] }] };
 const areas: ManpowerArea[] = [
   { ...newArea("a", "Khu vực ngoài nhà xưởng", 4), days: { "6": 2 }, tasks: [{ id: "t1", name: "Đào đất lắp ống", from: 3, to: 5 }] },
   { ...newArea("b", "Khu vực tầng 1F", 12), tasks: [{ id: "t2", name: "Lắp máng cáp", from: 1, to: 30 }, { id: "t3", name: "Kéo dây", from: null, to: null }] },

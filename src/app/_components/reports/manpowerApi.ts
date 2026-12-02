@@ -1,8 +1,9 @@
 "use client";
 import { getSupabaseClient } from "../../../lib/supabase/client";
+import { parseDetails, type ManpowerDetail } from "../../../modules/projects/manpowerDetail";
 import { monthDays, parseAreas, parseSetupAreas, type ManpowerChart, type ManpowerSetup } from "../../../modules/projects/manpowerChart";
 
-/** Gọi Supabase cho Manpower Chart (bảng manpower_setups, manpower_charts; người thực tế lấy từ project_daily_reports). */
+/** Gọi Supabase cho Manpower Chart (bảng manpower_setups, manpower_charts, manpower_details; người thực tế lấy từ project_daily_reports). */
 type Row = Record<string, unknown>;
 const str = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 
@@ -36,6 +37,17 @@ export async function saveSetup(projectId: string, setup: ManpowerSetup): Promis
     project_id: projectId, main_contractor: setup.mainContractor.trim(), project_title: setup.projectTitle.trim(), work_item: setup.workItem.trim(),
     subcontractor: setup.subcontractor.trim(), areas: setup.areas, updated_by: auth.user?.id ?? null,
   });
+  fail(error);
+}
+
+export async function getDetails(projectId: string): Promise<ManpowerDetail[]> {
+  const { data, error } = await client().from("manpower_details").select("items").eq("project_id", projectId).maybeSingle();
+  fail(error);
+  return parseDetails((data as Row | null)?.items);
+}
+export async function saveDetails(projectId: string, items: readonly ManpowerDetail[]): Promise<void> {
+  const { data: auth } = await client().auth.getUser();
+  const { error } = await client().from("manpower_details").upsert({ project_id: projectId, items, updated_by: auth.user?.id ?? null });
   fail(error);
 }
 
