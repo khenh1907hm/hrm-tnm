@@ -16,6 +16,11 @@ describe("hạn thanh toán phần sau nhận hàng (tính từ ngày đủ ch�
     expect(termsIssue({ advanceRequired: false, prepayRequired: false, paymentDueMode: "days", paymentDueDays: null })).toBe("PO_DUE_DAYS");
     expect(termsIssue({ advanceRequired: false, prepayRequired: false, paymentDueMode: "days", paymentDueDays: 30 })).toBeNull();
   });
+  it("chứng từ thu trước khi hàng về: tính từ ngày nhận hàng", () => {
+    expect(paymentDueDate({ paymentDueMode: "tnm", docsCollectedAt: "2026-12-03T02:00:00Z", receivedAt: "2027-01-05T02:00:00Z" })).toBe("2027-02-15");
+    expect(paymentDueDate({ paymentDueMode: "days", paymentDueDays: 10, docsCollectedAt: "2026-12-20T02:00:00Z", receivedAt: "2026-12-10T02:00:00Z" })).toBe("2026-12-30");
+    expect(paymentDueDate({ docsCollectedAt: "2026-12-03T02:00:00Z", receivedAt: null })).toBeNull();
+  });
   it("điều khoản ghi rõ hạn", () => {
     expect(paymentTermsLabel({ advanceRequired: true, advancePct: 30, prepayRequired: false })).toBe("Tạm ứng 30% · Sau nhận hàng 70% (chi ngày 15 tháng sau)");
     expect(paymentTermsText({ advanceRequired: false, advancePct: null, prepayRequired: false, paymentDueMode: "days", paymentDueDays: 45 })).toContain("trong vòng 45 ngày kể từ ngày nhận đủ chứng từ");

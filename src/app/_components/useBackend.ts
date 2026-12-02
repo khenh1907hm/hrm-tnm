@@ -37,15 +37,15 @@ export type Backend =
   };
 
 type Live = LiveBinding<App> & { cache: RepositoryCache };
-type Profile = { userId: string; role: ProfileRole; permissions: unknown };
+type Profile = { userId: string; role: ProfileRole; permissions: unknown; positions: string[] };
 type SupabaseClientLike = NonNullable<ReturnType<typeof getSupabaseClient>>;
 
 /** Vai trò và các mục quyền của người dùng; không đọc được hoặc vai trò lạ → chờ cấp quyền. */
 async function fetchProfile(client: SupabaseClientLike, id: string): Promise<Profile> {
-  const { data } = await client.from("profiles").select("role, permissions").eq("id", id).single();
-  return { userId: id, role: parseProfileRole(data?.role), permissions: data?.permissions ?? null };
+  const { data } = await client.from("profiles").select("role, permissions, positions").eq("id", id).single();
+  return { userId: id, role: parseProfileRole(data?.role), permissions: data?.permissions ?? null, positions: Array.isArray(data?.positions) ? data.positions as string[] : [] };
 }
-const sameProfile = (next: Profile) => (current: Profile | null): Profile | null => current?.userId === next.userId && current.role === next.role && JSON.stringify(current.permissions) === JSON.stringify(next.permissions) ? current : next;
+const sameProfile = (next: Profile) => (current: Profile | null): Profile | null => current?.userId === next.userId && current.role === next.role && JSON.stringify([current.permissions, current.positions]) === JSON.stringify([next.permissions, next.positions]) ? current : next;
 /** Khóa của app chế độ thật: đổi vai trò hay đổi mục quyền đều phải xóa bộ nhớ tạm và dựng lại. */
 const accessBindingKey = (role: string, access: readonly AccessKey[]) => `${role}:${access.join(",")}`;
 
@@ -65,7 +65,7 @@ export function useBackend(): Backend {
   const liveRef = useRef<Live | null>(null);
   const userId = session?.user.id ?? null;
   const ownProfile = profile && profile.userId === userId ? profile : null;
-  const access = ownProfile ? effectiveAccess(ownProfile.role, ownProfile.permissions) : [];
+  const access = ownProfile ? effectiveAccess(ownProfile.role, ownProfile.permissions, ownProfile.positions) : [];
   const currentRole = ownProfile && needsHrWorkspace(access) ? accessBindingKey(ownProfile.role, access) : null;
   // Không còn mục nhân sự nào cũng phải xóa bộ nhớ tạm dữ liệu nhân sự như khi đăng xuất
   const revoked = ownProfile !== null && !needsHrWorkspace(access);

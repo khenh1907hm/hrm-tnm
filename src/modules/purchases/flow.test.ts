@@ -43,8 +43,13 @@ describe("purchase flow", () => {
     expect(allowedActions(order("approved"), requester)).toEqual(new Set(["order", "track", "amend", "requestAdvance", "requestPrepayment", "cancel"]));
     expect(allowedActions(order("ordered"), requester).has("cancel")).toBe(false);
     expect(allowedActions(order("ordered"), boss).has("cancel")).toBe(true);
-    // Thanh toán còn lại / sau nhận hàng chỉ sau khi nhận hàng
-    expect(allowedActions(order("ordered"), requester).has("requestFinal")).toBe(false);
+    // Thanh toán còn lại lập trước được từ khi đã đặt hàng (đơn dự án: đủ chứng từ); chi thì chờ nhận hàng
+    expect(allowedActions(order("approved"), requester).has("requestFinal")).toBe(false);
+    expect(allowedActions(order("ordered"), requester).has("requestFinal")).toBe(true);
+    expect(allowedActions({ ...order("ordered"), usesChain: true }, requester).has("requestFinal")).toBe(false);
+    expect(allowedActions({ ...order("ordered"), usesChain: true, docsCollectedAt: "x" }, requester).has("requestFinal")).toBe(true);
+    expect(allowedActions(order("ordered"), accountant, [{ kind: "final", status: "approved" }]).has("pay")).toBe(false);
+    expect(allowedActions(order("received"), accountant, [{ kind: "final", status: "approved" }]).has("pay")).toBe(true);
     expect(allowedActions(order("received"), requester).has("requestFinal")).toBe(true);
     expect(allowedActions({ ...order("received"), usesChain: true }, requester).has("requestFinal")).toBe(false);
     expect(allowedActions({ ...order("received"), usesChain: true, docsCollectedAt: "x" }, requester).has("requestFinal")).toBe(true);
@@ -74,6 +79,11 @@ describe("purchase flow", () => {
     expect(allowedActions(stocked, { ...requester, stages: new Set(["stocked"] as const) }).has("stockIn")).toBe(false);
     expect(allowedActions(stocked, requester).has("collectDocs")).toBe(false);
     expect(allowedActions(stocked, { ...requester, stages: new Set(["final"] as const) }).has("collectDocs")).toBe(true);
+    // Chứng từ thu trước được: đã có PO / đang giao
+    const docsMe = { ...requester, stages: new Set(["final"] as const) };
+    expect(allowedActions(order("ordered"), docsMe).has("collectDocs")).toBe(true);
+    expect(allowedActions({ ...order("approved"), usesChain: true, poIssuedAt: null }, docsMe).has("collectDocs")).toBe(false);
+    expect(allowedActions({ ...order("approved"), usesChain: true, poIssuedAt: "x" }, docsMe).has("collectDocs")).toBe(true);
     expect(allowedActions({ ...order("ordered") }, { ...requester, userId: "kho", stages: new Set(["received"] as const) }).has("receive")).toBe(true);
   });
 

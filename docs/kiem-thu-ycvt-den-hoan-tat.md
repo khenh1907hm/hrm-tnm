@@ -97,8 +97,8 @@ Mỗi ca chạy trọn từ PO đã duyệt đến Hoàn tất (mục 4–6), v�
 | 3.7 | Bấm **Đặt hàng** khi tạm ứng mới ký duyệt **chưa chi** | C, D, E, F | ⛔ `PO_ADVANCE_NOT_PAID` |
 | 3.8 | Bấm **Nhận hàng** khi TT trước giao **chưa chi** | B, D, F | ⛔ `PO_PREPAY_NOT_PAID` |
 | 3.9 | Đã nhận hàng rồi lập **TT trước giao** | B, D, F | ⛔ `PO_PREPAY_TOO_LATE` |
-| 3.10 | Lập **thanh toán còn lại** trước khi nhận hàng | Mọi ca | ⛔ `PO_FINAL_TOO_EARLY` |
-| 3.11 | Đã nhận hàng nhưng **chưa thu đủ chứng từ**, lập thanh toán còn lại | A, C, F | ⛔ `PO_FINAL_TOO_EARLY` |
+| 3.10 | Lập **thanh toán còn lại** trước khi nhận hàng | Đã đặt hàng, đã đủ chứng từ | ✅ Lập, ký được trước; kế toán bấm chi → ⛔ `PO_FINAL_NOT_RECEIVED` cho tới khi nhận hàng. Chưa đặt hàng → ⛔ `PO_FINAL_TOO_EARLY` |
+| 3.11 | Đã đặt / đã nhận hàng nhưng **chưa thu đủ chứng từ**, lập thanh toán còn lại | A, C, F | ⛔ `PO_FINAL_TOO_EARLY` |
 | 3.12 | Tổng các khoản (trừ khoản bị từ chối) **vượt giá trị đơn** | Mọi ca | ⛔ `PO_PAY_OVER` |
 | 3.13 | Số tiền 0 / âm / số lẻ; thuế âm | Mọi ca | ⛔ `PO_BAD_AMOUNT` |
 | 3.14 | TT trước giao / thanh toán còn lại **không có số hóa đơn** | Mọi ca trừ tạm ứng | ⛔ `PO_INVOICE_REQUIRED` (tạm ứng không cần hóa đơn) |
@@ -148,7 +148,7 @@ Mỗi ca chạy trọn từ PO đã duyệt đến Hoàn tất (mục 4–6), v�
 | 5.6 | Sửa nhận hàng **sau khi nhập kho** | ⛔ `PO_ALREADY_STOCKED` |
 | 5.7 | Người không phải Kho (và không phải Admin) bấm Nhập kho | 👁 Không thấy nút |
 | 5.8 | Kho bấm Nhập kho | ✅ |
-| 5.9 | Bấm **Đã thu đủ chứng từ** trước khi nhập kho | ⛔ `PO_NOT_STOCKED` |
+| 5.9 | Bấm **Đã thu đủ chứng từ** trước khi nhận hàng / nhập kho (NCC gửi CO/CQ, QA/QC trước) | ✅ Làm được từ khi có PO, nhật ký ghi “Làm trước khi nhập kho”; chưa phát hành PO → ⛔ `PO_NOT_ISSUED` |
 | 5.10 | Bấm Đã thu đủ chứng từ | ✅ Mở được đề nghị thanh toán còn lại |
 
 ---

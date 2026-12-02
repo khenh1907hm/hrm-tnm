@@ -111,7 +111,8 @@ export function stepStates(order: StepOrder, payments: readonly Pick<PurchasePay
     const payKind = PAY_STEPS[key];
     if (payKind) {
       const mine = payments.filter((payment) => payment.kind === payKind && payment.status !== "rejected");
-      if (mine.some((payment) => payment.status === "approved")) states[key] = "current";
+      // Thanh toán còn lại ký xong trước khi hàng về: chờ nhận hàng rồi mới tới lượt chi
+      if (mine.some((payment) => payment.status === "approved")) states[key] = payKind === "final" && order.status === "ordered" ? "todo" : "current";
       else if (mine.some((payment) => payment.status === "paid")) states[key] = "done";
       else if (mine.length) states[key] = "todo";
       else if (payKind !== "final" && (states[payKind] === "skipped" || notNeeded(payKind))) states[key] = "skipped";
@@ -186,17 +187,23 @@ export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterI
     }
   }
   if ((handler || me.isProjectLead || may("received")) && (status === "ordered" || (status === "received" && !order.stockedAt)) && !receiveBlock(order, payments)) actions.add("receive");
-  // Nhập kho (mặc định Kho) rồi thu thập chứng từ (mặc định P. Vật tư), rồi mới hoàn tất
+  // Nhập kho (mặc định Kho), thu thập chứng từ (mặc định người lập) rồi mới hoàn tất
   if (status === "received" && !order.stockedAt && may("stocked")) actions.add("stockIn");
-  if (status === "received" && order.stockedAt && !order.docsCollectedAt && may("final")) actions.add("collectDocs");
+  // Chứng từ (CO/CQ, QA/QC, hóa đơn) thu được ngay từ khi có PO, không phải chờ nhận hàng / nhập kho
+  if (!order.docsCollectedAt && may("final") && (status === "ordered" || status === "received" || (status === "approved" && (!order.usesChain || Boolean(order.poIssuedAt))))) actions.add("collectDocs");
   if ((handler || may("final")) && status === "received" && order.stockedAt && order.docsCollectedAt && !order.pendingAmendmentId
     && !payments.some((payment) => payment.status === "requested" || payment.status === "approved") && !unpaidBlock(order, payments)) actions.add("complete");
   // Hủy đơn: chỉ trước khi nhận hàng. Người lập: tới khi duyệt; người duyệt / Admin: tới khi đang giao. Đã nhận hàng, nhập kho, hoàn tất thì không hủy được.
   if (cancellable(status) && ((mine && ["draft", "submitted", "rejected", "approved"].includes(status)) || me.isApprover || me.isAdmin)) actions.add("cancel");
   if (me.isApprover && payments.some((payment) => payment.status === "requested" && !payment.usesChain)) actions.add("decidePayment");
-  if (me.isPayer && payments.some((payment) => payment.status === "approved")) actions.add("pay");
+  if (me.isPayer && payments.some((payment) => payment.status === "approved" && !payBlock(order, payment))) actions.add("pay");
   return actions;
 }
+
+/** Thanh toán còn lại lập, ký trước được nhưng chỉ chi khi đã nhận hàng, kiểm đếm. */
+export const payBlock = (order: Pick<PurchaseOrder, "status">, payment: Partial<Pick<PurchasePayment, "kind">>): string | null =>
+  payment.kind === "final" && order.status === "ordered" ? "PO_FINAL_NOT_RECEIVED" : null;
+
 
 /**
  * Hoàn tất chỉ khi đã chi đủ giá trị đơn (tiền trước thuế): tạm ứng / trả trước + thanh toán còn lại = giá trị thực nhận.
@@ -252,11 +259,11 @@ export function paymentIssue(order: Pick<PurchaseOrder, "totalEstimate" | "total
 
 /**
  * Thời điểm được lập từng loại đề nghị (như máy chủ purchase_request_rfp):
- * thanh toán trước giao chỉ trước khi nhận hàng; thanh toán còn lại / sau nhận hàng chỉ khi đã nhận hàng (đơn dự án: đã thu đủ chứng từ).
+ * thanh toán trước giao chỉ trước khi nhận hàng; thanh toán còn lại / sau nhận hàng lập được từ khi đã đặt hàng (đơn dự án: đã thu đủ chứng từ), chi thì chờ nhận hàng.
  */
 export function paymentTimingIssue(order: Pick<PurchaseOrder, "status"> & Partial<Pick<PurchaseOrder, "usesChain" | "docsCollectedAt">>, kind: PaymentKind): string | null {
   if (kind === "prepayment" && order.status === "received") return "PO_PREPAY_TOO_LATE";
-  if (kind === "final" && (order.status !== "received" || (order.usesChain && !order.docsCollectedAt))) return "PO_FINAL_TOO_EARLY";
+  if (kind === "final" && ((order.status !== "ordered" && order.status !== "received") || (order.usesChain && !order.docsCollectedAt))) return "PO_FINAL_TOO_EARLY";
   return null;
 }
 
@@ -309,7 +316,7 @@ export function nextHint(order: Pick<PurchaseOrder, "status" | "requesterId"> & 
   const mine = order.requesterId === me.userId;
   if (me.isApprover && order.status === "submitted") return "Bạn là người duyệt: xem hàng cần mua rồi bấm Duyệt đơn hoặc Từ chối.";
   if (me.isApprover && payments.some((payment) => payment.status === "requested")) return "Có khoản tạm ứng / thanh toán đang chờ duyệt ở mục Tạm ứng và thanh toán.";
-  if (me.isPayer && payments.some((payment) => payment.status === "approved")) return "Có khoản đã được sếp duyệt chờ bạn Thực hiện chi.";
+  if (me.isPayer && payments.some((payment) => payment.status === "approved" && !payBlock(order, payment))) return "Có khoản đã được sếp duyệt chờ bạn Thực hiện chi.";
   switch (order.status) {
     case "draft": return mine ? "Kiểm tra lại hàng cần mua rồi bấm Lập đơn, gửi duyệt." : "Đơn đang được soạn.";
     case "rejected": return mine ? "Sếp đã trả về: sửa theo góp ý rồi lập lại." : "Sếp đã trả về cho người lập sửa.";
@@ -325,7 +332,7 @@ export function nextHint(order: Pick<PurchaseOrder, "status" | "requesterId"> & 
       : "Đã duyệt. NCC không cần tạm ứng: bấm Đặt hàng để chuyển sang theo dõi đơn hàng.";
     case "ordered": return "prepayRequired" in order && order.prepayRequired
       ? "Đang theo dõi. NCC cần thanh toán trước: lập Đề nghị thanh toán trước (kèm hóa đơn). Hàng về thì bấm Nhận hàng, kiểm tra."
-      : "Đang chờ giao hàng: cập nhật theo dõi khi có tin; hàng về thì bấm Nhận hàng, kiểm tra.";
+      : `Đang chờ giao hàng: cập nhật theo dõi khi có tin; hàng về thì bấm Nhận hàng, kiểm tra.${order.docsCollectedAt ? " Đã đủ chứng từ: lập được đề nghị thanh toán còn lại ngay, chi sau khi nhận hàng." : " NCC gửi CO/CQ, QA/QC, hóa đơn trước thì tải lên và bấm Đã thu đủ chứng từ được luôn."}`;
     case "received": return !order.stockedAt
       ? "Đã nhận hàng, kiểm đếm. Kho lập phiếu nhập kho: bấm Nhập kho (còn sai số lượng thì sửa lại Nhận hàng trước khi nhập kho)."
       : !order.docsCollectedAt
@@ -374,12 +381,13 @@ export function termsIssue(order: Terms): string | null {
 /** Quy định Thiên Nhật Minh về hạn thanh toán (ghi chú trên form và PO). */
 export const TNM_PAYMENT_RULE = "Quy định Thiên Nhật Minh: đủ hóa đơn, chứng từ trong tháng (từ ngày 1 đến cuối tháng) thì chi vào ngày 15 tháng sau.";
 /**
- * Hạn thanh toán phần sau nhận hàng (yyyy-mm-dd), tính từ ngày thu đủ chứng từ (giờ Việt Nam):
- * quy định TNM → ngày 15 tháng sau (giữ nguyên ngày 15 kể cả cuối tuần / lễ); "sau n ngày" → ngày đủ chứng từ + n. Chưa đủ chứng từ → null.
+ * Hạn thanh toán phần sau nhận hàng (yyyy-mm-dd), tính từ ngày muộn hơn giữa thu đủ chứng từ và nhận hàng (giờ Việt Nam):
+ * quy định TNM → ngày 15 tháng sau (giữ nguyên ngày 15 kể cả cuối tuần / lễ); "sau n ngày" → cộng n ngày. Chưa đủ chứng từ hoặc chưa nhận hàng → null.
  */
-export function paymentDueDate(order: Partial<Pick<PurchaseOrder, "paymentDueMode" | "paymentDueDays" | "docsCollectedAt">>): string | null {
-  if (!order.docsCollectedAt) return null;
-  const anchor = new Date(new Date(order.docsCollectedAt).getTime() + 7 * 3_600_000); // giờ Việt Nam
+export function paymentDueDate(order: Partial<Pick<PurchaseOrder, "paymentDueMode" | "paymentDueDays" | "docsCollectedAt" | "receivedAt">>): string | null {
+  if (!order.docsCollectedAt || order.receivedAt === null) return null;
+  const from = Math.max(new Date(order.docsCollectedAt).getTime(), order.receivedAt ? new Date(order.receivedAt).getTime() : 0);
+  const anchor = new Date(from + 7 * 3_600_000); // giờ Việt Nam
   const y = anchor.getUTCFullYear(), m = anchor.getUTCMonth(), d = anchor.getUTCDate();
   const due = order.paymentDueMode === "days" && order.paymentDueDays && order.paymentDueDays > 0
     ? new Date(Date.UTC(y, m, d + order.paymentDueDays))
@@ -427,7 +435,7 @@ export function orderPath(order: StepOrder & Partial<Pick<PurchaseOrder, "advanc
     if (key === "final") {
       if (finalPays.some((payment) => payment.status === "requested")) return "current";
       if (finalPays.some((payment) => payment.status === "approved" || payment.status === "paid")) return "done";
-      return completed ? "skipped" : docsDone ? "current" : "todo";
+      return completed ? "skipped" : docsDone && order.status === "received" ? "current" : "todo";
     }
     const state = states[key];
     // Bước đã chọn trong điều kiện thanh toán thì không "Không dùng" khi chưa tới

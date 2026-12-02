@@ -4,6 +4,7 @@ import { systemClock } from "./clock";
 import { randomIds } from "./ids";
 import { createSmtpMailer } from "./mailer/smtpMailer";
 import { createTelegramSender } from "./notify/telegram";
+import { effectiveAccess } from "../modules/auth/permissions";
 import type { ReminderEnv } from "./reminderRunner";
 import { createSupabaseRepositories } from "../repositories/supabase/createSupabaseRepositories";
 
@@ -33,8 +34,8 @@ export function serverHrApp() {
     },
     lookupPermissions: async (userId: string) => {
       if (!admin) return null;
-      const { data } = await admin.from("profiles").select("permissions").eq("id", userId).maybeSingle();
-      return data?.permissions ?? null;
+      const { data } = await admin.from("profiles").select("role, permissions, positions").eq("id", userId).maybeSingle();
+      return data ? effectiveAccess(data.role as string, data.permissions, data.positions as string[] | null) : null;
     },
   };
 }

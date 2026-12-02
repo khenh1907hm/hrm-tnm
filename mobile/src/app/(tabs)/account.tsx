@@ -7,6 +7,7 @@ import { GridBackground } from "@/components/GridBackground";
 import { NotificationBell } from "@/components/NotificationBell";
 import { Card, FadeSlide, Screen } from "@/components/Screen";
 import { useAuth } from "@/lib/auth";
+import { positionsText, useFeatures } from "@/lib/roleFeatures";
 import { Columns } from "@/lib/layout";
 import { colors, fonts, gradients, radius, type Tone } from "@/lib/theme";
 
@@ -23,6 +24,7 @@ function Row({ icon, tone, label, value }: { icon: IconName; tone: Tone; label: 
 
 export default function AccountScreen() {
   const { session, role, signOut } = useAuth();
+  const mine = useFeatures();
   const email = session?.user.email ?? "";
   const initials = email.split("@")[0]?.slice(0, 2).toUpperCase() ?? "";
   return (
@@ -43,6 +45,7 @@ export default function AccountScreen() {
         <Card>
           <Row icon="user" tone="navy" label="Tài khoản đăng nhập" value={email} />
           <Row icon="shield" tone="orange" label="Vai trò" value={role ? ROLE_LABEL[role] ?? role : "—"} />
+          {mine?.positions.length ? <Row icon="check" tone="rose" label="Chức danh" value={positionsText(mine.positions)} /> : null}
           <Row icon="lock" tone="sky" label="Đăng nhập" value="Mỗi tài khoản chỉ dùng một nơi, tối đa 24 giờ" />
         </Card>
       </FadeSlide>

@@ -4,7 +4,9 @@ import type { BulkWorkerResult } from "../../lib/accountAdmin";
 import { useEffect, useState } from "react";
 import { ACCOUNT_ROLES, ACCOUNT_ROLE_LABELS, MIN_PASSWORD_LENGTH, type Account, type AccountRole } from "../../lib/accountAdmin";
 import { getSupabaseClient } from "../../lib/supabase/client";
-import { ACCESS_ITEMS, ACCESS_KEYS, defaultAccess, effectiveAccess, normalizeAccess, toggleAccess, type AccessKey, type Actor, type ActorRole } from "../../modules/auth/permissions";
+import { ACCESS_ITEMS, ACCESS_KEYS, defaultAccess, effectiveAccess, normalizeAccess, positionAccess, toggleAccess, type AccessKey, type Actor, type ActorRole } from "../../modules/auth/permissions";
+import { COMPANY_ROLES, COMPANY_ROLE_LABELS, type CompanyRole } from "../../modules/purchases/companyRoles";
+import { approvalSettings, saveApprovalSettings, type ApprovalSettings } from "./accountApi";
 import { normalizeText } from "../../lib/text";
 import type { SetNotice } from "./shared";
 import { EmployeePicker } from "./projects/ProjectsPage";
@@ -26,8 +28,9 @@ const sameAccess = (a: readonly AccessKey[], b: readonly AccessKey[]) => a.lengt
 function accessSummary(account: Account): string {
   if (account.role === "admin") return "Toàn quyền";
   if (account.role === "pending") return "Chưa có quyền";
-  if (!account.permissions) return "Theo vai trò";
-  return `Tùy chỉnh · ${effectiveAccess(account.role, account.permissions).length}/${ACCESS_KEYS.length} mục`;
+  const total = `${effectiveAccess(account.role, account.permissions, account.positions).length}/${ACCESS_KEYS.length} mục`;
+  if (!account.permissions) return account.positions?.length ? `Theo chức danh · ${total}` : "Theo vai trò";
+  return `Tùy chỉnh · ${total}`;
 }
 
 const DEMO_ACCOUNT_BASE = { createdAt: "2026-10-01T02:00:00Z", lastSignInAt: null, locked: false, employeeId: null, employeeLabel: null };
@@ -141,6 +144,7 @@ export function AccountsView(props: { actor: Actor; mode: "demo" | "live"; setNo
                     onChange={(event) => { const role = event.target.value as AccountRole; void change(account, { role }, `${account.email}: vai trò mới là ${ACCOUNT_ROLE_LABELS[role]}.`); }}>
                     {ACCOUNT_ROLES.map((role) => <option key={role} value={role}>{ACCOUNT_ROLE_LABELS[role]}</option>)}
                   </select>
+                  {account.positions?.length ? <small className="muted" style={{ display: "block" }}>{account.positions.map((key) => COMPANY_ROLE_LABELS[key as CompanyRole] ?? key).join(" + ")}</small> : null}
                 </td>
                 <td className="nowrap">
                   {account.role === "admin" || account.role === "pending"
@@ -155,7 +159,7 @@ export function AccountsView(props: { actor: Actor; mode: "demo" | "live"; setNo
                 <td className="nowrap">{account.lastSignInAt ? TIME_FORMAT.format(new Date(account.lastSignInAt)) : <span className="muted">Chưa đăng nhập</span>}</td>
                 <td>{account.locked ? <span className="pill bad">Đã khóa</span> : <span className="pill ok">Hoạt động</span>}</td>
                 <td className="accounts-actions">
-                  {demo && !self && account.role !== "admin" && props.onPreviewActor && <button type="button" className="button" onClick={() => props.onPreviewActor?.({ id: account.id, role: account.role as ActorRole, access: effectiveAccess(account.role, account.permissions) })}><Eye className="ico" size={15} aria-hidden="true" /> Xem thử</button>}
+                  {demo && !self && account.role !== "admin" && props.onPreviewActor && <button type="button" className="button" onClick={() => props.onPreviewActor?.({ id: account.id, role: account.role as ActorRole, access: effectiveAccess(account.role, account.permissions, account.positions) })}><Eye className="ico" size={15} aria-hidden="true" /> Xem thử</button>}
                   <button type="button" className="button" disabled={busy} onClick={() => setResetting(account)}><KeyRound className="ico" size={15} aria-hidden="true" /> Đặt lại mật khẩu</button>
                   {!self && (account.locked
                     ? <button type="button" className="button" disabled={busy} onClick={() => void change(account, { locked: false }, `Đã mở khóa ${account.email}.`)}><LockOpen className="ico" size={15} aria-hidden="true" /> Mở khóa</button>
@@ -182,7 +186,7 @@ export function AccountsView(props: { actor: Actor; mode: "demo" | "live"; setNo
       <dl>{ACCOUNT_ROLES.map((role) => <div key={role}><dt>{ACCOUNT_ROLE_LABELS[role]}</dt><dd>{ROLE_HINTS[role]}</dd></div>)}</dl>
     </section>
     {creating && <CreateAccountModal onClose={() => setCreating(false)} onCreated={(account) => { setAccounts((current) => [...(current ?? []), account].sort((a, b) => a.email.localeCompare(b.email))); setCreating(false); setNotice(`Đã tạo tài khoản ${account.email}. Gửi email và mật khẩu cho người dùng.`); }} />}
-    {granting && <AccessModal account={granting} onClose={() => setGranting(null)} onSave={async (permissions) => { if (await change(granting, { permissions }, `Đã cập nhật quyền của ${granting.email}. Người này tải lại trang hoặc quay lại tab là có hiệu lực.`)) setGranting(null); }} />}
+    {granting && <AccessModal account={granting} live={!demo} onPositions={() => setAttempt((value) => value + 1)} onError={setNotice} onClose={() => setGranting(null)} onSave={async (permissions) => { if (await change(granting, { permissions }, `Đã cập nhật quyền của ${granting.email}. Người này tải lại trang hoặc quay lại tab là có hiệu lực.`)) setGranting(null); }} />}
     {bulk && <BulkWorkersModal employees={props.employees ?? null} linkedIds={new Set((accounts ?? []).map((item) => item.employeeId).filter((id): id is string => Boolean(id)))} onClose={() => setBulk(false)} onDone={() => setAttempt((value) => value + 1)} />}
     {linking && <LinkEmployeeModal account={linking} employees={props.employees ?? null} onClose={() => setLinking(null)} onSave={async (option) => {
       if (await change(linking, { employeeId: option?.id ?? null, employeeLabel: option ? `${option.code} · ${option.name}` : null }, option ? `Đã liên kết ${linking.email} với ${option.code} · ${option.name}.` : `Đã gỡ liên kết hồ sơ của ${linking.email}.`)) setLinking(null);
@@ -253,8 +257,33 @@ const ACCESS_PRESETS: readonly { label: string; hint: string; keys: readonly Acc
 ];
 
 /** Chọn từng mục quyền cho một người; khớp đúng mặc định của vai trò thì lưu là "Theo vai trò". */
-function AccessModal(props: { account: Account; onClose: () => void; onSave: (permissions: AccessKey[] | null) => Promise<void> }) {
+function AccessModal(props: { account: Account; live: boolean; onClose: () => void; onSave: (permissions: AccessKey[] | null) => Promise<void>; onPositions: () => void; onError: (message: string) => void }) {
   const { account } = props;
+  const [settings, setSettings] = useState<ApprovalSettings | null>(null);
+  const [positions, setPositions] = useState<string[]>(account.positions ?? []);
+  const employeeId = account.employeeId;
+  useEffect(() => {
+    if (!props.live || !employeeId) return;
+    let active = true;
+    void approvalSettings().then((value) => { if (active) { setSettings(value); setPositions(COMPANY_ROLES.filter((role) => value.departments[role.key]?.includes(employeeId)).map((role) => role.key)); } }, () => undefined);
+    return () => { active = false; };
+  }, [props.live, employeeId]);
+  const locked = positionAccess(positions);
+  /** Lưu chức danh: đọc lại danh sách mới nhất rồi chỉ thêm / bớt đúng người này. */
+  const savePositions = async () => {
+    if (!settings || !employeeId) return;
+    const current = await approvalSettings();
+    const departments = { ...current.departments };
+    let changed = false;
+    for (const role of COMPANY_ROLES) {
+      const list = departments[role.key] ?? [];
+      const want = positions.includes(role.key);
+      if (want === list.includes(employeeId)) continue;
+      departments[role.key] = want ? [...list, employeeId] : list.filter((id) => id !== employeeId);
+      changed = true;
+    }
+    if (changed) { await saveApprovalSettings(departments, current.modes); props.onPositions(); }
+  };
   const roleDefault = defaultAccess(account.role);
   const [selected, setSelected] = useState<AccessKey[]>(() => [...effectiveAccess(account.role, account.permissions)]);
   const [busy, setBusy] = useState(false);
@@ -262,23 +291,34 @@ function AccessModal(props: { account: Account; onClose: () => void; onSave: (pe
   return <ModalShell title={`Chọn quyền · ${account.fullName || account.email}`} wide onClose={props.onClose} footer={<>
     <button type="button" className="button access-reset" disabled={followsRole} onClick={() => setSelected([...roleDefault])}>Về mặc định của vai trò</button>
     <button type="button" className="button" onClick={props.onClose}>Hủy</button>
-    <button type="button" className="button primary" disabled={busy} onClick={() => { setBusy(true); void props.onSave(followsRole ? null : selected).finally(() => setBusy(false)); }}>{busy ? "Đang lưu…" : "Lưu quyền"}</button>
+    <button type="button" className="button primary" disabled={busy} onClick={() => { setBusy(true); void savePositions().then(() => props.onSave(followsRole ? null : selected), (failure: unknown) => props.onError(failure instanceof Error ? failure.message : "Không lưu được chức danh.")).finally(() => setBusy(false)); }}>{busy ? "Đang lưu…" : "Lưu quyền"}</button>
   </>}>
     <p className="muted">Vai trò <b>{ACCOUNT_ROLE_LABELS[account.role]}</b> giữ nguyên. Tick thêm để người này làm được việc của bộ phận khác, bỏ tick để thu lại. Quản trị tài khoản và Nhật ký luôn chỉ dành cho Admin; Kho Skill AI luôn mở cho mọi người.</p>
+    <fieldset className="access-group">
+      <legend>Chức danh công ty <small className="muted">(một người giữ nhiều chức danh được, quyền cộng dồn)</small></legend>
+      {!employeeId ? <p className="muted">Liên kết hồ sơ nhân sự trước rồi mới gán chức danh.</p> : !settings ? <p className="muted">{props.live ? "Đang tải chức danh…" : "Bản demo không gán chức danh."}</p>
+        : COMPANY_ROLES.map((role) => {
+          const full = Boolean(role.max && (settings.departments[role.key] ?? []).filter((id) => id !== employeeId).length >= role.max);
+          return <label className="access-item" key={role.key}>
+            <input type="checkbox" checked={positions.includes(role.key)} disabled={full} onChange={(event) => setPositions((current) => event.target.checked ? [...current, role.key] : current.filter((key) => key !== role.key))} />
+            <span><b>{role.label}</b><small>{role.hint}{full ? " (đã có người giữ)" : ""}</small></span>
+          </label>;
+        })}
+    </fieldset>
     <div className="access-presets">
       <b>Mẫu nhanh theo công việc:</b>
       <div className="button-row">{ACCESS_PRESETS.map((preset) => <button key={preset.label} type="button" className="button" title={preset.hint} onClick={() => setSelected(normalizeAccess([...preset.keys]))}>{preset.label}</button>)}</div>
     </div>
     {ACCESS_GROUPS.map((group) => {
       const keys = ACCESS_ITEMS.filter((item) => item.group === group).map((item) => item.key);
-      const on = keys.filter((key) => selected.includes(key)).length;
+      const on = keys.filter((key) => selected.includes(key) || locked.includes(key)).length;
       return <fieldset className="access-group" key={group}>
       <legend>{group} <small className="muted">({on}/{keys.length})</small>
         <button type="button" className="link-button" style={{ marginLeft: 8 }} onClick={() => setSelected((current) => on === keys.length ? keys.reduce((list, key) => toggleAccess(list, key, false), current) : normalizeAccess([...current, ...keys]))}>{on === keys.length ? "Bỏ cả nhóm" : "Chọn cả nhóm"}</button>
       </legend>
       {ACCESS_ITEMS.filter((item) => item.group === group).map((item) => <label className="access-item" key={item.key}>
-        <input type="checkbox" checked={selected.includes(item.key)} onChange={(event) => setSelected((current) => toggleAccess(current, item.key, event.target.checked))} />
-        <span><b>{item.label}</b><small>{item.hint}</small></span>
+        <input type="checkbox" checked={selected.includes(item.key) || locked.includes(item.key)} disabled={locked.includes(item.key)} onChange={(event) => setSelected((current) => toggleAccess(current, item.key, event.target.checked))} />
+        <span><b>{item.label}</b><small>{item.hint}{locked.includes(item.key) ? " · Có sẵn theo chức danh" : ""}</small></span>
       </label>)}
     </fieldset>;
     })}

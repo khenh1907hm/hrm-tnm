@@ -1,0 +1,276 @@
+import * as ImagePicker from "expo-image-picker";
+import { router } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { NumberField, TextField } from "@/components/Fields";
+import { FormPopup, type PopupState } from "@/components/FormPopup";
+import { GradientButton, SecondaryButton } from "@/components/GradientButton";
+import { LogoLoader } from "@/components/LogoLoader";
+import { Card, Screen } from "@/components/Screen";
+import { useToast } from "@/components/Toast";
+import { dmy } from "@/lib/dates";
+import { errorText } from "@/lib/errors";
+import {
+  canPickFiles, collectDocs, FILE_KINDS, loadFiles, loadTasks, pay, PAY_LABEL, pickFiles, receive, STATUS_LABEL, stockIn, uploadFile, uploadPhoto,
+  type OrderFile, type OrderTask, type TaskOrder, type TaskPayment,
+} from "@/lib/orders";
+import { useFeatures, type FeatureKey } from "@/lib/roleFeatures";
+import { colors, fonts, radius, space, text } from "@/lib/theme";
+
+/** Nhóm việc trên màn hình: chức năng nào bật thì thấy việc đó (quyền thật vẫn do máy chủ kiểm tra). */
+const GROUPS: { key: FeatureKey; label: string; tasks: OrderTask[] }[] = [
+  { key: "docs", label: "Chứng từ, QA/QC", tasks: ["upload", "docs"] },
+  { key: "receive", label: "Nhận hàng", tasks: ["receive"] },
+  { key: "stock", label: "Nhập kho", tasks: ["stock"] },
+  { key: "pay", label: "Thực hiện chi", tasks: ["pay"] },
+];
+const vnd = (value: number) => `${value.toLocaleString("vi-VN")} đ`;
+
+type Job = { title: string; lines: { label: string; value: string }[]; confirm: string; done: string; work: () => Promise<void> };
+type Run = (job: Job) => void;
+
+function Check({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.check} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+      <View style={[styles.box, on && styles.boxOn]}>{on ? <Text style={styles.tick}>✓</Text> : null}</View>
+      <Text style={styles.checkText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function DocsForm({ order, canCollect, run }: { order: TaskOrder; canCollect: boolean; run: Run }) {
+  const toast = useToast();
+  const [kind, setKind] = useState<string>("quality");
+  const [files, setFiles] = useState<OrderFile[] | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const reload = useCallback(() => { void loadFiles(order.id).then(setFiles, () => setFiles([])); }, [order.id]);
+  useEffect(reload, [reload]);
+  const countOf = (key: string) => files?.filter((f) => f.kind === key).length ?? 0;
+  const send = async (work: () => Promise<number>) => {
+    try {
+      const count = await work();
+      if (count) { toast(`Đã tải lên ${count} tệp.`, "ok"); reload(); }
+    } catch (error) { toast(errorText(error), "err"); } finally { setBusy(null); }
+  };
+  const photos = (source: "camera" | "library") => send(async () => {
+    const permission = source === "camera" ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) { toast("Hãy cho phép app dùng camera / thư viện ảnh.", "warn"); return 0; }
+    const result = source === "camera"
+      ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.9 })
+      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: 8, quality: 0.9 });
+    if (result.canceled) return 0;
+    for (const [index, asset] of result.assets.entries()) {
+      setBusy(`Đang tải ${index + 1}/${result.assets.length}…`);
+      await uploadPhoto(order.id, kind, asset, index);
+    }
+    return result.assets.length;
+  });
+  const documents = () => send(async () => {
+    const picked = await pickFiles();
+    for (const [index, file] of picked.entries()) {
+      setBusy(`Đang tải ${index + 1}/${picked.length}…`);
+      await uploadFile(order.id, kind, file);
+    }
+    return picked.length;
+  });
+  return (
+    <View style={styles.form}>
+      <View style={styles.chips}>{FILE_KINDS.map((item) => (
+        <Pressable key={item.kind} onPress={() => setKind(item.kind)} style={[styles.chip, kind === item.kind && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: kind === item.kind }}>
+          <Text style={[styles.chipText, kind === item.kind && styles.chipTextOn]}>{item.label} ({countOf(item.kind)})</Text>
+        </Pressable>
+      ))}</View>
+      {files?.filter((f) => f.kind === kind).map((f) => (
+        <Pressable key={f.id} onPress={() => { if (f.url) void Linking.openURL(f.url); }} accessibilityRole="link"><Text style={styles.file} numberOfLines={1}>📄 {f.name}</Text></Pressable>
+      ))}
+      {busy ? <Text style={styles.note}>{busy}</Text> : (
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}><SecondaryButton label="Chụp ảnh" onPress={() => void photos("camera")} /></View>
+          <View style={{ flex: 1 }}><SecondaryButton label={canPickFiles ? "Ảnh / PDF" : "Chọn ảnh"} onPress={() => void (canPickFiles ? documents() : photos("library"))} /></View>
+        </View>
+      )}
+      {canCollect ? <>
+        <TextField label="Ghi chú chứng từ" value={note} onChange={setNote} placeholder="vd: HĐ GTGT số…, CO/CQ, BBGN" />
+        <GradientButton label="Đã thu đủ chứng từ" onPress={() => run({
+          title: "Đã thu đủ chứng từ?", confirm: "Xác nhận đủ", done: "Đã ghi nhận đủ chứng từ.", work: () => collectDocs(order.id, note),
+          lines: [{ label: "Đơn", value: order.code }, { label: "CO/CQ, QA/QC", value: `${countOf("quality")} tệp` }, { label: "Hóa đơn, chứng từ", value: `${countOf("docs")} tệp` }],
+        })} />
+      </> : <Text style={styles.note}>{order.docsDone ? "Đơn đã thu đủ chứng từ." : "Tải tệp NCC gửi; người lập đơn sẽ bấm “Đã thu đủ chứng từ”."}</Text>}
+    </View>
+  );
+}
+
+function ReceiveForm({ order, run }: { order: TaskOrder; run: Run }) {
+  const toast = useToast();
+  const [qty, setQty] = useState<Record<string, { got: number | null; ok: number | null }>>(() => Object.fromEntries(order.items.map((i) => [i.id, { got: i.quantity, ok: i.quantity }])));
+  const [recordNo, setRecordNo] = useState("");
+  const [signed, setSigned] = useState(false);
+  const [note, setNote] = useState("");
+  const submit = () => {
+    if (order.usesChain && (!recordNo.trim() || !signed)) { toast("Nhập số biên bản giao nhận và tick hai bên đã ký.", "err"); return; }
+    const lines = order.items.map((i) => ({ id: i.id, qty: qty[i.id]?.got ?? 0, accepted: Math.min(qty[i.id]?.ok ?? 0, qty[i.id]?.got ?? 0) }));
+    const off = order.items.filter((i, index) => lines[index]!.accepted !== i.quantity).length;
+    run({
+      title: "Ghi nhận nhận hàng?", confirm: "Nhận hàng", done: "Đã ghi nhận hàng và kết quả kiểm đếm.", work: () => receive(order.id, lines, note, recordNo, signed),
+      lines: [{ label: "Đơn", value: order.code }, { label: "Dòng hàng", value: `${lines.length}${off ? `, ${off} dòng khác số đặt` : ", đủ số đặt"}` }, ...(recordNo.trim() ? [{ label: "Biên bản", value: recordNo.trim() }] : [])],
+    });
+  };
+  return (
+    <View style={styles.form}>
+      <Text style={styles.note}>{order.qualityFiles ? `Đã có ${order.qualityFiles} tệp CO/CQ, QA/QC.` : "Chưa có CO/CQ, QA/QC của lô hàng."}</Text>
+      {order.items.map((i) => (
+        <View key={i.id} style={styles.item}>
+          <Text style={styles.itemName}>{i.name}{i.spec ? ` · ${i.spec}` : ""}</Text>
+          <Text style={styles.note}>Đặt {i.quantity.toLocaleString("vi-VN")} {i.unit}</Text>
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}><NumberField label="Nhận" value={qty[i.id]?.got ?? null} onChange={(v) => setQty((c) => ({ ...c, [i.id]: { got: v, ok: c[i.id]?.ok === c[i.id]?.got ? v : c[i.id]?.ok ?? v } }))} /></View>
+            <View style={{ flex: 1 }}><NumberField label="Đạt" accent value={qty[i.id]?.ok ?? null} onChange={(v) => setQty((c) => ({ ...c, [i.id]: { got: c[i.id]?.got ?? null, ok: v } }))} /></View>
+          </View>
+        </View>
+      ))}
+      <TextField label={`Số biên bản giao nhận${order.usesChain ? " (bắt buộc)" : ""}`} value={recordNo} onChange={setRecordNo} placeholder="vd: BBGN-01" />
+      <Check on={signed} label="Biên bản đã có chữ ký hai bên" onPress={() => setSigned(!signed)} />
+      <TextField label="Ghi chú" value={note} onChange={setNote} placeholder="vd: thiếu 2 cái, móp 1 cái" />
+      <GradientButton label="Nhận hàng, kiểm đếm" onPress={submit} />
+    </View>
+  );
+}
+
+function StockForm({ order, run }: { order: TaskOrder; run: Run }) {
+  const [receiptNo, setReceiptNo] = useState("");
+  const [place, setPlace] = useState("");
+  const [note, setNote] = useState("");
+  return (
+    <View style={styles.form}>
+      <Text style={[styles.note, !order.qualityFiles && { color: colors.warn }]}>
+        {order.qualityFiles ? `Đã có ${order.qualityFiles} tệp CO/CQ, QA/QC.` : "Chưa có CO/CQ, QA/QC: nên xin người lập đơn tải lên trước khi nhập kho (vẫn nhập kho được)."}
+      </Text>
+      <TextField label="Số phiếu nhập kho" value={receiptNo} onChange={setReceiptNo} placeholder="Để trống: tự đánh số" />
+      <TextField label="Kho / vị trí" value={place} onChange={setPlace} placeholder="vd: Kho công trường, kệ A2" />
+      <TextField label="Ghi chú" value={note} onChange={setNote} />
+      <GradientButton label="Nhập kho" onPress={() => run({
+        title: "Nhập kho đơn này?", confirm: "Nhập kho", done: "Đã nhập kho.", work: () => stockIn(order.id, receiptNo, place, note),
+        lines: [{ label: "Đơn", value: order.code }, { label: "CO/CQ, QA/QC", value: `${order.qualityFiles} tệp` }, ...(place.trim() ? [{ label: "Vị trí", value: place.trim() }] : [])],
+      })} />
+    </View>
+  );
+}
+
+function PayForm({ order, run }: { order: TaskOrder; run: Run }) {
+  const [method, setMethod] = useState("Chuyển khoản");
+  const ask = (p: TaskPayment) => run({
+    title: "Xác nhận đã chi?", confirm: "Đã chi", done: "Đã ghi nhận chi.", work: () => pay(p.id, method),
+    lines: [{ label: "Đề nghị", value: `${p.rfp} · ${PAY_LABEL[p.kind] ?? p.kind}` }, { label: "Số tiền", value: vnd(p.amount) }, { label: "Trả cho", value: p.payee || order.supplier || "—" }, { label: "Hình thức", value: method }],
+  });
+  return (
+    <View style={styles.form}>
+      <TextField label="Hình thức chi" value={method} onChange={setMethod} placeholder="vd: Chuyển khoản, tiền mặt" />
+      {order.payments.map((p) => (
+        <View key={p.id} style={styles.item}>
+          <Text style={styles.itemName}>{p.rfp} · {PAY_LABEL[p.kind] ?? p.kind}</Text>
+          <Text style={styles.money}>{vnd(p.amount)}</Text>
+          <Text style={styles.note}>Trả cho {p.payee || order.supplier || "—"}</Text>
+          <GradientButton label="Ghi nhận đã chi" onPress={() => ask(p)} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** MUA HÀNG trên điện thoại theo vai trò: chứng từ QA/QC làm trước, nhận hàng, nhập kho, thực hiện chi. */
+export default function OrdersScreen() {
+  const mine = useFeatures();
+  const [orders, setOrders] = useState<TaskOrder[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [picked, setPicked] = useState<FeatureKey | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [job, setJob] = useState<Job | null>(null);
+  const [popup, setPopup] = useState<PopupState>(null);
+
+  const load = useCallback(async () => {
+    setRefreshing(true);
+    try { setOrders(await loadTasks()); setProblem(null); } catch (error) { setProblem(errorText(error)); setOrders((current) => current ?? []); } finally { setRefreshing(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const groups = GROUPS.filter((g) => mine?.features.includes(g.key));
+  const ordersOf = (group: (typeof GROUPS)[number]) => (orders ?? []).filter((o) => o.tasks.some((t) => group.tasks.includes(t)));
+  // Mở sẵn nhóm đang có việc phải làm (nhóm chứng từ chỉ khi các nhóm khác trống)
+  const active = groups.find((g) => g.key === picked) ?? groups.find((g) => g.key !== "docs" && ordersOf(g).length > 0) ?? groups[0] ?? null;
+  const list = active ? ordersOf(active) : [];
+
+  const run: Run = (next) => { setJob(next); setPopup({ kind: "confirm", title: next.title, lines: next.lines, confirmLabel: next.confirm }); };
+  const confirm = async () => {
+    if (!job) return;
+    setPopup({ kind: "busy", title: "Đang lưu…" });
+    try {
+      await job.work();
+      setPopup({ kind: "success", title: "Xong", message: job.done, actionLabel: "Đóng" });
+      setOpen(null);
+      void load();
+    } catch (error) { setPopup({ kind: "error", title: "Chưa lưu được", message: errorText(error) }); }
+  };
+
+  return (
+    <Screen title="Mua hàng" subtitle="Chứng từ · Nhận hàng · Nhập kho · Chi" refreshing={refreshing} onRefresh={() => void load()} onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
+      {orders === null || mine === null ? <View style={styles.center}><LogoLoader size={64} stroke={4} variant="light" /></View> : <>
+        <View style={styles.chips}>
+          {groups.map((g) => (
+            <Pressable key={g.key} onPress={() => { setPicked(g.key); setOpen(null); }} style={[styles.chip, active?.key === g.key && styles.chipOn]} accessibilityRole="tab" accessibilityState={{ selected: active?.key === g.key }}>
+              <Text style={[styles.chipText, active?.key === g.key && styles.chipTextOn]}>{g.label} ({ordersOf(g).length})</Text>
+            </Pressable>
+          ))}
+        </View>
+        {!list.length ? <Card><Text style={styles.note}>{problem ?? (groups.length ? "Không có đơn nào chờ ở mục này." : "Chức danh của bạn chưa được bật mục mua hàng nào.")}</Text></Card> : null}
+        {list.map((order) => {
+          const expanded = open === order.id;
+          return (
+            <Card key={order.id} style={styles.card}>
+              <Pressable onPress={() => setOpen(expanded ? null : order.id)} accessibilityRole="button" accessibilityState={{ expanded }}>
+                <View style={styles.row}>
+                  <Text style={styles.code} numberOfLines={1}>{order.code}</Text>
+                  <Text style={styles.badge}>{STATUS_LABEL[order.status] ?? order.status}</Text>
+                </View>
+                <Text style={styles.title} numberOfLines={2}>{order.title}</Text>
+                <Text style={styles.note}>{[order.projectCode, order.supplier, order.expected ? `giao ${dmy(order.expected)}` : ""].filter(Boolean).join(" · ")}</Text>
+                <Text style={styles.note}>CO/CQ: {order.qualityFiles} tệp · Chứng từ: {order.docsFiles} tệp{order.docsDone ? " · Đã đủ chứng từ" : ""}</Text>
+              </Pressable>
+              {expanded && active?.key === "docs" ? <DocsForm order={order} canCollect={order.tasks.includes("docs")} run={run} /> : null}
+              {expanded && active?.key === "receive" ? <ReceiveForm order={order} run={run} /> : null}
+              {expanded && active?.key === "stock" ? <StockForm order={order} run={run} /> : null}
+              {expanded && active?.key === "pay" ? <PayForm order={order} run={run} /> : null}
+            </Card>
+          );
+        })}
+      </>}
+      <FormPopup state={popup} onConfirm={() => void confirm()} onCancel={() => setPopup(null)} onDone={() => setPopup(null)} onRetry={() => void confirm()} />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { alignItems: "center", paddingVertical: space.xl },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
+  chip: { paddingHorizontal: space.sm, height: 40, justifyContent: "center", borderRadius: radius.pill, backgroundColor: "#fff", borderWidth: 1, borderColor: colors.line },
+  chipOn: { backgroundColor: colors.navy, borderColor: colors.navy },
+  chipText: { fontFamily: fonts.bold, fontSize: text.caption, color: colors.navy },
+  chipTextOn: { color: "#fff" },
+  card: { gap: space.sm },
+  row: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  code: { flex: 1, fontFamily: fonts.black, fontSize: text.small, color: colors.skyDeep },
+  badge: { fontFamily: fonts.bold, fontSize: 11, color: colors.skyDeep, backgroundColor: colors.skyTint, borderRadius: radius.pill, paddingHorizontal: space.xs, paddingVertical: 2, overflow: "hidden" },
+  title: { fontFamily: fonts.bold, fontSize: text.body, lineHeight: 22, color: colors.navy },
+  note: { fontFamily: fonts.medium, fontSize: text.caption, lineHeight: 18, color: colors.muted },
+  form: { gap: space.sm, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space.sm },
+  item: { gap: space.xs, padding: space.sm, borderRadius: radius.control, backgroundColor: colors.bg },
+  itemName: { fontFamily: fonts.bold, fontSize: text.small, lineHeight: 20, color: colors.navy },
+  money: { fontFamily: fonts.black, fontSize: text.title, color: colors.navy },
+  file: { fontFamily: fonts.semibold, fontSize: text.small, lineHeight: 24, color: colors.skyDeep },
+  check: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: 40 },
+  box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.faint, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
+  boxOn: { backgroundColor: colors.skyDeep, borderColor: colors.skyDeep },
+  tick: { color: "#fff", fontFamily: fonts.black, fontSize: 14, lineHeight: 18 },
+  checkText: { flex: 1, fontFamily: fonts.medium, fontSize: text.small, color: colors.navy },
+});

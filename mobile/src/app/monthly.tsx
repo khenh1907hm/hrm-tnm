@@ -3,20 +3,22 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { AppIcon, type IconName } from "@/components/AppIcon";
 import { Card, Screen } from "@/components/Screen";
 import { useToast } from "@/components/Toast";
+import { useFeatures, type FeatureKey } from "@/lib/roleFeatures";
 import { colors, fonts, type Tone } from "@/lib/theme";
 
-const ITEMS: { icon: IconName; tone: Tone; title: string; sub: string; href?: Href }[] = [
-  { icon: "shield", tone: "rose", title: "Báo cáo công trình", sub: "Sếp kiểm tra công trường: chụp lỗi, khoanh, giao trưởng dự án sửa", href: "/inspection" as Href },
-  { icon: "box", tone: "sky", title: "Báo cáo thiết bị", sub: "Kiểm tra dụng cụ, máy điện hằng tháng (chọn thiết bị có sẵn)", href: "/tool-check" as Href },
+const ITEMS: { icon: IconName; tone: Tone; title: string; sub: string; href?: Href; feature?: FeatureKey }[] = [
+  { icon: "shield", tone: "rose", title: "Báo cáo công trình", sub: "Sếp kiểm tra công trường: chụp lỗi, khoanh, giao trưởng dự án sửa", href: "/inspection" as Href, feature: "inspection" },
+  { icon: "box", tone: "sky", title: "Báo cáo thiết bị", sub: "Kiểm tra dụng cụ, máy điện hằng tháng (chọn thiết bị có sẵn)", href: "/tool-check" as Href, feature: "tool_check" },
   { icon: "report", tone: "orange", title: "Báo cáo tháng (PowerPoint)", sub: "Gộp các mục thành file PowerPoint, đang chuẩn bị" },
 ];
 
 /** BÁO CÁO HẰNG THÁNG: Báo cáo công trình, Báo cáo thiết bị; sau này gộp lại thành file PowerPoint. */
 export default function MonthlyScreen() {
   const toast = useToast();
+  const mine = useFeatures();
   return (
     <Screen title="Báo cáo hằng tháng" subtitle="Công trình · Thiết bị · Báo cáo tháng" onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
-      {ITEMS.map((item) => (
+      {ITEMS.filter((item) => !item.feature || mine?.features.includes(item.feature)).map((item) => (
         <Pressable key={item.title} onPress={() => (item.href ? router.push(item.href) : toast(`${item.title}: đang chuẩn bị, sẽ có trong bản sau.`, "ok"))} accessibilityRole="button">
           <Card style={styles.card}>
             <AppIcon name={item.icon} tone={item.tone} />

@@ -140,6 +140,13 @@ export async function approvalSettings(): Promise<ApprovalSettings> {
 export async function saveApprovalSettings(departments: Record<string, string[]>, modes: ApprovalModes) {
   await rpc("approval_settings_save", { p_departments: departments, p_modes: modes });
 }
+/** Chức năng, báo cáo trên app điện thoại của từng chức danh (Admin, Giám đốc chỉnh). */
+export async function mobileFeaturesConfig(): Promise<Record<string, string[]>> {
+  return ((await rpc("mobile_features_config")) ?? {}) as Record<string, string[]>;
+}
+export async function saveMobileFeatures(config: Record<string, string[]>) {
+  await rpc("mobile_features_save", { p_config: config });
+}
 /** Phòng ban phụ trách từng giai đoạn đơn hàng (đã gộp mặc định). */
 export async function stageDepartmentsSettings(): Promise<StageDepartments> {
   return mergeStageDepartments((await rpc("purchase_stage_departments")) as Record<string, string> | null);

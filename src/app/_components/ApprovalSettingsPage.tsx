@@ -6,6 +6,7 @@ import { COMPANY_ROLES, DEFAULT_PROJECT_ROLES, type CompanyRole } from "../../mo
 import type { AssignableStage } from "../../modules/purchases/flow";
 import { approvalSettings, companyApprovalSettings, saveApprovalSettings, saveStageDepartments, stageDepartmentsSettings, type ApprovalBlock, type ApprovalModes, type CompanyApprovalSettings, type TreeDocType } from "./accountApi";
 import { CompanyTreeEditor } from "./CompanyTreeEditor";
+import { MobileFeaturesEditor } from "./MobileFeaturesEditor";
 import { EmployeePicker } from "./projects/ProjectsPage";
 import { ModePicker, OrderedPeople } from "./projects/ProjectApproversPanel";
 import { errorMessage, type EmployeeSource } from "./projects/projectShared";
@@ -141,6 +142,8 @@ export function ApprovalSettingsPage(props: { live: boolean; employees: Employee
 
       <StageDepartmentsEditor canEdit load={loadStages} save={saveStageDepartments} setNotice={props.setNotice}
         tree={(stage) => { const item = STAGE_TREE[stage]; return item ? { title: item.title, render: () => treeEditor(item.docType, item.title) } : null; }} />
+
+      <MobileFeaturesEditor setNotice={props.setNotice} />
 
       <section className="panel pj-section" aria-labelledby="forms-title">
         <h2 id="forms-title"><FileStack className="ico" size={18} aria-hidden="true" /> Cây duyệt các phiếu khác</h2>

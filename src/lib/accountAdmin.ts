@@ -12,6 +12,8 @@ export const ACCOUNT_ROLE_LABELS: Record<AccountRole, string> = { admin: "Admin"
 export type Account = { id: string; email: string; fullName: string; role: AccountRole; createdAt: string; lastSignInAt: string | null; locked: boolean;
   /** Các mục quyền Admin đã tick riêng; null là dùng mặc định của vai trò. */
   permissions: AccessKey[] | null;
+  /** Chức danh công ty đang giữ (tính từ hồ sơ liên kết), kèm quyền mặc định của chức danh. */
+  positions?: string[];
   /** Hồ sơ nhân sự gắn với tài khoản (quyết định vai trò trong từng dự án); employeeLabel = "mã · họ tên" để hiển thị. */
   employeeId: string | null; employeeLabel: string | null };
 export type NewAccount = { email: string; password: string; fullName: string; role: AccountRole };

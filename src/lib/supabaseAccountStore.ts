@@ -5,7 +5,7 @@ import { normalizeAccess } from "../modules/auth/permissions";
 
 /** Khóa "vĩnh viễn" (100 năm) theo cách Supabase Auth hiểu ban_duration. */
 const LOCK_DURATION = "876000h";
-type ProfileRow = { id: string; role: string; full_name: string; permissions: string[] | null; employee_id?: string | null; employees?: { code: string; name: string | null } | null };
+type ProfileRow = { id: string; role: string; full_name: string; permissions: string[] | null; positions?: string[] | null; employee_id?: string | null; employees?: { code: string; name: string | null } | null };
 
 const roleOf = (raw: string | undefined): AccountRole => ACCOUNT_ROLES.includes(raw as AccountRole) ? raw as AccountRole : "pending";
 const toAccount = (user: User, profile: ProfileRow | undefined): Account => {
@@ -19,6 +19,7 @@ const toAccount = (user: User, profile: ProfileRow | undefined): Account => {
     lastSignInAt: user.last_sign_in_at ?? null,
     locked: Boolean(bannedUntil && Date.parse(bannedUntil) > Date.now()),
     permissions: profile?.permissions ? normalizeAccess(profile.permissions) : null,
+    positions: profile?.positions ?? [],
     employeeId: profile?.employee_id ?? null,
     employeeLabel: profile?.employees ? `${profile.employees.code} · ${profile.employees.name ?? ""}`.trim() : null,
   };
@@ -32,7 +33,7 @@ function check<T extends { error: { message: string } | null }>(result: T): T {
 /** Kho tài khoản trên Supabase Auth + bảng profiles; client phải dùng khóa bí mật (bỏ qua RLS). */
 export function createSupabaseAccountStore(admin: SupabaseClient): AccountStore {
   const profilesById = async (ids?: string[]) => {
-    let query = admin.from("profiles").select("id, role, full_name, permissions, employee_id, employees(code, name:doc->>name)");
+    let query = admin.from("profiles").select("id, role, full_name, permissions, positions, employee_id, employees(code, name:doc->>name)");
     if (ids) query = query.in("id", ids);
     const { data } = check(await query);
     return new Map((data as ProfileRow[] | null ?? []).map((row) => [row.id, row]));

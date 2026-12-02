@@ -1,6 +1,6 @@
 import { systemClock, todayVN, type Clock } from "../../lib/clock";
 import type { ProjectStore } from "../../modules/projects/store";
-import { actualTotal, cancellable, estimateTotal, mergeStageDepartments, orderBlock, paymentIssue, paymentTimingIssue, poBlock, receiveBlock, unpaidBlock } from "../../modules/purchases/flow";
+import { actualTotal, cancellable, estimateTotal, mergeStageDepartments, orderBlock, payBlock, paymentIssue, paymentTimingIssue, poBlock, receiveBlock, unpaidBlock } from "../../modules/purchases/flow";
 import type { PurchaseStore } from "../../modules/purchases/store";
 import type { PurchaseApprover, PurchaseEvent, PurchaseOrder, PurchasePayment, PurchaseStatus } from "../../modules/purchases/types";
 import { buildSteps, currentStep, DEPARTMENTS, type ApprovalStep, type DepartmentMembers } from "../../modules/purchases/approval";
@@ -207,6 +207,7 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
     async pay(paymentId, method, note) {
       const payment = data.payments.find((item) => item.id === paymentId) ?? fail("PO_NOT_FOUND");
       if (payment.status !== "approved") fail("PO_PAYMENT_NOT_APPROVED");
+      const early = payBlock(orderOf(payment.orderId), payment); if (early) fail(early);
       Object.assign(payment, { status: "paid", paidAt: now(), paidMethod: method.trim() });
       log(payment.orderId, `paid:${payment.kind}`, [`${payment.amount} đ`, method.trim(), note.trim()].filter(Boolean).join(" · ")); return done();
     },
@@ -243,7 +244,17 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
         return { ...item, receivedQty, acceptedQty: Math.min(Math.max(0, line.acceptedQty), receivedQty), inspectionNote: line.note.trim() };
       });
       Object.assign(order, { status: "received", receivedAt: order.receivedAt ?? now(), totalActual: actualTotal(order.items) });
-      log(id, "receive", [record?.recordNo.trim() ? `Biên bản giao nhận ${record.recordNo.trim()} (hai bên đã ký)` : "", note.trim()].filter(Boolean).join(" · ")); return done();
+      log(id, "receive", [record?.recordNo.trim() ? `Biên bản giao nhận ${record.recordNo.trim()} (hai bên đã ký)` : "", note.trim()].filter(Boolean).join(" · "));
+      // Đề nghị thanh toán còn lại lập trước mà vượt giá trị thực nhận: trả về để lập lại theo số thực nhận
+      const live = data.payments.filter((payment) => payment.orderId === id && payment.status !== "rejected");
+      if (live.reduce((sum, payment) => sum + payment.amount, 0) > order.totalActual!) {
+        for (const payment of live.filter((item) => item.kind === "final" && item.status !== "paid")) {
+          Object.assign(payment, { status: "rejected", decisionNote: "Thực nhận khác dự kiến, lập lại đề nghị theo số thực nhận" });
+          for (const step of docSteps("payment", payment.id)) if (step.result === "pending") Object.assign(step, { result: "skipped", note: "Thực nhận khác dự kiến", actedAt: now() });
+          log(id, "payment_reject:final", `${payment.rfpNo} · Thực nhận khác dự kiến, lập lại đề nghị theo số thực nhận`);
+        }
+      }
+      return done();
     },
     async stockIn(id, receiptNo, location, note) {
       const order = orderOf(id); expect(order, "received");
@@ -253,11 +264,11 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
       log(id, "stock_in", [no, location.trim(), note.trim()].filter(Boolean).join(" · ")); persist(); return no;
     },
     async collectDocs(id, note) {
-      const order = orderOf(id); expect(order, "received");
-      if (!order.stockedAt) fail("PO_NOT_STOCKED");
+      const order = orderOf(id); expect(order, "approved", "ordered", "received");
       if (order.docsCollectedAt) fail("PO_BAD_STATUS");
+      if (order.usesChain && order.status === "approved" && !order.poIssuedAt) fail("PO_NOT_ISSUED");
       Object.assign(order, { docsCollectedAt: now(), docsNote: note.trim() });
-      log(id, "collect_docs", note); return done();
+      log(id, "collect_docs", [order.stockedAt ? "" : "Làm trước khi nhập kho", note.trim()].filter(Boolean).join(" · ")); return done();
     },
     async stageDepartments() { return { ...stageDepartments }; },
     async setStageDepartments(value) { stageDepartments = mergeStageDepartments(value); },

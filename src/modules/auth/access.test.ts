@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACCESS_ITEMS, ACCESS_KEYS, actorFromProfile, can, defaultAccess, effectiveAccess, hasAccess, needsHrWorkspace, normalizeAccess, PERMISSIONS, toggleAccess, type Permission } from "./permissions";
+import { ACCESS_ITEMS, ACCESS_KEYS, actorFromProfile, can, defaultAccess, effectiveAccess, hasAccess, needsHrWorkspace, normalizeAccess, PERMISSIONS, POSITION_ACCESS, toggleAccess, type Permission } from "./permissions";
 
 const permissions = Object.keys(PERMISSIONS) as Permission[];
 
@@ -77,5 +77,20 @@ describe("quyền theo chức năng", () => {
     expect(normalizeAccess(["purchases.approve"])).toEqual(["purchases.view", "purchases.approve"]);
     expect(normalizeAccess(["projects.finance"])).toEqual(["projects.view", "projects.finance"]);
     expect(needsHrWorkspace(["purchases.view", "purchases.approve", "projects.view", "projects.finance", "tools"])).toBe(false);
+  });
+});
+
+describe("quyền theo chức danh", () => {
+  it("ACC_09 cộng dồn nhiều chức danh và quyền tick thêm; gỡ chức danh thì hết", () => {
+    const both = effectiveAccess("hr", null, ["accounting", "hr"]);
+    expect(both).toEqual(expect.arrayContaining(["employees.view", "projects.finance", "purchases.pay"]));
+    expect(effectiveAccess("employee", null, ["accounting"])).toEqual(expect.arrayContaining(["tools", "purchases.view", "purchases.pay", "projects.finance"]));
+    expect(effectiveAccess("employee", ["employees.view"], ["technical"])).toEqual(expect.arrayContaining(["employees.view", "projects.manage", "purchases.view"]));
+    expect(effectiveAccess("employee", null, ["warehouse"])).not.toContain("purchases.pay");
+    expect(effectiveAccess("employee", null, [])).toEqual(["tools"]);
+    expect(effectiveAccess("pending", null, ["accounting"])).toEqual([]);
+  });
+  it("không chức danh nào tự có quyền duyệt đơn", () => {
+    for (const position of Object.keys(POSITION_ACCESS)) expect(effectiveAccess("employee", null, [position])).not.toContain("purchases.approve");
   });
 });

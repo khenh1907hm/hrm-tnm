@@ -46,6 +46,8 @@ function RootStack() {
         <Stack.Screen name="tool-check" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="inspection" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="monthly" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="orders" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="role-report" options={{ animation: "slide_from_right" }} />
       </Stack.Protected>
     </Stack>
   );

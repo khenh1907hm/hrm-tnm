@@ -69,21 +69,37 @@ export function defaultAccess(role: string): readonly AccessKey[] {
   return role === "engineer" || role === "employee" ? TOOLS_ONLY : NO_ACCESS;
 }
 
-/** Quyền thực tế: Admin luôn đủ, Chờ cấp quyền không có gì, còn lại theo mục đã tick hoặc mặc định của vai trò. */
-export function effectiveAccess(role: string, stored: unknown): readonly AccessKey[] {
+/**
+ * Quyền mặc định của từng chức danh công ty (khớp private.position_access ở Supabase). Người giữ nhiều chức danh được cộng dồn;
+ * chức danh Nhân sự thì tài khoản tự có vai trò hr. Duyệt đơn hàng không cấp theo chức danh.
+ */
+export const POSITION_ACCESS: Record<string, readonly AccessKey[]> = {
+  leader: ["tools", "projects.view", "projects.finance", "purchases.view"],
+  technical: ["tools", "projects.view", "projects.manage", "projects.finance", "purchases.view"],
+  accounting: ["tools", "projects.view", "projects.finance", "purchases.view", "purchases.pay"],
+  intake: ["tools", "projects.view", "purchases.view"],
+  warehouse: ["tools", "projects.view", "purchases.view"],
+  sales: ["tools"],
+};
+/** Các mục có sẵn nhờ chức danh (không bỏ tick được ở tài khoản, muốn bỏ thì gỡ chức danh). */
+export const positionAccess = (positions: readonly string[] | null | undefined): AccessKey[] => normalizeAccess((positions ?? []).flatMap((position) => POSITION_ACCESS[position] ?? []));
+
+/** Quyền thực tế: Admin luôn đủ, Chờ cấp quyền không có gì, còn lại = (mục đã tick hoặc mặc định của vai trò) cộng quyền của các chức danh đang giữ. */
+export function effectiveAccess(role: string, stored: unknown, positions?: readonly string[] | null): readonly AccessKey[] {
   if (role === "admin") return ACCESS_KEYS;
   if (role !== "hr" && role !== "engineer" && role !== "employee") return NO_ACCESS;
-  return Array.isArray(stored) ? normalizeAccess(stored) : defaultAccess(role);
+  const base = Array.isArray(stored) ? normalizeAccess(stored) : defaultAccess(role);
+  return positions?.length ? normalizeAccess([...base, ...positionAccess(positions)]) : base;
 }
 
 /** Có mục nào ngoài Công cụ, Dự án, Mua hàng thì mới cần dựng app nhân sự; còn lại dùng khung giới hạn kèm các trang đó. */
 export const needsHrWorkspace = (access: readonly AccessKey[]) => access.some((key) => key !== "tools" && !key.startsWith("projects.") && !key.startsWith("purchases."));
 
 /** Dựng tác nhân từ dòng profiles; null nếu chưa được cấp quyền. Dùng cho các API ở máy chủ. */
-export function actorFromProfile(id: string, role: unknown, stored: unknown): Actor | null {
+export function actorFromProfile(id: string, role: unknown, stored: unknown, positions?: readonly string[] | null): Actor | null {
   if (role === "admin") return { id, role };
   if (role !== "hr" && role !== "engineer" && role !== "employee") return null;
-  return { id, role, access: effectiveAccess(role, stored) };
+  return { id, role, access: effectiveAccess(role, stored, positions) };
 }
 
 export function hasAccess(actor: Actor, key: AccessKey): boolean {

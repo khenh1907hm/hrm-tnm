@@ -6,11 +6,11 @@ export type CompanyRole = "leader" | "technical" | "accounting" | "intake" | "sa
 /** max: số người tối đa của chức danh (Sếp chỉ 1 người). */
 export const COMPANY_ROLES: readonly { key: CompanyRole; label: string; hint: string; max?: number }[] = [
   { key: "leader", label: "Sếp (Giám đốc)", hint: "Chỉ 1 người. Duyệt cuối cùng mọi phiếu; mặc định có trong mọi dự án", max: 1 },
-  { key: "technical", label: "Kỹ sư", hint: "Kỹ sư phụ trách, ký phần kỹ thuật" },
+  { key: "technical", label: "Trưởng phòng Kỹ thuật", hint: "Ký phần kỹ thuật, tạo và sửa dự án, lập YCVT / mua hàng cho mọi dự án" },
   { key: "accounting", label: "Kế toán", hint: "Chi tiền khoản đã duyệt; mặc định có trong mọi dự án" },
   { key: "intake", label: "Kiểm soát đầu vào", hint: "Thuộc kế toán: kiểm soát chất lượng đầu vào (đơn nháp, RFP, hàng về); mặc định có trong mọi dự án" },
   { key: "sales", label: "Kinh doanh", hint: "Khách hàng, báo giá, Confirm Contract" },
-  { key: "warehouse", label: "Kho (kiêm Vật tư)", hint: "Nhận hàng, kiểm đếm, nhập kho (PO, theo dõi đơn do người lập nắm)" },
+  { key: "warehouse", label: "Kho (kiêm Vật tư)", hint: "Nhận hàng, kiểm đếm, nhập kho; xem CO/CQ, QA/QC trước khi nhập" },
   { key: "hr", label: "Nhân sự", hint: "Các vấn đề nhân sự: hồ sơ, chứng chỉ, nhắc hạn. Người giữ chức danh tự có quyền Nhân sự (cần tài khoản đã liên kết hồ sơ)" },
 ];
 export const COMPANY_ROLE_LABELS = Object.fromEntries(COMPANY_ROLES.map((role) => [role.key, role.label])) as Record<CompanyRole, string>;
