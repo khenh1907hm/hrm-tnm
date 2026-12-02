@@ -1,17 +1,19 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { fonts, type Tone } from "@/lib/theme";
-import { AppIcon, type IconName } from "./AppIcon";
+import { fonts } from "@/lib/theme";
+import { Glyph, type IconName } from "./AppIcon";
 
 type Kind = "ok" | "warn" | "err";
 type Toast = { id: number; kind: Kind; text: string };
 const ToastContext = createContext<(text: string, kind?: Kind) => void>(() => undefined);
 
-const LOOK: Record<Kind, { icon: IconName; tone: Tone; bg: string; fg: string; border: string }> = {
-  ok: { icon: "check", tone: "sky", bg: "#121418", fg: "#FFFFFF", border: "#121418" },
-  warn: { icon: "shield", tone: "orange", bg: "#FFF4E8", fg: "#8A3A00", border: "#FFD2B0" },
-  err: { icon: "shield", tone: "rose", bg: "#FFEFF4", fg: "#9E0F3E", border: "#FFC4D6" },
+/** Màu nổi bật theo loại: xanh lá thành công, cam lưu ý, đỏ lỗi (nền đậm, chữ trắng, có tiêu đề). */
+const LOOK: Record<Kind, { icon: IconName; title: string; colors: readonly [string, string]; ring: string }> = {
+  ok: { icon: "check", title: "Thành công", colors: ["#12B76A", "#027A48"], ring: "#A6F4C5" },
+  warn: { icon: "bell", title: "Lưu ý", colors: ["#FF9A3C", "#E04F00"], ring: "#FFD6AE" },
+  err: { icon: "shield", title: "Có lỗi", colors: ["#F04438", "#B42318"], ring: "#FECDCA" },
 };
 
 /** Thanh báo nhanh trượt xuống từ trên, tự ẩn sau vài giây. */
@@ -30,7 +32,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToast({ id: Date.now(), kind, text });
     anim.setValue(0);
     Animated.spring(anim, { toValue: 1, useNativeDriver: true, friction: 8, tension: 70 }).start();
-    timer.current = setTimeout(hide, kind === "ok" ? 3200 : 5200);
+    timer.current = setTimeout(hide, kind === "ok" ? 4200 : 6500);
   }, [anim, hide]);
 
   const look = toast ? LOOK[toast.kind] : null;
@@ -42,9 +44,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           pointerEvents="box-none"
           style={[styles.wrap, { top: insets.top + 8, opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [-40, 0] }) }] }]}
         >
-          <Pressable onPress={hide} accessibilityRole="alert" style={[styles.toast, { backgroundColor: look.bg, borderColor: look.border }]}>
-            <AppIcon name={look.icon} tone={look.tone} size={32} />
-            <Text style={[styles.text, { color: look.fg }]}>{toast.text}</Text>
+          <Pressable onPress={hide} accessibilityRole="alert" style={[styles.toast, { borderColor: look.ring }]}>
+            <LinearGradient colors={look.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <View style={styles.badge}><Glyph name={look.icon} size={20} color="#FFFFFF" fillOpacity={0.25} strokeWidth={2.6} /></View>
+            <View style={styles.body}>
+              <Text style={styles.title}>{look.title}</Text>
+              <Text style={styles.text}>{toast.text}</Text>
+            </View>
+            <Text style={styles.close} accessibilityLabel="Đóng">✕</Text>
           </Pressable>
         </Animated.View>
       )}
@@ -57,9 +64,13 @@ export const useToast = () => useContext(ToastContext);
 const styles = StyleSheet.create({
   wrap: { position: "absolute", left: 12, right: 12, alignItems: "center", zIndex: 100 },
   toast: {
-    maxWidth: 480, width: "100%", flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingLeft: 8, paddingRight: 16,
-    borderRadius: 16, borderWidth: 1, shadowColor: "#0B1F66", shadowOpacity: 0.2, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 8,
+    maxWidth: 480, width: "100%", flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingLeft: 12, paddingRight: 14, overflow: "hidden",
+    borderRadius: 18, borderWidth: 2, shadowColor: "#0B1F66", shadowOpacity: 0.3, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 10,
   },
-  text: { flex: 1, fontSize: 14, lineHeight: 20, fontFamily: fonts.medium },
+  badge: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.22)", borderWidth: 1.5, borderColor: "rgba(255,255,255,0.6)" },
+  body: { flex: 1, gap: 2 },
+  title: { fontSize: 15, lineHeight: 20, fontFamily: fonts.bold, color: "#FFFFFF" },
+  text: { fontSize: 14, lineHeight: 20, fontFamily: fonts.medium, color: "#FFFFFF" },
+  close: { fontSize: 14, color: "rgba(255,255,255,0.85)", fontFamily: fonts.bold, paddingLeft: 4 },
 });
 

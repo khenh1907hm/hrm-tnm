@@ -1,6 +1,6 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, type ReactNode } from "react";
-import { Animated, Easing, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { useCallback, useRef, type ReactNode, type RefObject } from "react";
+import { Animated, Easing, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts, radius, space, text } from "@/lib/theme";
 import { Glyph } from "./AppIcon";
@@ -32,11 +32,13 @@ export function FadeSlide({ children, from = "right", delay = 0, style }: { chil
 }
 
 /** Khung trang trong các tab: nền lưới, tiêu đề lớn, nội dung cuộn và căn giữa. */
-export function Screen({ title, subtitle, right, children, refreshing, onRefresh, onBack, wide = false, footerSpace = 104 }: {
+export function Screen({ title, subtitle, right, children, refreshing, onRefresh, onBack, wide = false, footerSpace = 104, scrollRef }: {
   /** Bỏ trống thì không có dòng tiêu đề (vd màn Điểm danh đã có tên ở thanh menu). */
   title?: string; subtitle?: string; right?: ReactNode; children: ReactNode; refreshing?: boolean; onRefresh?: () => void; onBack?: () => void;
   /** Màn có bố cục hai cột (Columns) trên màn hình rộng. */
   wide?: boolean; footerSpace?: number;
+  /** Để màn cuộn lên đầu bằng code (vd bấm "Sửa" một báo cáo cũ ở cuối trang). */
+  scrollRef?: RefObject<ScrollViewInstance | null>;
 }) {
   const insets = useSafeAreaInsets();
   const layout = useLayout();
@@ -46,6 +48,7 @@ export function Screen({ title, subtitle, right, children, refreshing, onRefresh
     <View style={styles.screen}>
       <GridBackground />
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[styles.scroll, { paddingTop: insets.top + (layout.wide ? space.lg : space.md), paddingBottom: insets.bottom + footerSpace, paddingLeft: insets.left + side, paddingRight: insets.right + side }]}
         keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} tintColor={colors.orange} colors={[colors.orange]} /> : undefined}

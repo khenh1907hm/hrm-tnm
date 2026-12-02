@@ -3,8 +3,8 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Modal, Pressable, type ScrollViewInstance, StyleSheet, Text, View } from "react-native";
 import { AppIcon, Glyph } from "@/components/AppIcon";
 import { NameChips, NumberField, TextField } from "@/components/Fields";
 import { GradientButton } from "@/components/GradientButton";
@@ -41,6 +41,7 @@ export default function ReportScreen() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [busy, setBusy] = useState<"send" | "read" | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const loadProjects = useCallback(async () => {
     try {
@@ -154,7 +155,7 @@ export default function ReportScreen() {
   }
 
   return (
-    <Screen wide right={<NotificationBell />} title="Báo cáo ngày" subtitle="Gửi vào nhóm Telegram kèm file Excel">
+    <Screen wide scrollRef={scrollRef} right={<NotificationBell />} title="Báo cáo ngày" subtitle="Gửi vào nhóm Telegram kèm file Excel">
       <Columns
         left={<>
           <FadeSlide delay={40}>
@@ -296,6 +297,38 @@ export default function ReportScreen() {
         <GradientButton label={existing ? "Gửi lại báo cáo" : "Gửi báo cáo"} busyLabel="Đang gửi…" busy={busy === "send"} onPress={() => void send()} />
       </FadeSlide>
 
+      {recent.length > 0 && (
+        <>
+          <FadeSlide delay={360}><SectionTitle right={<Text style={styles.count}>{recent.length} gần nhất</Text>}>Báo cáo đã gửi</SectionTitle></FadeSlide>
+          {recent.map((report, index) => {
+            const editing = report.date === draft.date;
+            return (
+              <FadeSlide key={report.id} delay={380 + index * 20}>
+                <Card style={[styles.history, editing ? styles.historyOn : {}]}>
+                  <View style={styles.historyTop}>
+                    <Text style={styles.historyDate}>{dayLabel(report.date)}</Text>
+                    <Text style={[styles.pill, report.sentAt ? styles.pillOk : styles.pillBad]}>{report.sentAt ? "Đã gửi" : report.sentError ? "Lỗi gửi" : "Chưa gửi"}</Text>
+                  </View>
+                  <Text style={styles.historyStats}>TS {report.total ?? "–"} · HD {report.present ?? "–"} · Vắng {report.absent ?? "–"} · TC {report.otCount} người, {report.otHours} giờ</Text>
+                  {report.tasks.length > 0 && <Text style={styles.historyTasks} numberOfLines={2}>{report.tasks.map((t) => t.task).filter(Boolean).join(" · ")}</Text>}
+                  {report.createdByName ? <Text style={styles.historyBy}>{report.createdByName}</Text> : null}
+                  <Pressable
+                    onPress={() => { set("date", report.date); scrollRef.current?.scrollTo({ y: 0, animated: true }); toast(`Đang sửa báo cáo ${dmy(report.date)}: sửa xong bấm "Gửi lại báo cáo".`, "warn"); }}
+                    disabled={editing || busy !== null}
+                    style={({ pressed }) => [styles.historyBtn, editing && styles.historyBtnOn, pressed && { opacity: 0.85 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Sửa và gửi lại báo cáo ngày ${dmy(report.date)}`}
+                  >
+                    <Glyph name={editing ? "check" : "copy"} size={16} color={editing ? colors.white : colors.skyDeep} fillOpacity={0.15} />
+                    <Text style={[styles.historyBtnText, editing && { color: colors.white }]}>{editing ? "Đang mở ở trên" : "Sửa / gửi lại"}</Text>
+                  </Pressable>
+                </Card>
+              </FadeSlide>
+            );
+          })}
+        </>
+      )}
+
       <PickerSheet
         visible={picking}
         title="Chọn dự án"
@@ -366,6 +399,19 @@ const styles = StyleSheet.create({
   issue: { fontSize: 12, lineHeight: 16, fontFamily: fonts.medium, borderRadius: 12, padding: 8, overflow: "hidden", borderWidth: 1 },
   issueErr: { color: colors.bad, backgroundColor: colors.badBg, borderColor: colors.badLine },
   issueWarn: { color: colors.warn, backgroundColor: colors.warnBg, borderColor: "#FFD2B0" },
+  history: { gap: 6 },
+  historyOn: { borderWidth: 2, borderColor: colors.orange },
+  historyTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  historyDate: { flex: 1, fontSize: 14, lineHeight: 20, fontFamily: fonts.bold, color: colors.navy },
+  historyStats: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semibold, color: colors.ink },
+  historyTasks: { fontSize: 12, lineHeight: 16, fontFamily: fonts.regular, color: colors.muted },
+  historyBy: { fontSize: 12, lineHeight: 16, fontFamily: fonts.regular, color: colors.faint },
+  pill: { fontSize: 12, lineHeight: 16, fontFamily: fonts.bold, paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, overflow: "hidden" },
+  pillOk: { color: "#05603A", backgroundColor: "#D1FADF" },
+  pillBad: { color: colors.bad, backgroundColor: colors.badBg },
+  historyBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 40, borderRadius: 12, borderWidth: 1.5, borderColor: colors.sky, backgroundColor: colors.skyTint, marginTop: 4 },
+  historyBtnOn: { borderColor: colors.orange, backgroundColor: colors.orange },
+  historyBtnText: { fontSize: 13, lineHeight: 18, fontFamily: fonts.bold, color: colors.skyDeep },
   modalBg: { flex: 1, backgroundColor: "rgba(11,31,102,0.5)", alignItems: "center", justifyContent: "center", padding: 24 },
   busy: { backgroundColor: "#fff", borderRadius: 24, paddingVertical: 24, paddingHorizontal: 32, alignItems: "center", gap: 8, maxWidth: 320 },
   busyText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.bold, color: colors.navy, textAlign: "center" },
