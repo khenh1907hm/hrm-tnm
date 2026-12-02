@@ -9,16 +9,17 @@ import { BUDGET_CATEGORIES } from "../../modules/projects/types";
 import { budgetIncrements, explanatoryIssue, explanatoryNumber, type ExplanatoryReport } from "../../modules/purchases/explanatory";
 import { allGroupsOrdered, materialIssue, materialNumber, orderFromGroup, ordersFromQuote, type MaterialQuote, type MaterialRequest } from "../../modules/purchases/materials";
 import { contractIssue, noContractAttachments, type ProjectContract } from "../../modules/purchases/contract";
+import { amendmentIssue, rescheduleIssue, termsFields, termsOf, type PurchaseAmendment } from "../../modules/purchases/schedule";
 
 type Data = {
   orders: PurchaseOrder[]; payments: PurchasePayment[]; events: PurchaseEvent[]; approvers: PurchaseApprover[]; seq: number;
   sheets: BudgetSheet[]; steps: ApprovalStep[]; departments: DepartmentMembers; names: Record<string, string>;
-  explanatory: ExplanatoryReport[]; materials: MaterialRequest[]; quotes: MaterialQuote[]; contracts: ProjectContract[];
+  explanatory: ExplanatoryReport[]; materials: MaterialRequest[]; quotes: MaterialQuote[]; contracts: ProjectContract[]; amendments: PurchaseAmendment[];
 };
 /** Demo: mỗi bộ phận có một người mẫu để thấy đủ chuỗi ký; người dùng demo là Admin nên ký thay được mọi bước. */
 const empty = (): Data => ({
   orders: [], payments: [], events: [], approvers: [{ employeeId: "demo-boss", name: "Nguyễn Gia Luân", hasAccount: true }], seq: 0, sheets: [], steps: [],
-  explanatory: [], materials: [], quotes: [], contracts: [],
+  explanatory: [], materials: [], quotes: [], contracts: [], amendments: [],
   departments: { leader: ["demo-boss"], technical: ["demo-kt"], material: ["demo-vt"], warehouse: ["demo-kho"], accounting: ["demo-ke"] },
   names: { "demo-boss": "Nguyễn Gia Luân", "demo-kt": "Trưởng P. Kỹ thuật (mẫu)", "demo-vt": "Trưởng P. Vật tư (mẫu)", "demo-ke": "Kế toán (mẫu)", "demo-kho": "Thủ kho (mẫu)" },
 });
@@ -77,6 +78,21 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
     }
   };
 
+  const amendmentOf = (id: string) => data.amendments.find((item) => item.id === id) ?? fail("PO_NOT_FOUND");
+  /** Duyệt: áp dụng điều kiện mới lên đơn; trả về: đơn giữ điều kiện cũ. */
+  const settleAmendment = (amendment: PurchaseAmendment, approve: boolean, note: string) => {
+    const order = orderOf(amendment.orderId);
+    if (approve) {
+      expect(order, "approved", "ordered", "received");
+      Object.assign(order, termsFields(amendment.newTerms), { termsRevision: amendment.revision, pendingAmendmentId: null });
+      Object.assign(amendment, { status: "approved", decidedAt: now(), decisionNote: note.trim() });
+      log(order.id, "amend_approve", [amendment.number, note.trim()].filter(Boolean).join(" · "));
+    } else {
+      Object.assign(amendment, { status: "rejected", decidedAt: now(), decisionNote: note.trim() });
+      order.pendingAmendmentId = null;
+      log(order.id, "amend_reject", `${amendment.number} · ${note.trim()}`);
+    }
+  };
   const projectCode = async (projectId: string) => (await options.projects?.listProjects().catch(() => []))?.find((project) => project.id === projectId)?.code ?? "DA";
   const reportOf = (id: string) => data.explanatory.find((item) => item.id === id) ?? fail("EXP_NOT_FOUND");
   const requestOf = (id: string) => data.materials.find((item) => item.id === id) ?? fail("MR_NOT_FOUND");
@@ -166,6 +182,7 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
     },
     async requestPayment(id, input) {
       const order = orderOf(id); expect(order, "approved", "ordered", "received");
+      if (order.pendingAmendmentId) fail("PO_AMEND_PENDING");
       const timing = paymentTimingIssue(order, input.kind); if (timing) fail(timing);
       // PRC-30: đơn quy trình mới chỉ cho loại khoản NCC cần
       if (order.usesChain && ((input.kind === "advance" && !order.advanceRequired) || (input.kind === "prepayment" && !order.prepayRequired))) fail("PO_PAYMENT_NOT_NEEDED");
@@ -250,6 +267,7 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
       const order = orderOf(id); expect(order, "received");
       if (!order.stockedAt) fail("PO_NOT_STOCKED");
       if (!order.docsCollectedAt) fail("PO_DOCS_NOT_COLLECTED");
+      if (order.pendingAmendmentId) fail("PO_AMEND_PENDING");
       if (data.payments.some((payment) => payment.orderId === id && (payment.status === "requested" || payment.status === "approved"))) fail("PO_PAYMENTS_PENDING");
       const unpaid = unpaidBlock(order, data.payments.filter((payment) => payment.orderId === id));
       if (unpaid) fail(unpaid);
@@ -317,7 +335,12 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
       const step = data.steps.find((item) => item.id === stepId) ?? fail("STEP_NOT_FOUND");
       if (currentStep(docSteps(step.docType, step.docId))?.id !== stepId) fail("STEP_NOT_CURRENT");
       if (!approve) reason(note);
-      if (step.docType === "payment") {
+      if (step.docType === "amendment") {
+        const amendment = amendmentOf(step.docId);
+        if (amendment.status !== "submitted") fail("PO_BAD_STATUS");
+        if (!approve || step.role === "leader") settleAmendment(amendment, approve, note);
+        else log(amendment.orderId, `amend_sign:${step.role}`, amendment.number);
+      } else if (step.docType === "payment") {
         const payment = data.payments.find((item) => item.id === step.docId) ?? fail("PO_NOT_FOUND");
         if (payment.status !== "requested") fail("PO_BAD_STATUS");
         if (!approve) { Object.assign(payment, { status: "rejected", decisionNote: note.trim() }); log(payment.orderId, `payment_reject:${payment.kind}`, `${payment.rfpNo} · ${note.trim()}`); }
@@ -369,7 +392,9 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
         const step = currentStep(steps);
         if (!step) continue;
         const payment = step.docType === "payment" ? data.payments.find((item) => item.id === step.docId) : undefined;
-        const order = step.docType === "purchase" ? data.orders.find((item) => item.id === step.docId) : payment ? data.orders.find((item) => item.id === payment.orderId) : undefined;
+        const amendment = step.docType === "amendment" ? data.amendments.find((item) => item.id === step.docId) : undefined;
+        const parentId = payment?.orderId ?? amendment?.orderId;
+        const order = step.docType === "purchase" ? data.orders.find((item) => item.id === step.docId) : parentId ? data.orders.find((item) => item.id === parentId) : undefined;
         const sheet = step.docType === "budget" ? data.sheets.find((item) => item.id === step.docId) : undefined;
         const report = step.docType === "explanatory" ? data.explanatory.find((item) => item.id === step.docId) : undefined;
         const request = step.docType === "material" ? data.materials.find((item) => item.id === step.docId) : undefined;
@@ -386,9 +411,9 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
         }
         out.push({
           stepId: step.id, docType: step.docType, docId: step.docId, projectId, projectCode: projects.find((project) => project.id === projectId)?.code ?? "",
-          title: payment && order ? `${payment.rfpNo} · ${order.code} · ${order.title}` : order ? `${order.code} · ${order.title}` : `Ngân sách ${sheet?.number ?? ""}`,
-          amount: payment ? payment.amount + payment.vatAmount : order?.totalEstimate ?? sheet?.lines.reduce((sum, line) => sum + line.budget, 0) ?? 0, role: step.role, targetDate: step.targetDate,
-          ...(payment ? { orderId: payment.orderId } : {}),
+          title: payment && order ? `${payment.rfpNo} · ${order.code} · ${order.title}` : amendment && order ? `${amendment.number} · ${order.title}` : order ? `${order.code} · ${order.title}` : `Ngân sách ${sheet?.number ?? ""}`,
+          amount: payment ? payment.amount + payment.vatAmount : amendment && order ? (order.totalActual ?? order.totalEstimate) : order?.totalEstimate ?? sheet?.lines.reduce((sum, line) => sum + line.budget, 0) ?? 0, role: step.role, targetDate: step.targetDate,
+          ...(parentId ? { orderId: parentId } : {}),
         });
       }
       return out.sort((a, b) => a.targetDate.localeCompare(b.targetDate));
@@ -531,7 +556,52 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
     async cancel(id, note) {
       const order = orderOf(id); reason(note); if (!cancellable(order.status)) fail("PO_CANCEL_TOO_LATE");
       for (const payment of data.payments) if (payment.orderId === id && (payment.status === "requested" || payment.status === "approved")) Object.assign(payment, { status: "rejected", decisionNote: "Đơn bị hủy" });
+      if (order.pendingAmendmentId) {
+        const pending = data.amendments.find((item) => item.id === order.pendingAmendmentId);
+        if (pending) Object.assign(pending, { status: "cancelled", decidedAt: now(), decisionNote: "Đơn bị hủy" });
+        data.steps = data.steps.filter((step) => !(step.docType === "amendment" && step.docId === order.pendingAmendmentId));
+        order.pendingAmendmentId = null;
+      }
       Object.assign(order, { status: "cancelled", decisionNote: note.trim() }); log(id, "cancel", note); return done();
+    },
+
+    async listAmendments(orderId) { return clone(data.amendments.filter((item) => item.orderId === orderId)).reverse().sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)); },
+    async reschedule(id, terms, why) {
+      const order = orderOf(id); reason(why);
+      const issue = rescheduleIssue(order, terms); if (issue) fail(issue);
+      const before = termsOf(order);
+      Object.assign(order, termsFields(terms));
+      data.amendments.push({ id: newId(), orderId: id, kind: "reschedule", revision: 0, number: "", reasonKind: "other", reason: why.trim(), oldTerms: before, newTerms: termsOf(order),
+        status: "approved", usesChain: false, requestedBy: me, requestedByName: "Admin demo", requestedAt: now(), decidedAt: now(), decisionNote: "" });
+      log(id, "reschedule", why.trim()); return done();
+    },
+    async requestAmendment(id, terms, reasonKind, why) {
+      const order = orderOf(id); reason(why);
+      const issue = amendmentIssue(order, data.payments.filter((payment) => payment.orderId === id), terms); if (issue) fail(issue);
+      const revision = Math.max(0, ...data.amendments.filter((item) => item.orderId === id && item.kind === "amendment").map((item) => item.revision)) + 1;
+      const amendment: PurchaseAmendment = {
+        id: newId(), orderId: id, kind: "amendment", revision, number: `${order.poNo || order.code}-PL${String(revision).padStart(2, "0")}`, reasonKind, reason: why.trim(),
+        oldTerms: termsOf(order), newTerms: termsOf({ ...order, ...termsFields(terms) }), status: "submitted", usesChain: order.usesChain, requestedBy: me, requestedByName: "Admin demo", requestedAt: now(), decidedAt: null, decisionNote: "",
+      };
+      data.amendments.push(amendment);
+      order.pendingAmendmentId = amendment.id;
+      if (order.usesChain) startChain("amendment", amendment.id);
+      log(id, "amend_request", `${amendment.number} · ${why.trim()}`); await done(); return amendment.id;
+    },
+    async decideAmendment(amendmentId, approve, note) {
+      const amendment = amendmentOf(amendmentId);
+      if (amendment.usesChain) fail("PO_USE_CHAIN");
+      if (amendment.status !== "submitted") fail("PO_BAD_STATUS");
+      if (!approve) reason(note);
+      settleAmendment(amendment, approve, note); return done();
+    },
+    async cancelAmendment(amendmentId, note) {
+      const amendment = amendmentOf(amendmentId);
+      if (amendment.status !== "submitted") fail("PO_BAD_STATUS");
+      Object.assign(amendment, { status: "cancelled", decidedAt: now(), decisionNote: note.trim() });
+      data.steps = data.steps.filter((step) => !(step.docType === "amendment" && step.docId === amendmentId));
+      orderOf(amendment.orderId).pendingAmendmentId = null;
+      log(amendment.orderId, "amend_cancel", [amendment.number, note.trim()].filter(Boolean).join(" · ")); return done();
     },
   };
 }

@@ -12,10 +12,10 @@ export type ApprovalCard = {
 };
 
 export const DOC_LABEL: Record<string, string> = {
-  material: "Yêu cầu vật tư", purchase: "Đơn đặt hàng", payment: "Đề nghị thanh toán", budget: "Ngân sách", explanatory: "Báo cáo giải thích", contract: "Confirm Contract",
+  material: "Yêu cầu vật tư", purchase: "Đơn đặt hàng", payment: "Đề nghị thanh toán", budget: "Ngân sách", explanatory: "Báo cáo giải thích", contract: "Confirm Contract", amendment: "Phụ lục PO (đổi thanh toán)",
 };
 /** Các loại phiếu của mua hàng. */
-export const PURCHASING = new Set(["material", "purchase", "payment"]);
+export const PURCHASING = new Set(["material", "purchase", "payment", "amendment"]);
 export const ROLE_LABEL: Record<string, string> = {
   pic: "Phụ trách", technical: "P. Kỹ thuật", material: "P. Vật tư", accounting: "P. Kế toán", leader: "Lãnh đạo", admin_office: "P. HC-KT",
 };

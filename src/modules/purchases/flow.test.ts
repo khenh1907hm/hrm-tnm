@@ -40,7 +40,7 @@ describe("purchase flow", () => {
     expect(allowedActions(order("draft"), boss).has("edit")).toBe(false);
     expect(allowedActions(order("submitted"), requester).has("approve")).toBe(false);
     expect(allowedActions(order("submitted"), boss).has("approve")).toBe(true);
-    expect(allowedActions(order("approved"), requester)).toEqual(new Set(["order", "track", "requestAdvance", "requestPrepayment", "cancel"]));
+    expect(allowedActions(order("approved"), requester)).toEqual(new Set(["order", "track", "amend", "requestAdvance", "requestPrepayment", "cancel"]));
     expect(allowedActions(order("ordered"), requester).has("cancel")).toBe(false);
     expect(allowedActions(order("ordered"), boss).has("cancel")).toBe(true);
     // Thanh toán còn lại / sau nhận hàng chỉ sau khi nhận hàng

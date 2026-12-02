@@ -3,7 +3,7 @@ import { SkeletonPage } from "../Skeleton";
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AsideSlotContext } from "../projects/asideSlot";
-import { ArrowLeft, Check, FolderCheck, PackageCheck, Pencil, Send, Truck, Warehouse, X } from "lucide-react";
+import { ArrowLeft, CalendarClock, Check, FileSignature, FolderCheck, PackageCheck, Pencil, Printer, Send, Truck, Warehouse, X } from "lucide-react";
 import { formatVnd } from "../../../modules/projects/cost";
 import { systemClock, todayVN } from "../../../lib/clock";
 import type { Project } from "../../../modules/projects/types";
@@ -23,6 +23,8 @@ import { FormExportButtons, PoBundleButton } from "./FormExport";
 import { listAttachments } from "./purchaseFiles";
 import { deliveryText } from "../../../modules/purchases/delivery";
 import { MaterialRequestsPanel } from "../projects/MaterialsTab";
+import { AmendmentHistory, printAmendment, ScheduleTable, TermsEditor } from "./PaymentTerms";
+import { AMENDMENT_REASON_LABELS, installmentRows, nextInstallment, scheduleText, type PurchaseAmendment } from "../../../modules/purchases/schedule";
 
 export const STATUS_TONE: Record<PurchaseOrder["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad", ordered: "warn", received: "ok", completed: "ok", cancelled: "" };
 const PAY_TONE: Record<PurchasePayment["status"], string> = { requested: "warn", approved: "warn", paid: "ok", rejected: "bad" };
@@ -36,7 +38,8 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
   const [payments, setPayments] = useState<PurchasePayment[]>([]);
   const [events, setEvents] = useState<PurchaseEvent[]>([]);
   const [editing, setEditing] = useState(false);
-  const [panel, setPanel] = useState<"order" | "payment" | "track" | "receive" | "issuePo" | "stockIn" | null>(null);
+  const [panel, setPanel] = useState<"order" | "payment" | "track" | "receive" | "issuePo" | "stockIn" | "reschedule" | "amend" | null>(null);
+  const [amendments, setAmendments] = useState<PurchaseAmendment[]>([]);
   const [chainKey, setChainKey] = useState(0);
   const [departments, setDepartments] = useState<StageDepartments | undefined>(undefined);
   const [stages, setStages] = useState<ReadonlySet<EnforcedStage>>(new Set());
@@ -48,8 +51,9 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
   // Tab dự án có khung bên phải: chuỗi ký hiện ở đó, trên khung Người duyệt
   const asideSlot = useContext(AsideSlotContext);
 
-  const fetchAll = useCallback(() => Promise.all([store.getOrder(props.orderId), store.listPayments(props.orderId), store.listEvents(props.orderId), store.stagePermissions(props.orderId).catch(() => [] as EnforcedStage[])]), [store, props.orderId]);
-  const apply = useCallback(([next, pays, logs, mine]: Awaited<ReturnType<typeof fetchAll>>) => { setOrder(next); setPayments(pays); setEvents(logs); setStages(new Set(mine)); }, []);
+  const fetchAll = useCallback(() => Promise.all([store.getOrder(props.orderId), store.listPayments(props.orderId), store.listEvents(props.orderId), store.stagePermissions(props.orderId).catch(() => [] as EnforcedStage[]),
+    store.listAmendments(props.orderId).catch(() => [] as PurchaseAmendment[])]), [store, props.orderId]);
+  const apply = useCallback(([next, pays, logs, mine, changes]: Awaited<ReturnType<typeof fetchAll>>) => { setOrder(next); setPayments(pays); setEvents(logs); setStages(new Set(mine)); setAmendments(changes); }, []);
   useEffect(() => {
     let active = true;
     void store.stageDepartments().then((value) => { if (active) setDepartments(value); }, () => undefined);
@@ -133,7 +137,13 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
         <span className={`pill ${split.advance ? "warn" : ""}`}>{split.advance ? `Tạm ứng ${pct(split.advance)}` : "Không tạm ứng"}</span>
         {split.prepay > 0 && <span className="pill warn">Trước nhận hàng {pct(split.prepay)}</span>}
         {split.final > 0 && <span className="pill">Sau nhận hàng {pct(split.final)}</span>}
+        {order.termsRevision ? <span className="pill ok">Theo phụ lục PL{String(order.termsRevision).padStart(2, "0")}</span> : null}
       </>; })()}{order.note ? ` · ${order.note}` : ""}</p>
+      {key === "approved" && order.status !== "draft" && order.status !== "submitted" && order.status !== "rejected" && <>
+        <h3 className="po-subhead">Lịch thanh toán</h3>
+        <ScheduleTable order={order} payments={payments} today={today} />
+        {amendments.length > 0 && <><h3 className="po-subhead">Điều chỉnh thanh toán</h3><AmendmentHistory amendments={amendments} order={order} /></>}
+      </>}
     </>;
     if (key === "po" || key === "ordered") return <p className="po-terms-line">NCC: <b>{order.supplier || "—"}</b>{supplierInfo ? ` · ${supplierInfo}` : ""} · Giao dự kiến {dmy(order.expectedDelivery)}{order.deliveryAddress ? ` · Giao tới ${deliveryText(order.deliveryAddress)}` : ""}</p>;
     if (key === "received" || key === "stocked") return itemsTable;
@@ -153,6 +163,7 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
     const list = payments.filter((payment) => payment.kind === kind);
     return <>
       {kind === "final" && dueLine}
+      <ScheduleTable order={order} payments={payments} today={today} />
       <p className="po-terms-line">Đã chi tạm ứng {formatVnd(summary.advance)} · Đã chi thanh toán {formatVnd(summary.prepayment + summary.final)} · Chờ duyệt / chờ chi {formatVnd(summary.pending)} · <b>Còn phải trả {formatVnd(summary.remaining)}</b></p>
       {!list.length ? <p className="muted">Chưa có đề nghị nào ở bước này.</p> : (
         <div className="table-scroll">
@@ -181,7 +192,9 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
   };
   // Chuỗi ký: đơn đặt hàng, và đề nghị chi của bước đang xem (nếu là bước tạm ứng / thanh toán)
   const shownKind = PAY_KIND[shownStep.key];
+  const pendingAmendment = order.pendingAmendmentId ? amendments.find((item) => item.id === order.pendingAmendmentId) ?? null : null;
   const chains = <>
+    {pendingAmendment?.usesChain && <ApprovalChain store={store} docType="amendment" docId={pendingAmendment.id} refreshKey={chainKey} title={`Ký phụ lục ${pendingAmendment.number}`} compact={Boolean(asideSlot)} onChanged={() => void reload()} setNotice={setNotice} />}
     {order.usesChain && <ApprovalChain store={store} docType="purchase" docId={order.id} refreshKey={chainKey} title="Chuỗi ký đơn đặt hàng" compact={Boolean(asideSlot)} onChanged={() => void reload()} setNotice={setNotice} />}
     {shownKind && payments.filter((payment) => payment.kind === shownKind && payment.usesChain && payment.status !== "rejected").map((payment) => (
       <ApprovalChain key={payment.id} store={store} docType="payment" docId={payment.id} refreshKey={chainKey} title={`Ký đề nghị ${PAYMENT_KIND_LABELS[payment.kind].toLowerCase()} ${payment.rfpNo}`} compact={Boolean(asideSlot)} onChanged={() => void reload()} setNotice={setNotice} />
@@ -225,6 +238,8 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
           {actions.has("order") && <button type="button" className="button primary" onClick={() => setPanel("order")}><Truck className="ico" size={16} aria-hidden="true" /> Đặt hàng</button>}
           {requestKinds.length > 0 && <button type="button" className="button" onClick={() => setPanel("payment")}>Đề nghị {requestKinds.map((kind) => PAYMENT_KIND_LABELS[kind].toLowerCase()).join(" / ")}</button>}
           {actions.has("track") && order.status !== "approved" && <button type="button" className="button" onClick={() => setPanel("track")}>Cập nhật theo dõi</button>}
+          {actions.has("reschedule") && <button type="button" className="button" title="Giữ % từng mốc, tách đợt / đổi hạn; áp dụng ngay" onClick={() => setPanel("reschedule")}><CalendarClock className="ico" size={16} aria-hidden="true" /> Đổi hạn / chia đợt</button>}
+          {actions.has("amend") && <button type="button" className="button" title="Đổi % các mốc, số lần thanh toán; ký duyệt lại" onClick={() => setPanel("amend")}><FileSignature className="ico" size={16} aria-hidden="true" /> Phụ lục PO: đổi thanh toán</button>}
           {actions.has("receive") && <button type="button" className={`button ${order.status === "received" ? "" : "primary"}`} onClick={() => setPanel("receive")}><PackageCheck className="ico" size={16} aria-hidden="true" /> {order.status === "received" ? "Sửa nhận hàng, kiểm đếm" : "Nhận hàng, kiểm đếm"}</button>}
           {actions.has("stockIn") && <button type="button" className="button primary" onClick={() => setPanel("stockIn")}><Warehouse className="ico" size={16} aria-hidden="true" /> Nhập kho</button>}
           {actions.has("collectDocs") && <button type="button" className="button primary" onClick={() => { const note = window.prompt("Đã thu đủ chứng từ. Ghi chú (vd: HĐ GTGT số…, BBGN, phiếu nhập kho, CO/CQ):", ""); if (note !== null) void act(() => store.collectDocs(order.id, note), "Đã ghi nhận đủ chứng từ. Đề nghị thanh toán phần còn lại (nếu còn)."); }}><FolderCheck className="ico" size={16} aria-hidden="true" /> Đã thu đủ chứng từ</button>}
@@ -232,6 +247,25 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
           {actions.has("cancel") && <button type="button" className="button danger" onClick={() => { const why = ask("Lý do hủy đơn (ít nhất 3 ký tự):"); if (why) void act(() => store.cancel(order.id, why), "Đã hủy đơn."); }}>Hủy đơn</button>}
         </div>
         {panel === "order" && <OrderPanel order={order} onCancel={() => setPanel(null)} onSubmit={(supplier, contact, expected, note) => act(() => store.markOrdered(order.id, supplier, contact, expected, note), "Đã đặt hàng, bắt đầu theo dõi.")} />}
+        {pendingAmendment && (
+          <div className="po-due" role="status">
+            <b>Phụ lục {pendingAmendment.number} đang chờ {pendingAmendment.usesChain ? "ký duyệt" : "sếp duyệt"}: chưa lập đề nghị thanh toán mới.</b>
+            <span>{AMENDMENT_REASON_LABELS[pendingAmendment.reasonKind]} · {pendingAmendment.reason}</span>
+            <span className="muted">Cũ: {scheduleText(pendingAmendment.oldTerms.schedule)}<br />Mới: <b>{scheduleText(pendingAmendment.newTerms.schedule)}</b></span>
+            <div className="po-actions">
+              {!pendingAmendment.usesChain && props.roles.isApprover && <>
+                <button type="button" className="button primary" onClick={() => void act(() => store.decideAmendment(pendingAmendment.id, true, window.prompt("Ghi chú khi duyệt phụ lục (có thể để trống):") ?? ""), "Đã duyệt phụ lục, điều kiện thanh toán mới đã áp dụng.")}><Check className="ico" size={16} aria-hidden="true" /> Duyệt phụ lục</button>
+                <button type="button" className="button danger" onClick={() => { const why = ask("Lý do trả về phụ lục (ít nhất 3 ký tự):"); if (why) void act(() => store.decideAmendment(pendingAmendment.id, false, why), "Đã trả về phụ lục, đơn giữ điều kiện cũ."); }}><X className="ico" size={16} aria-hidden="true" /> Trả về</button>
+              </>}
+              <button type="button" className="button" onClick={() => printAmendment(pendingAmendment, order)}><Printer className="ico" size={16} aria-hidden="true" /> In phụ lục</button>
+              {(pendingAmendment.requestedBy === props.userId || props.isAdmin) && <button type="button" className="button danger" onClick={() => { const why = window.prompt("Rút phụ lục (đơn giữ điều kiện cũ). Ghi chú:", ""); if (why !== null) void act(() => store.cancelAmendment(pendingAmendment.id, why), "Đã rút phụ lục."); }}>Rút phụ lục</button>}
+            </div>
+          </div>
+        )}
+        {(panel === "reschedule" || panel === "amend") && <TermsEditor key={panel} mode={panel === "amend" ? "amendment" : "reschedule"} order={order} payments={payments} onCancel={() => setPanel(null)}
+          onSubmit={(terms, reasonKind, reason) => panel === "amend"
+            ? act(async () => { await store.requestAmendment(order.id, terms, reasonKind, reason); setChainKey((value) => value + 1); }, order.usesChain ? "Đã lập phụ lục PO, gửi ký duyệt lại." : "Đã lập phụ lục PO, gửi sếp duyệt.")
+            : act(() => store.reschedule(order.id, terms, reason), "Đã lưu lịch thanh toán mới.")} />}
         {panel === "payment" && <PaymentPanel kinds={requestKinds} order={order} payments={payments} remaining={Math.max(0, summary.remaining - summary.pending)} onCancel={() => setPanel(null)}
           onSubmit={(input) => act(async () => { await store.requestPayment(order.id, input); setChainKey((value) => value + 1); }, `Đã gửi đề nghị ${PAYMENT_KIND_LABELS[input.kind].toLowerCase()} ${order.usesChain ? "đi ký duyệt" : "cho sếp duyệt"}.`)} />}
         {actions.has("track") && order.status === "approved" && orderBlock(order, payments) && <p className="warn-text">{projectText("PO_ADVANCE_NOT_PAID")}</p>}
@@ -283,10 +317,15 @@ function PaymentPanel(props: { kinds: PaymentKind[]; order: PurchaseOrder; payme
   const basis = order.totalActual ?? order.totalEstimate;
   const split = paymentSplit(order);
   const used = (of: PaymentKind) => props.payments.filter((payment) => payment.kind === of && payment.status !== "rejected").reduce((sum, payment) => sum + payment.amount, 0);
+  // Lịch nhiều đợt: gợi ý số còn lại của đợt kế tiếp trong mốc (vd đợt 1/2 của phần sau nhận hàng)
+  const rows = installmentRows(order, props.payments, todayVN(systemClock));
   const suggest = (of: PaymentKind) => {
+    const next = rows.filter((row) => row.installment.kind === of).length > 1 ? nextInstallment(rows, of) : null;
+    if (next) return Math.max(0, Math.min(next.remaining, props.remaining));
     const pct = of === "advance" ? split.advance : of === "prepayment" ? split.prepay : 0;
     return pct > 0 ? Math.max(0, Math.min(Math.round(basis * pct / 100) - used(of), props.remaining)) : props.remaining;
   };
+  const nextOf = (of: PaymentKind) => { const mine = rows.filter((row) => row.installment.kind === of); const next = nextInstallment(rows, of); return mine.length > 1 && next ? `Đợt ${next.index + 1} (${mine.indexOf(next) + 1}/${mine.length} của ${of === "final" ? "phần sau nhận hàng" : of === "advance" ? "tạm ứng" : "phần trước nhận hàng"})${next.installment.due ? `, hạn ${next.installment.due.split("-").reverse().join("/")}` : ""}` : ""; };
   const [kind, setKind] = useState<PaymentKind>(props.kinds[0]!);
   const [amount, setAmount] = useState(suggest(props.kinds[0]!));
   // Thuế GTGT tự tính theo thuế suất của đơn (như báo giá) để đề nghị đúng số tiền phải trả; sửa tay thì giữ số đã sửa
@@ -304,7 +343,7 @@ function PaymentPanel(props: { kinds: PaymentKind[]; order: PurchaseOrder; payme
   return (
     <div className="po-inline">
       <label className="field"><span>Loại</span><select value={kind} onChange={(event) => { const next = event.target.value as PaymentKind; setKind(next); changeAmount(suggest(next)); }}>{props.kinds.map((item) => <option key={item} value={item}>{PAYMENT_KIND_LABELS[item]}</option>)}</select></label>
-      <label className="field"><span>Số tiền trước thuế (VNĐ) *</span><input inputMode="numeric" autoFocus value={moneyInput(amount)} onChange={(event) => changeAmount(parseMoney(event.target.value))} /><small className="field-hint">Còn có thể đề nghị {formatVnd(props.remaining)}</small></label>
+      <label className="field"><span>Số tiền trước thuế (VNĐ) *</span><input inputMode="numeric" autoFocus value={moneyInput(amount)} onChange={(event) => changeAmount(parseMoney(event.target.value))} /><small className="field-hint">Còn có thể đề nghị {formatVnd(props.remaining)}{nextOf(kind) ? ` · ${nextOf(kind)}` : ""}</small></label>
       <label className="field"><span>Thuế GTGT (VNĐ) · {rate}% theo báo giá</span><input inputMode="numeric" value={moneyInput(vat)} onChange={(event) => { setVatEdited(true); setVat(parseMoney(event.target.value)); }} />
         <span className="button-row">{[0, 5, 8, 10].map((pct) => <button key={pct} type="button" className="link-button" onClick={() => { setVatEdited(pct !== rate); setVat(Math.round(amount * pct / 100)); }}>{pct}%</button>)}</span></label>
       {isAdvance

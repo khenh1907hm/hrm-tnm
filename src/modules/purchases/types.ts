@@ -1,4 +1,5 @@
 /** Đặt hàng (mua hàng) cho dự án hoặc văn phòng, có phê duyệt (migration 20261112090000_purchase_orders.sql). */
+import type { Installment } from "./schedule";
 
 export type PurchaseKind = "project" | "office";
 export const PURCHASE_KIND_LABELS: Record<PurchaseKind, string> = { project: "Dự án", office: "Văn phòng" };
@@ -82,6 +83,12 @@ export type PurchaseOrder = {
   paymentDueDays?: number | null;
   /** Thuế suất VAT (%) theo báo giá NCC; giá đơn lưu chưa VAT, đề nghị thanh toán cộng lại VAT theo thuế suất này. Đơn cũ: 8. */
   vatRate?: number;
+  /** Lịch thanh toán nhiều đợt (đặt khi đổi hạn / chia đợt hoặc phụ lục PO); null: mỗi mốc một đợt theo % trên đơn. */
+  paymentSchedule?: Installment[] | null;
+  /** Số phụ lục PO đã duyệt (0: chưa điều chỉnh điều kiện thanh toán). */
+  termsRevision?: number;
+  /** Phụ lục PO đang chờ ký duyệt: chưa lập đề nghị thanh toán mới, chưa đổi hạn được. */
+  pendingAmendmentId?: string | null;
   /** PO chính thức (P-CC-08) do Hành chánh phát hành sau khi Lãnh đạo duyệt, và ngày NCC ký nhận PO (PO chỉ hiệu lực khi NCC ký bản sao gửi lại). */
   poNo: string;
   poIssuedAt: string | null;

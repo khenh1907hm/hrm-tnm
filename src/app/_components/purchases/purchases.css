@@ -378,3 +378,14 @@
 .po-form-inline h2 { font-size: 17px; margin: 0; }
 .po-form-inline footer { padding: 14px 20px; display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--surface); }
 @media (max-width: 760px) { .po-form-inline .form-grid { grid-template-columns: 1fr; } }
+/* Lịch thanh toán nhiều đợt, đổi hạn / phụ lục PO */
+.po-subhead { font-size: 14px; margin: 14px 0 6px; }
+.po-terms-editor { gap: 10px; }
+.po-terms-editor select, .po-terms-editor input:not([type="radio"]):not([type="checkbox"]) { width: 100%; }
+.po-terms-editor .po-due-opt b input[type="number"] { width: 70px; }
+.po-terms-editor td select { min-width: 150px; }
+.po-terms-editor td input[type="date"] { min-width: 140px; }
+.po-terms-editor td .link-button { white-space: nowrap; }
+.po-amend-table td:nth-child(1) { min-width: 150px; }
+.po-amend-table td:nth-child(2), .po-amend-table td:nth-child(3) { min-width: 190px; }
+.po-amend-table td:nth-child(4) { min-width: 240px; }

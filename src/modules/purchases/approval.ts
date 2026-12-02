@@ -9,10 +9,11 @@ export const DEPARTMENTS: readonly Department[] = ["leader", "technical", "mater
 export const ROLE_LABELS: Record<ApprovalRole, string> = {
   pic: "Phụ trách", technical: "P. Kỹ thuật", material: "P. Vật tư", warehouse: "Kho", accounting: "Kế toán", leader: "Lãnh đạo", admin_office: "Hành chánh",
 };
-export type ApprovalDocType = "budget" | "purchase" | "payment" | "explanatory" | "material" | "contract";
+export type ApprovalDocType = "budget" | "purchase" | "payment" | "explanatory" | "material" | "contract" | "amendment";
 export const DOC_TYPE_LABELS: Record<ApprovalDocType, string> = {
   budget: "Ngân sách (P-COST-03)", purchase: "Đơn đặt hàng (P-CC-07)", payment: "Đề nghị tạm ứng / thanh toán (P-CF-03)",
   explanatory: "Báo cáo giải thích (P-COST-05)", material: "Yêu cầu vật tư (P-COST-08)", contract: "Confirm Contract (P-COST-01)",
+  amendment: "Phụ lục PO (đổi điều kiện thanh toán)",
 };
 /** Thứ tự ký theo ô ký trên mẫu: ngân sách 3 người; đơn nháp 5 người (Lãnh đạo duyệt; người lập phát hành PO sau đó). */
 export const CHAINS: Record<ApprovalDocType, readonly ApprovalRole[]> = {
@@ -26,6 +27,8 @@ export const CHAINS: Record<ApprovalDocType, readonly ApprovalRole[]> = {
   material: ["material", "technical", "leader"],
   /** P-COST-01: Phụ trách → P. Kỹ thuật → VT-Kho → Lãnh đạo → Kế toán (lên số dự án, kiểm tra HĐ). */
   contract: ["pic", "technical", "material", "leader", "accounting"],
+  /** Phụ lục PO đổi điều kiện thanh toán: ký lại như đơn đặt hàng (cùng cây ký của đơn). */
+  amendment: ["pic", "technical", "material", "accounting", "leader"],
 };
 /**
  * Ngày mục tiêu theo mẫu (ngày làm việc thứ mấy kể từ ngày gửi), không cộng dồn từng bước:
@@ -40,6 +43,7 @@ export const TARGET_DAY: Record<ApprovalDocType, Partial<Record<ApprovalRole, nu
   explanatory: { pic: 1, technical: 1, material: 1, accounting: 2, leader: 2 },
   material: { warehouse: 1, material: 1, technical: 1, leader: 1 },
   contract: { pic: 1, technical: 1, material: 1, leader: 1, accounting: 1 },
+  amendment: { pic: 1, technical: 1, material: 1, accounting: 2, leader: 2 },
 };
 
 /** Ngày làm việc thứ n sau ngày gửi. */

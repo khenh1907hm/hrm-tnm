@@ -190,3 +190,7 @@ Mỗi mã quy tắc liên kết với tối thiểu một test có tên chứa m
 | PRC-76 | Xuất P-COST-01: xác nhận / xác nhận tạm, giá trị, điều khoản thanh toán, đánh dấu hồ sơ theo trường hợp. | Đã chốt | `PRC_76` |
 | PRC-77 | P-COST-08 dựng mẫu mới (file .xls gốc có virus macro), kèm sheet bảng so sánh báo giá khi có. | Đã chốt | `PRC_77` |
 | PRC-78 | Nhập ngân sách từ file Excel P-COST-03 cũ (kể cả file đã xuất từ web) vào lần nháp; mã ngoài danh mục bỏ qua; file không có mã nào thì báo lỗi. | Đã chốt | `PRC_78` |
+| PRC-79 | Lịch thanh toán nhiều đợt: mỗi đợt thuộc một mốc (tạm ứng / trước nhận hàng / sau nhận hàng), 1–12 đợt, mỗi đợt > 0%, tổng đúng 100%; số tiền từng đợt làm tròn cộng dồn để tổng bằng giá trị đơn; tiền đã chi / đang chờ của mốc dồn lần lượt vào các đợt của mốc. | Đã chốt | `PRC_79` |
+| PRC-80 | Đổi hạn / chia đợt (đơn đã duyệt → đã nhận hàng): giữ nguyên % từng mốc, áp dụng ngay; chỉ Kế toán, người duyệt, phụ trách dự án, Admin; ghi lý do vào nhật ký. | Đã chốt | `PRC_80` |
+| PRC-81 | Phụ lục PO đổi điều kiện thanh toán: đổi % / thêm bỏ mốc; mỗi mốc mới không thấp hơn số đã đề nghị của mốc; đã nhận hàng thì không tăng phần trước nhận hàng; đơn dự án đi chuỗi ký như đơn, đơn văn phòng người duyệt quyết; duyệt thì áp dụng (PL01, PL02…), trả về / rút thì giữ điều kiện cũ. | Đã chốt | `PRC_81` |
+| PRC-82 | Phụ lục đang chờ ký: không lập đề nghị thanh toán mới, không đổi hạn, không lập phụ lục khác, không hoàn tất đơn; hủy đơn thì rút luôn phụ lục. | Đã chốt | `PRC_82` |

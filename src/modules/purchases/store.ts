@@ -4,6 +4,7 @@ import type { BudgetLine, BudgetSheet, BudgetSheetHeader, CostCode } from "./bud
 import type { ContractDraft, ProjectContract } from "./contract";
 import type { ExplanatoryDraft, ExplanatoryReport } from "./explanatory";
 import type { MaterialQuote, MaterialQuoteDraft, MaterialRequest, MaterialRequestDraft } from "./materials";
+import type { AmendmentReason, PaymentTerms, PurchaseAmendment } from "./schedule";
 import type { PaymentRequestInput, ReceiptRecord, PurchaseApprover, PurchaseDraft, PurchaseEvent, PurchaseOrder, PurchasePayment, PurchaseRoles, ReceiveLine } from "./types";
 
 /**
@@ -53,6 +54,18 @@ export interface PurchaseStore {
   stagePermissions(id: string): Promise<EnforcedStage[]>;
   complete(id: string, note: string): Promise<void>;
   cancel(id: string, note: string): Promise<void>;
+
+  /* Điều chỉnh thanh toán sau khi duyệt (modules/purchases/schedule.ts). */
+  /** Lịch sử đổi hạn / phụ lục PO của đơn (mới nhất trước). */
+  listAmendments(orderId: string): Promise<PurchaseAmendment[]>;
+  /** Đổi hạn / chia đợt, giữ % từng mốc: áp dụng ngay (Kế toán, người duyệt, phụ trách dự án, Admin). */
+  reschedule(id: string, terms: PaymentTerms, reason: string): Promise<void>;
+  /** Lập phụ lục PO đổi điều kiện thanh toán; đơn dự án đi chuỗi ký, đơn văn phòng chờ sếp duyệt. Trả về id phụ lục. */
+  requestAmendment(id: string, terms: PaymentTerms, reasonKind: AmendmentReason, reason: string): Promise<string>;
+  /** Sếp duyệt / trả về phụ lục của đơn không đi chuỗi ký. */
+  decideAmendment(amendmentId: string, approve: boolean, note: string): Promise<void>;
+  /** Người lập phụ lục (hoặc Admin) rút phụ lục đang chờ ký. */
+  cancelAmendment(amendmentId: string, note: string): Promise<void>;
 
   /* Mua hàng dự án theo quy trình (giai đoạn A): mã chi phí, ngân sách theo mã, chuỗi ký. */
   costCodes(): Promise<CostCode[]>;
@@ -108,7 +121,7 @@ export interface PurchaseStore {
 
 /** Một phiếu đang chờ người đăng nhập ký. */
 export type PendingApproval = { stepId: string; docType: ApprovalDocType; docId: string; projectId: string | null; projectCode: string; title: string; amount: number; role: ApprovalStep["role"]; targetDate: string;
-  /** Đề nghị thanh toán: đơn hàng chứa khoản đó (để mở). */
+  /** Đề nghị thanh toán / phụ lục PO: đơn hàng chứa phiếu đó (để mở). */
   orderId?: string };
 
 /** Mục của dự án mở được theo đường dẫn ?muc=… (tab). */

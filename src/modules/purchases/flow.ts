@@ -145,14 +145,16 @@ export const cancellable = (status: PurchaseStatus) => ["draft", "submitted", "r
 
 export type PurchaseAction =
   | "edit" | "submit" | "approve" | "reject" | "order" | "track" | "requestAdvance" | "requestPrepayment" | "requestFinal"
-  | "receive" | "stockIn" | "collectDocs" | "complete" | "cancel" | "decidePayment" | "pay" | "issuePo" | "supplierAccept";
+  | "receive" | "stockIn" | "collectDocs" | "complete" | "cancel" | "decidePayment" | "pay" | "issuePo" | "supplierAccept"
+  /** Đổi hạn / chia đợt thanh toán (giữ % từng mốc) và lập phụ lục PO đổi điều kiện thanh toán (đi ký lại). */
+  | "reschedule" | "amend";
 
 /**
  * PUR-04: hành động được phép theo trạng thái đơn và vai trò (giống các hàm purchase_* ở Supabase).
  * Người lập: sửa và lập đơn khi nháp / bị từ chối; đặt hàng, đề nghị chi, nhận hàng, hoàn tất. Sếp: duyệt đơn, duyệt khoản chi,
  * và làm được mọi việc của người lập trừ sửa đơn. Kế toán (payer): chi khoản đã duyệt. Hủy: người lập trước khi đặt hàng, sếp hoặc Admin khi chưa xong.
  */
-export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterId"> & Partial<Pick<PurchaseOrder, "usesChain" | "advanceRequired" | "advancePct" | "prepayPct" | "prepayRequired" | "poIssuedAt" | "supplierAcceptedAt" | "stockedAt" | "docsCollectedAt" | "totalEstimate" | "totalActual">>, me: { userId: string; isAdmin: boolean; isProjectLead?: boolean; isPoIssuer?: boolean; /** Giai đoạn người xem làm được theo phòng ban được giao (purchase_stage_permissions). */ stages?: ReadonlySet<EnforcedStage> } & PurchaseRoles, payments: readonly (Pick<PurchasePayment, "status"> & Partial<Pick<PurchasePayment, "kind" | "usesChain" | "amount">>)[] = []): Set<PurchaseAction> {
+export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterId"> & Partial<Pick<PurchaseOrder, "usesChain" | "advanceRequired" | "advancePct" | "prepayPct" | "prepayRequired" | "poIssuedAt" | "supplierAcceptedAt" | "stockedAt" | "docsCollectedAt" | "totalEstimate" | "totalActual" | "pendingAmendmentId">>, me: { userId: string; isAdmin: boolean; isProjectLead?: boolean; isPoIssuer?: boolean; /** Giai đoạn người xem làm được theo phòng ban được giao (purchase_stage_permissions). */ stages?: ReadonlySet<EnforcedStage> } & PurchaseRoles, payments: readonly (Pick<PurchasePayment, "status"> & Partial<Pick<PurchasePayment, "kind" | "usesChain" | "amount">>)[] = []): Set<PurchaseAction> {
   const actions = new Set<PurchaseAction>();
   const mine = order.requesterId === me.userId;
   const handler = mine || me.isApprover || me.isAdmin;
@@ -169,7 +171,11 @@ export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterI
   if (order.usesChain && status === "approved" && order.poIssuedAt && !order.supplierAcceptedAt && (handler || me.isProjectLead || me.isPoIssuer)) actions.add("supplierAccept");
   if (status === "approved" || status === "ordered" || status === "received") {
     actions.add("track");
-    if (handler || me.isPayer) {
+    // Đang chờ ký phụ lục PO: chưa lập đề nghị thanh toán mới, chưa đổi hạn / lập phụ lục khác
+    const amending = Boolean(order.pendingAmendmentId);
+    if (!amending && (me.isPayer || me.isApprover || me.isAdmin || me.isProjectLead)) actions.add("reschedule");
+    if (!amending && (handler || me.isPayer || me.isProjectLead)) actions.add("amend");
+    if ((handler || me.isPayer) && !amending) {
       // Đơn đi quy trình mới: chỉ mở loại khoản NCC cần (đơn cũ giữ như trước)
       const terms = order.advanceRequired !== undefined;
       if ((!terms || order.advanceRequired) && !poBlock(order)) actions.add("requestAdvance");
@@ -183,7 +189,7 @@ export function allowedActions(order: Pick<PurchaseOrder, "status" | "requesterI
   // Nhập kho (mặc định Kho) rồi thu thập chứng từ (mặc định P. Vật tư), rồi mới hoàn tất
   if (status === "received" && !order.stockedAt && may("stocked")) actions.add("stockIn");
   if (status === "received" && order.stockedAt && !order.docsCollectedAt && may("final")) actions.add("collectDocs");
-  if ((handler || may("final")) && status === "received" && order.stockedAt && order.docsCollectedAt
+  if ((handler || may("final")) && status === "received" && order.stockedAt && order.docsCollectedAt && !order.pendingAmendmentId
     && !payments.some((payment) => payment.status === "requested" || payment.status === "approved") && !unpaidBlock(order, payments)) actions.add("complete");
   // Hủy đơn: chỉ trước khi nhận hàng. Người lập: tới khi duyệt; người duyệt / Admin: tới khi đang giao. Đã nhận hàng, nhập kho, hoàn tất thì không hủy được.
   if (cancellable(status) && ((mine && ["draft", "submitted", "rejected", "approved"].includes(status)) || me.isApprover || me.isAdmin)) actions.add("cancel");
@@ -278,6 +284,9 @@ export const EVENT_LABELS: Record<string, string> = {
   "payment_approve:advance": "Sếp duyệt tạm ứng", "payment_approve:prepayment": "Sếp duyệt thanh toán trước", "payment_approve:final": "Sếp duyệt thanh toán còn lại",
   "payment_reject:advance": "Sếp từ chối tạm ứng", "payment_reject:prepayment": "Sếp từ chối thanh toán trước", "payment_reject:final": "Sếp từ chối thanh toán còn lại",
   "paid:advance": "Đã chi tạm ứng", "paid:prepayment": "Đã chi thanh toán trước", "paid:final": "Đã chi thanh toán còn lại",
+  reschedule: "Đổi hạn / chia đợt thanh toán", amend_request: "Lập phụ lục PO đổi điều kiện thanh toán, gửi ký", amend_approve: "Duyệt phụ lục PO, áp dụng điều kiện thanh toán mới",
+  amend_reject: "Trả về phụ lục PO", amend_cancel: "Rút phụ lục PO", "amend_sign:pic": "Phụ trách ký phụ lục PO", "amend_sign:technical": "P. Kỹ thuật ký phụ lục PO",
+  "amend_sign:material": "P. Vật tư ký phụ lục PO", "amend_sign:accounting": "Kế toán ký phụ lục PO", "amend_sign:leader": "Lãnh đạo ký phụ lục PO",
 };
 
 /** PUR-03: phần trăm tiến độ và tên bước hiện tại của đơn (cho thanh tiến độ ở danh sách). */
@@ -447,6 +456,8 @@ export function eventStep(event: { action: string; at: string }, payments: reado
     case "submit": case "sign": return "submitted";
     case "approve": case "reject": return "approved";
     case "issue_po": case "supplier_accept": return "po";
+    // Điều chỉnh thanh toán sau khi duyệt: xem ở bước Duyệt (đơn nào cũng có bước này)
+    case "reschedule": case "amend_request": case "amend_approve": case "amend_reject": case "amend_cancel": case "amend_sign": return "approved";
     case "order": case "track": case "remind_supplier": return "ordered";
     case "receive": return "received";
     case "stock_in": return "stocked";

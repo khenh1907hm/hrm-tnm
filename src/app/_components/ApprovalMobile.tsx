@@ -40,9 +40,9 @@ async function loadAttachments(card: BoardCard): Promise<{ api: AttachmentApi; i
   if (card.docType === "purchase") return { api: purchaseFiles, items: await purchaseFiles.list(card.docId) };
   if (card.docType === "explanatory") return { api: explanatoryFiles, items: await explanatoryFiles.list(card.docId) };
   if (card.docType === "contract") return { api: contractFiles, items: await contractFiles.list(card.docId) };
-  if (card.docType === "payment") {
+  if (card.docType === "payment" || card.docType === "amendment") {
     const client = getSupabaseClient();
-    const { data } = client ? await client.from("purchase_payments").select("order_id").eq("id", card.docId).maybeSingle() : { data: null };
+    const { data } = client ? await client.from(card.docType === "payment" ? "purchase_payments" : "purchase_amendments").select("order_id").eq("id", card.docId).maybeSingle() : { data: null };
     const orderId = (data as { order_id?: string } | null)?.order_id;
     return orderId ? { api: purchaseFiles, items: await purchaseFiles.list(orderId) } : null;
   }

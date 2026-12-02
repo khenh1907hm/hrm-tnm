@@ -8,6 +8,7 @@ import type { ApprovalStep, Department } from "../../modules/purchases/approval"
 import type { ExplanatoryReport } from "../../modules/purchases/explanatory";
 import type { MaterialQuote, MaterialRequest } from "../../modules/purchases/materials";
 import type { ProjectContract } from "../../modules/purchases/contract";
+import type { Installment, PaymentTerms, PurchaseAmendment } from "../../modules/purchases/schedule";
 
 type Row = Record<string, unknown>;
 const num = (value: unknown) => value === null || value === undefined ? 0 : Number(value);
@@ -34,6 +35,22 @@ const orderFromRow = (row: Row): PurchaseOrder => ({
   stockedAt: strOrNull(row.stocked_at), stockReceiptNo: str(row.stock_receipt_no), stockLocation: str(row.stock_location), stockNote: str(row.stock_note), stockedByName: str(row.stocked_by_name),
   docsCollectedAt: strOrNull(row.docs_collected_at), docsNote: str(row.docs_note),
   advanceRequired: Boolean(row.advance_required), advancePct: row.advance_pct === null || row.advance_pct === undefined ? null : num(row.advance_pct), prepayPct: row.prepay_pct === null || row.prepay_pct === undefined ? null : num(row.prepay_pct), paymentDueMode: row.payment_due_mode === "days" ? "days" : "tnm", paymentDueDays: row.payment_due_days === null || row.payment_due_days === undefined ? null : num(row.payment_due_days), vatRate: row.vat_rate === null || row.vat_rate === undefined ? 8 : num(row.vat_rate), prepayRequired: Boolean(row.prepay_required),
+  paymentSchedule: Array.isArray(row.payment_schedule) ? (row.payment_schedule as Row[]).map(installmentFromRow) : null, termsRevision: num(row.terms_revision), pendingAmendmentId: strOrNull(row.pending_amendment_id),
+});
+function installmentFromRow(row: Row): Installment {
+  const kind = row.kind === "advance" || row.kind === "prepayment" ? row.kind : "final";
+  return { kind, pct: num(row.pct), due: strOrNull(row.due) || null, note: str(row.note) };
+}
+const termsFromJson = (value: unknown): PaymentTerms => {
+  const row = (value ?? {}) as Row;
+  return { schedule: Array.isArray(row.schedule) ? (row.schedule as Row[]).map(installmentFromRow) : [], paymentDueMode: row.paymentDueMode === "days" ? "days" : "tnm", paymentDueDays: row.paymentDueDays === null || row.paymentDueDays === undefined ? null : num(row.paymentDueDays) };
+};
+const termsToJson = (terms: PaymentTerms) => ({ schedule: terms.schedule.map((item) => ({ kind: item.kind, pct: item.pct, due: item.due || null, note: item.note.trim() })), paymentDueMode: terms.paymentDueMode, paymentDueDays: terms.paymentDueMode === "days" ? terms.paymentDueDays : null });
+const amendmentFromRow = (row: Row): PurchaseAmendment => ({
+  id: str(row.id), orderId: str(row.order_id), kind: row.kind === "reschedule" ? "reschedule" : "amendment", revision: num(row.revision), number: str(row.number),
+  reasonKind: (["cash", "supplier", "other"] as const).find((item) => item === row.reason_kind) ?? "other", reason: str(row.reason),
+  oldTerms: termsFromJson(row.old_terms), newTerms: termsFromJson(row.new_terms), status: row.status as PurchaseAmendment["status"], usesChain: Boolean(row.uses_chain),
+  requestedBy: strOrNull(row.requested_by), requestedByName: str(row.requested_by_name), requestedAt: str(row.requested_at), decidedAt: strOrNull(row.decided_at), decisionNote: str(row.decision_note),
 });
 const sheetFromRow = (row: Row): BudgetSheet => ({
   id: str(row.id), projectId: str(row.project_id), revision: num(row.revision), number: str(row.number), status: row.status as BudgetSheet["status"],
@@ -94,7 +111,7 @@ export function createSupabasePurchaseStore(client: SupabaseClient): PurchaseSto
     const { data, error } = await client.rpc(name, args);
     if (error) raise(error);
     // Gửi / ký phiếu tạo thông báo cho người đến lượt: nhờ máy chủ gửi email luôn
-    if (/_submit$|^approval_sign$|^purchase_request_rfp$/.test(name)) dispatchNotificationEmails();
+    if (/_submit$|^approval_sign$|^purchase_request_rfp$|^purchase_amend_request$/.test(name)) dispatchNotificationEmails();
     return data as unknown;
   };
   const check = async (request: PromiseLike<{ error: PostgrestError | null }>) => { const { error } = await request; if (error) raise(error); };
@@ -183,6 +200,17 @@ export function createSupabasePurchaseStore(client: SupabaseClient): PurchaseSto
     async stagePermissions(id) { return (((await rpc("purchase_stage_permissions", { p_order: id }).catch(() => [])) ?? []) as string[]).filter((key): key is EnforcedStage => key === "received" || key === "stocked" || key === "final"); },
     async complete(id, note) { await rpc("purchase_complete", { p_order: id, p_note: note }); },
     async cancel(id, note) { await rpc("purchase_cancel", { p_order: id, p_note: note }); },
+
+    async listAmendments(orderId) {
+      const { data, error } = await client.from("purchase_amendments").select("*").eq("order_id", orderId).order("requested_at", { ascending: false });
+      // Máy chủ chưa chạy migration: chưa có lịch sử điều chỉnh
+      if (error) { if (error.code === "42P01" || error.code === "PGRST205") return []; raise(error); }
+      return ((data ?? []) as Row[]).map(amendmentFromRow);
+    },
+    async reschedule(id, terms, reason) { await rpc("purchase_reschedule", { p_order: id, p_terms: termsToJson(terms), p_reason: reason }); },
+    async requestAmendment(id, terms, reasonKind, reason) { return str(await rpc("purchase_amend_request", { p_order: id, p_terms: termsToJson(terms), p_reason_kind: reasonKind, p_reason: reason })); },
+    async decideAmendment(amendmentId, approve, note) { await rpc("purchase_amend_decide", { p_amend: amendmentId, p_approve: approve, p_note: note }); },
+    async cancelAmendment(amendmentId, note) { await rpc("purchase_amend_cancel", { p_amend: amendmentId, p_note: note }); },
 
     async costCodes() {
       const { data, error } = await client.from("cost_codes").select("code, name").eq("active", true).order("code");

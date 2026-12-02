@@ -28,6 +28,7 @@ async function loadPending(): Promise<Pending[]> {
     const projectId = row.project_id ? String(row.project_id) : "";
     const link = docType === "purchase" ? (projectId ? projectOrderPath(projectId, docId, "don-nhap") : purchasePath(docId))
       : docType === "payment" ? (projectId ? projectOrderPath(projectId, String(row.order_id ?? docId), "de-nghi-thanh-toan") : purchasePath(String(row.order_id ?? docId)))
+      : docType === "amendment" ? (projectId ? projectOrderPath(projectId, String(row.order_id ?? docId), "dat-hang") : purchasePath(String(row.order_id ?? docId)))
       : projectId ? `${projectPath(projectId)}?muc=${DOC_PROJECT_TAB[docType] ?? ""}` : "";
     return { stepId: String(row.step_id), docType, title: String(row.title ?? ""), projectCode: String(row.project_code ?? ""), role: String(row.role) as ApprovalRole, targetDate: String(row.target_date ?? ""), link };
   });
