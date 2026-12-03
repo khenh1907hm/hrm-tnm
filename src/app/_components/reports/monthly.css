@@ -1,0 +1,47 @@
+/* Báo cáo họp tháng. Màu chỉ dùng token trong globals.css. */
+.mr-note { margin: 0; font-size: 13px; }
+.mr-status { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
+.mr-status li { display: inline-flex; align-items: center; gap: 5px; }
+.mr-status li.ok svg { color: var(--ok); }
+.mr-status li.bad { color: var(--muted); }
+.mr-status li.bad svg { color: var(--warn); }
+.mr-warnings { list-style: none; margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); display: grid; gap: 3px; font-size: 13px; }
+.mr-warnings li { display: flex; align-items: center; gap: 6px; }
+
+.mr-section > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; cursor: pointer; list-style: none; }
+.mr-section > summary::-webkit-details-marker { display: none; }
+.mr-section > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
+.mr-section[open] > summary::before { transform: rotate(90deg); }
+.mr-section > summary h2 { font-size: 16px; margin: 0; }
+.mr-body { display: grid; gap: 12px; margin-top: 12px; min-width: 0; }
+.mr-body > * { min-width: 0; }
+.mr-body .mp-scroll { overflow-x: auto; max-width: 100%; }
+.mr-body .field textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: var(--surface); font: inherit; resize: vertical; }
+.mr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 14px; }
+.mr-item { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.mr-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.mr-row .field { margin: 0; }
+.mr-row .field input[type="number"] { width: 90px; }
+.mr-grow { flex: 1; min-width: 220px; }
+.mr-no { align-self: center; color: var(--brand); width: 20px; text-align: center; }
+.mr-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+
+.mr-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.mr-photo { position: relative; margin: 0; width: 132px; height: 96px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: var(--soft); font-size: 12px; }
+.mr-photo img { width: 100%; height: 100%; object-fit: cover; }
+.mr-photo button { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; display: grid; place-items: center; }
+.mr-add { cursor: pointer; color: var(--brand); border-style: dashed; gap: 2px; align-content: center; }
+.mr-add input { display: none; }
+.mr-add[aria-disabled="true"] { opacity: .6; cursor: progress; }
+
+.mr-eq .mr-eq-name { min-width: 210px; padding: 3px 6px; text-align: left; position: sticky; left: 0; z-index: 2; }
+.mr-eq .mr-eq-name select, .mr-eq .mr-eq-name input { width: 100%; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); padding: 3px 5px; font: inherit; font-size: 13px; }
+.mr-eq .mr-eq-name input { margin-top: 3px; }
+.mr-remark { width: 140px; border: 0; background: none; padding: 4px 6px; font: inherit; }
+.mr-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.mr-table th, .mr-table td { border: 1px solid var(--line); padding: 4px 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.mr-table th { background: var(--soft); font-weight: 600; }
+.mr-table td:nth-child(2) { text-align: left; }
+.mr-table input { width: 100%; border: 0; background: none; font: inherit; text-align: inherit; padding: 3px 2px; }
+.mr-table td:nth-child(3) input, .mr-table td:nth-child(4) input { width: 70px; text-align: center; }
+.mr-table tfoot td { font-weight: 600; }

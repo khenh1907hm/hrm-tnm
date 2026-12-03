@@ -18,6 +18,14 @@ const nextConfig: NextConfig = {
       ],
     }];
   },
+  // pptxgenjs (xuất PowerPoint báo cáo tháng) chỉ nạp node:fs / node:https khi chạy trên Node; bản trình duyệt bỏ qua
+  webpack(config, { isServer, webpack }) {
+    if (!isServer) {
+      config.plugins.push(new webpack.NormalModuleReplacementPlugin(/^node:(fs|https)$/, (resource: { request: string }) => { resource.request = resource.request.replace(/^node:/, ""); }));
+      config.resolve.fallback = { ...config.resolve.fallback, fs: false, https: false };
+    }
+    return config;
+  },
   turbopack: {
     rules: {
       "*.css": {

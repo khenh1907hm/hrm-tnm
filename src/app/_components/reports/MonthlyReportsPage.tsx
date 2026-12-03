@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardCheck, HardHat, Presentation, Trash2, UserCheck, Users, Wrench } from "lucide-react";
+import { HardHat, Presentation, Trash2, UserCheck, Users, Wrench } from "lucide-react";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import type { Actor } from "../../../modules/auth/permissions";
 import type { ProjectStore } from "../../../modules/projects/store";
@@ -12,6 +12,7 @@ import { SkeletonTable } from "../Skeleton";
 import type { Notify } from "../Toast";
 import * as api from "./inspectionApi";
 import { ManpowerCharts } from "./ManpowerCharts";
+import { MonthlyReportBuilder } from "./MonthlyReportBuilder";
 import { SiteInspections, type InspectionViewer } from "./SiteInspections";
 import "../projects/projects.css";
 import "../purchases/purchases.css";
@@ -121,7 +122,7 @@ export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectS
   return (
     <section className="pj-page">
       {!openId && <div className="page-head">
-        <div><h1>Báo cáo hằng tháng</h1><p>Báo cáo công trình, báo cáo thiết bị, Manpower Chart của các dự án; sau này gộp lại thành file PowerPoint báo cáo tháng.</p></div>
+        <div><h1>Báo cáo hằng tháng</h1><p>Báo cáo công trình, báo cáo thiết bị, Manpower Chart của các dự án; gộp lại thành file PowerPoint báo cáo họp tháng.</p></div>
         {(isDirector || props.actor.role === "admin") && <button type="button" className="button" onClick={() => setSettings((value) => !value)}><UserCheck className="ico" size={16} aria-hidden="true" /> Người lập báo cáo</button>}
       </div>}
       {settings && !openId && <InspectorSettings employees={props.employees} setNotice={setNotice} />}
@@ -139,12 +140,7 @@ export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectS
         : tab === "site" ? (viewer ? <SiteInspections viewer={viewer} openId={openId} onOpen={(id) => go("site", id)} setNotice={setNotice} /> : <SkeletonTable rows={4} />)
           : tab === "tools" ? <ToolReports setNotice={setNotice} />
             : tab === "manpower" ? <ManpowerCharts projectStore={props.projectStore} setNotice={setNotice} />
-            : (
-              <section className="panel pj-section">
-                <h2><ClipboardCheck className="ico" size={18} aria-hidden="true" /> Báo cáo tháng (PowerPoint)</h2>
-                <p className="muted">Mục này sẽ gộp Báo cáo công trình, Báo cáo thiết bị và các mục báo cáo khác của tháng thành một file PowerPoint. Đang chuẩn bị: cho biết các mục cần có (an toàn, chất lượng, tiến độ…) để làm tiếp.</p>
-              </section>
-            )}
+            : <MonthlyReportBuilder projectStore={props.projectStore} employees={props.employees} setNotice={setNotice} />}
     </section>
   );
 }

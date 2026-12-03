@@ -1,0 +1,112 @@
+import JSZip from "jszip";
+import { describe, expect, it } from "vitest";
+import type { Inspection } from "../inspections/types";
+import { newArea, type ManpowerChart } from "./manpowerChart";
+import { buildMonthlyDeck, monthlyDeckFileName, type DeckImage } from "./monthlyDeck";
+import {
+  batteryRatio, emptyProfile, emptyReport, equipmentOn, newToolsIn, nextMonth, parseProfile, parseReport, percentText,
+  planFromManpower, previousMonth, progressFromManpower, reportFromPrevious, reportWarnings,
+} from "./monthlyReport";
+import type { ToolCheck } from "./toolCheck";
+
+let seq = 0;
+const newId = () => `id${++seq}`;
+const project = { name: "MEGA BMS", customerName: "Taikisha" };
+const chart: ManpowerChart = {
+  month: "2026-12", issuedOn: "2026-12-01", rev: "0",
+  areas: [
+    { ...newArea("a", "Khu vực tầng 1F", 6), days: { "7": 9 }, tasks: [{ id: "t1", name: "Công việc 1 : Lắp máng cáp", from: 1, to: 10 }, { id: "t2", name: "Kéo dây", from: 5, to: 20 }] },
+    { ...newArea("b", " ", 2), tasks: [] },
+  ],
+};
+const check = (date: string, serials: string[]): ToolCheck => ({
+  id: date, date, checkedBy: "An", updatedAt: date,
+  rows: serials.map((serial) => ({ serial, subcon: "TNM", typeName: "Máy khoan", items: ["outlook", "earthing"], photos: { outlook: `p/${serial}.jpg` }, result: "OK", note: "" })),
+});
+// 1x1 PNG
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const img: DeckImage = { data: PNG, width: 4, height: 3 };
+
+describe("báo cáo họp tháng", () => {
+  it("tháng trước, tháng sau, qua năm", () => {
+    expect([previousMonth("2027-01"), nextMonth("2026-12"), previousMonth("2026-12")]).toEqual(["2026-12", "2027-01", "2026-11"]);
+  });
+
+  it("bản trống có 3 loại xe nâng / giàn giáo và danh sách thiết bị pin", () => {
+    const report = emptyReport("2026-12", newId);
+    expect(report.equipment.map((row) => row.kind)).toEqual(["scissorlift", "mobile", "scaffold"]);
+    expect(report.battery.length).toBeGreaterThan(0);
+    expect(reportWarnings(report, emptyProfile(project)).length).toBeGreaterThan(0);
+  });
+
+  it("xe nâng theo ngày: số mặc định, sửa riêng ngày", () => {
+    const row = { ...emptyReport("2026-12", newId).equipment[0]!, count: 2, days: { "6": 0 } };
+    expect([equipmentOn(row, 5), equipmentOn(row, 6)]).toEqual([2, 0]);
+  });
+
+  it("tỷ lệ thiết bị pin", () => {
+    expect(batteryRatio([{ electric: 0, battery: 0 }])).toBeNull();
+    expect(percentText(batteryRatio([{ electric: 3, battery: 13 }, { electric: 0, battery: 4 }]))).toBe("85%");
+    expect(percentText(100 / 3)).toBe("33.33%");
+  });
+
+  it("đọc dữ liệu lạ an toàn", () => {
+    const report = parseReport({ equipment: [{ kind: "bad", count: -3, days: { "40": 2, "3": "5" } }], trainings: [{ photos: ["a", 1, "b", "c", "d", "e"] }], iwp: null }, "2026-12", newId);
+    expect(report.equipment[0]).toMatchObject({ count: 0, days: { "3": 5 } });
+    expect(report.trainings[0]!.photos).toEqual(["a", "b", "c", "d"]);
+    expect(parseProfile(null, project).clientShort).toBe("TVE");
+  });
+
+  it("chép tháng trước: giữ danh sách, bỏ số theo ngày, ảnh, tiến độ", () => {
+    const prev = { ...emptyReport("2026-11", newId), progress: [{ id: "x", area: "A", text: "t", photos: [] }] };
+    prev.equipment[0]!.days = { "3": 1 };
+    const next = reportFromPrevious("2026-12", prev, newId);
+    expect(next.month).toBe("2026-12");
+    expect(next.equipment[0]!.days).toEqual({});
+    expect(next.progress).toEqual([]);
+  });
+
+  it("kế hoạch / tiến độ lấy từ Manpower Chart", () => {
+    const plan = planFromManpower(chart, newId);
+    expect(plan).toHaveLength(1);
+    expect(plan[0]).toMatchObject({ area: "Khu vực tầng 1F", workers: 9, text: "- Lắp máng cáp\n- Kéo dây" });
+    expect(progressFromManpower(chart, newId)[0]!.text).toBe("- Đã lắp máng cáp\n- Đã kéo dây");
+  });
+
+  it("thiết bị mới: serial lần đầu đo trong tháng", () => {
+    const checks = [check("2026-10-05", ["A1", "A2"]), check("2026-11-04", ["a1", "B7"]), check("2026-11-20", ["B7", "C3"])];
+    expect(newToolsIn(checks, "2026-11")).toEqual(["B7", "C3"]);
+    expect(newToolsIn(checks, "2026-12")).toEqual([]);
+  });
+
+  it("xuất PowerPoint đủ các phần", async () => {
+    const report = {
+      ...emptyReport("2026-12", newId),
+      progress: progressFromManpower(chart, newId),
+      plan: planFromManpower(chart, newId).map((item) => ({ ...item, photos: ["m/plan.jpg"] })),
+      trainings: [{ id: "tr", date: "2026-11-10", topic: "An toàn điện", attendees: 12, photos: ["m/tr.jpg"] }],
+    };
+    report.battery[0] = { ...report.battery[0]!, electric: 2, battery: 10 };
+    const inspection = { checkDate: "2026-11-15", reporterName: "Nguyễn Gia Luân", items: [{ beforePhoto: "i/1.jpg", afterPhoto: null }] } as unknown as Inspection;
+    const bytes = await buildMonthlyDeck({
+      project: { code: "MEGA", name: "MEGA BMS", customerName: "Taikisha", pmName: "Minh" },
+      profile: { ...emptyProfile(project), scope: ["Lắp đặt hệ thống BMS"], sitePlan: "m/site.jpg" },
+      report,
+      manpower: { chart, actual: { 1: 5, 2: 6 } },
+      orgChart: img,
+      toolChecks: [check("2026-11-04", ["A1", "B2"])],
+      inspections: [inspection],
+      images: new Map(["m/plan.jpg", "m/tr.jpg", "m/site.jpg", "i/1.jpg", "p/A1.jpg"].map((path) => [path, img])),
+      logos: { left: img, right: null },
+      today: "2026-12-03",
+    });
+    const zip = await JSZip.loadAsync(bytes);
+    const slides = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name));
+    // bìa, I, II, III (bảng + biểu đồ chung hoặc 2 trang), IV, IV.1, IV.2, IV.3, IV.4 (bảng + ảnh), IV.5, IV.6, IV.7, V, VI, VI.2, VII
+    expect(slides.length).toBeGreaterThanOrEqual(17);
+    const all = (await Promise.all(slides.map((name) => zip.file(name)!.async("string")))).join("\n");
+    for (const text of ["TỔNG QUAN DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", "KẾ HOẠCH NHÂN SỰ THÁNG 12", "IV.5", "83.33%", "TIẾN ĐỘ CÔNG VIỆC THÁNG 11", "LÀM IWP THÁNG 12", "Nguyễn Gia Luân"]) expect(all).toContain(text);
+    expect(Object.keys(zip.files).some((name) => name.startsWith("ppt/charts/"))).toBe(true);
+    expect(monthlyDeckFileName("2026-12", "MEGA", "x")).toBe("20261201 - MEGA - Báo cáo họp tháng Thiên Nhật Minh (T 12)");
+  });
+});

@@ -1,0 +1,141 @@
+"use client";
+import { getSupabaseClient } from "../../../lib/supabase/client";
+import { loadPdfjs } from "../../../lib/pdfjs";
+import { parseProfile, parseReport, type MonthlyProfile, type MonthlyReport } from "../../../modules/projects/monthlyReport";
+import type { DeckImage } from "../../../modules/projects/monthlyDeck";
+import { parseToolCheck, type ToolCheck } from "../../../modules/projects/toolCheck";
+
+/** Gọi Supabase cho Báo cáo họp tháng (bảng monthly_report_profiles, monthly_reports, kho ảnh monthly-report-photos). */
+export const PHOTO_BUCKET = "monthly-report-photos";
+export const TOOL_BUCKET = "tool-check-photos";
+export const INSPECTION_BUCKET = "site-inspection-photos";
+type Row = Record<string, unknown>;
+const uid = () => crypto.randomUUID();
+
+function client() {
+  const value = getSupabaseClient();
+  if (!value) throw new Error("Báo cáo tháng cần đăng nhập (chế độ thật).");
+  return value;
+}
+const fail = (error: { message: string } | null) => {
+  if (!error) return;
+  throw new Error(error.message.includes("row-level security") ? "Chỉ người phụ trách dự án, chỉ huy trưởng hoặc Admin được sửa báo cáo tháng." : error.message);
+};
+
+export async function canEdit(projectId: string): Promise<boolean> {
+  const { data } = await client().rpc("manpower_can_edit", { p_project: projectId });
+  return data === true;
+}
+
+export async function getProfile(projectId: string, project: { name: string; customerName: string }): Promise<{ profile: MonthlyProfile; saved: boolean }> {
+  const { data, error } = await client().from("monthly_report_profiles").select("doc").eq("project_id", projectId).maybeSingle();
+  fail(error);
+  return { profile: parseProfile((data as Row | null)?.doc, project), saved: Boolean(data) };
+}
+export async function saveProfile(projectId: string, profile: MonthlyProfile): Promise<void> {
+  const { data: auth } = await client().auth.getUser();
+  const { error } = await client().from("monthly_report_profiles").upsert({ project_id: projectId, doc: profile, updated_by: auth.user?.id ?? null });
+  fail(error);
+}
+
+export async function getReport(projectId: string, month: string): Promise<MonthlyReport | null> {
+  const { data, error } = await client().from("monthly_reports").select("doc").eq("project_id", projectId).eq("month", month).maybeSingle();
+  fail(error);
+  return data ? parseReport((data as Row).doc, month, uid) : null;
+}
+/** Bản gần nhất trước tháng này (để chép danh sách thiết bị, ghi chú). */
+export async function previousReport(projectId: string, month: string): Promise<MonthlyReport | null> {
+  const { data, error } = await client().from("monthly_reports").select("month, doc").eq("project_id", projectId).lt("month", month).order("month", { ascending: false }).limit(1).maybeSingle();
+  fail(error);
+  return data ? parseReport((data as Row).doc, String((data as Row).month), uid) : null;
+}
+export async function saveReport(projectId: string, report: MonthlyReport): Promise<void> {
+  const { data: auth } = await client().auth.getUser();
+  const { error } = await client().from("monthly_reports").upsert({ project_id: projectId, month: report.month, doc: report, updated_by: auth.user?.id ?? null }, { onConflict: "project_id,month" });
+  fail(error);
+}
+
+/** Thu nhỏ ảnh (cạnh dài 1600 px, JPEG) rồi tải lên <dự án>/<người tải>/…; trả về đường dẫn trong kho. */
+export async function uploadPhoto(projectId: string, file: Blob): Promise<string> {
+  const supabase = client();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error("Cần đăng nhập.");
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#fff"; context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("Không đọc được ảnh.")), "image/jpeg", 0.85));
+  const path = `${projectId}/${auth.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  if (error) throw new Error(`Chưa tải được ảnh: ${error.message}`);
+  return path;
+}
+export async function removePhoto(path: string) { await client().storage.from(PHOTO_BUCKET).remove([path]); }
+
+export async function signedUrls(bucket: string, paths: readonly string[]): Promise<Record<string, string>> {
+  const list = [...new Set(paths.filter(Boolean))];
+  if (!list.length) return {};
+  const { data } = await client().storage.from(bucket).createSignedUrls(list, 3600);
+  return Object.fromEntries((data ?? []).filter((item) => item.path && item.signedUrl).map((item) => [item.path!, item.signedUrl as string]));
+}
+
+export async function toolChecks(projectId: string): Promise<ToolCheck[]> {
+  const { data, error } = await client().from("tool_checks").select("id, check_date, checked_by, rows, updated_at").eq("project_id", projectId).order("check_date", { ascending: true }).limit(500);
+  fail(error);
+  return ((data ?? []) as Row[]).map((row) => parseToolCheck(row));
+}
+
+/** Ảnh trong kho → data URL thu nhỏ (cạnh dài `max` px) để chèn PowerPoint. Lỗi thì bỏ qua ảnh đó. */
+export async function loadImages(items: readonly { bucket: string; path: string }[], max = 1400, onProgress?: (done: number, total: number) => void): Promise<Map<string, DeckImage>> {
+  const out = new Map<string, DeckImage>();
+  const byBucket = new Map<string, string[]>();
+  for (const item of items) if (item.path) byBucket.set(item.bucket, [...(byBucket.get(item.bucket) ?? []), item.path]);
+  const urls: Record<string, string> = {};
+  for (const [bucket, paths] of byBucket) Object.assign(urls, await signedUrls(bucket, paths));
+  const all = Object.entries(urls);
+  let done = 0;
+  for (const [path, url] of all) {
+    try { out.set(path, await imageFromBlob(await (await fetch(url)).blob(), max)); } catch { /* ảnh lỗi: bỏ qua */ }
+    onProgress?.(++done, all.length);
+  }
+  return out;
+}
+
+export async function imageFromBlob(blob: Blob, max = 1400, type: "image/jpeg" | "image/png" = "image/jpeg"): Promise<DeckImage> {
+  const bitmap = await createImageBitmap(blob);
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext("2d")!;
+  if (type === "image/jpeg") { context.fillStyle = "#fff"; context.fillRect(0, 0, canvas.width, canvas.height); }
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return { data: canvas.toDataURL(type, 0.85), width: canvas.width, height: canvas.height };
+}
+
+export async function publicImage(path: string): Promise<DeckImage | null> {
+  try {
+    const response = await fetch(path);
+    return response.ok ? await imageFromBlob(await response.blob(), 600, "image/png") : null;
+  } catch { return null; }
+}
+
+/** Trang đầu của một PDF → ảnh PNG (dùng cho sơ đồ tổ chức). */
+export async function pdfToImage(bytes: Uint8Array, width = 2400): Promise<DeckImage> {
+  const pdfjs = await loadPdfjs();
+  const task = pdfjs.getDocument({ data: bytes });
+  const doc = await task.promise;
+  try {
+    const page = await doc.getPage(1);
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: width / base.width });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+    await page.render({ canvas, viewport }).promise;
+    return { data: canvas.toDataURL("image/png"), width: canvas.width, height: canvas.height };
+  } finally { void task.destroy(); }
+}

@@ -61,8 +61,8 @@ function printSheet(frame: Element): HTMLIFrameElement {
   return iframe;
 }
 
-/** Tải tệp PDF A3 của sơ đồ (vẽ vector bằng pdf-lib, phông Be Vietnam Pro). */
-async function downloadPdf(chart: OrgChart, fileBase: string, signature: string | null) {
+/** PDF A3 của sơ đồ (vẽ vector bằng pdf-lib, phông Be Vietnam Pro); Báo cáo họp tháng dùng lại để chèn sơ đồ. */
+export async function orgChartPdfBytes(chart: OrgChart, signature: string | null): Promise<Uint8Array> {
   const load = async (path: string, required: boolean) => {
     const response = await fetch(path);
     if (!response.ok) { if (required) throw new Error(`Không tải được ${path}.`); return null; }
@@ -74,7 +74,12 @@ async function downloadPdf(chart: OrgChart, fileBase: string, signature: string 
     load("/fonts/Be_Vietnam_Pro/BeVietnamPro-Italic.ttf", true), load("/fonts/Be_Vietnam_Pro/BeVietnamPro-BoldItalic.ttf", true),
     load("/org-chart/taikisha.png", false), load("/org-chart/bsi.png", false),
   ]);
-  const bytes = await renderOrgChartPdf(chart, { regular: regular!, bold: bold!, italic: italic!, boldItalic: boldItalic!, logoLeft, logoRight, signature }, new Date());
+  return renderOrgChartPdf(chart, { regular: regular!, bold: bold!, italic: italic!, boldItalic: boldItalic!, logoLeft, logoRight, signature }, new Date());
+}
+
+/** Tải tệp PDF A3 của sơ đồ. */
+async function downloadPdf(chart: OrgChart, fileBase: string, signature: string | null) {
+  const bytes = await orgChartPdfBytes(chart, signature);
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
   const link = document.createElement("a");
   link.href = url;
@@ -148,7 +153,7 @@ async function portraitOf(employeeId: string): Promise<Blob | null> {
 }
 
 /** Chữ ký kèm mộc của người ký (Thư viện chữ ký) dạng data URL, để in và tải PDF cùng trang; không có thì null. */
-async function signatureOf(signerName: string): Promise<string | null> {
+export async function signatureOf(signerName: string): Promise<string | null> {
   const token = (await getSupabaseClient()?.auth.getSession())?.data.session?.access_token;
   if (!token) return null;
   const response = await fetch(`/api/org-chart/signature?name=${encodeURIComponent(signerName)}`, { headers: { authorization: `Bearer ${token}` }, cache: "no-store" }).catch(() => null);
