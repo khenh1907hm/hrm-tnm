@@ -3,7 +3,7 @@
  * Dùng cùng bố cục với màn hình (layoutOrgChart trên khung 1000 × 707), đổi sang điểm PDF.
  */
 import fontkit from "@pdf-lib/fontkit";
-import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { BlendMode, degrees, PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import { layoutOrgChart, ORG_CANVAS, signDateText, type OrgChart, type OrgPerson } from "./orgChart";
 
 export type OrgChartPdfAssets = {
@@ -14,6 +14,8 @@ export type OrgChartPdfAssets = {
   /** Logo Taikisha và chứng nhận BSI (PNG); thiếu thì bỏ qua. */
   logoLeft?: Uint8Array | null;
   logoRight?: Uint8Array | null;
+  /** Chữ ký kèm mộc của người ký (data URL PNG nền trong suốt); có thì in vào chỗ Giám đốc ký, đóng dấu. */
+  signature?: string | null;
 };
 
 /** A3 ngang (điểm PDF). */
@@ -91,7 +93,9 @@ export async function renderOrgChartPdf(chart: OrgChart, assets: OrgChartPdfAsse
   if (header.item) text(`ITEM: ${header.item}`, 500, 113, 11.5, fonts.boldItalic, TITLE_BLUE, "center", 480);
 
   // Khung thông tin công ty
-  drawCompany(page, chart, fonts, X, Y, size, k);
+  const signatureBytes = chart.header.stamped && assets.signature ? dataUrlBytes(assets.signature) : null;
+  const signature = signatureBytes ? await (signatureBytes.png ? pdf.embedPng(signatureBytes.bytes) : pdf.embedJpg(signatureBytes.bytes)).catch(() => null) : null;
+  drawCompany(page, chart, fonts, X, Y, size, k, signature);
 
   // Sơ đồ: cùng phép thu nhỏ quanh trục như màn hình
   const layout = layoutOrgChart(chart.people);
@@ -113,7 +117,7 @@ export async function renderOrgChartPdf(chart: OrgChart, assets: OrgChartPdfAsse
   return pdf.save();
 }
 
-function drawCompany(page: PDFPage, chart: OrgChart, fonts: Fonts, X: (x: number) => number, Y: (y: number) => number, size: (u: number) => number, k: number) {
+function drawCompany(page: PDFPage, chart: OrgChart, fonts: Fonts, X: (x: number) => number, Y: (y: number) => number, size: (u: number) => number, k: number, signature: PDFImage | null = null) {
   const { header } = chart;
   const left = 56;
   const top = 108;
@@ -157,8 +161,27 @@ function drawCompany(page: PDFPage, chart: OrgChart, fonts: Fonts, X: (x: number
   const center = (value: string, yy: number, font: PDFFont) => { const s = size(10.5); page.drawText(value, { x: X(signX) - font.widthOfTextAtSize(value, s) / 2, y: Y(yy) - s * 0.35, size: s, font, color: INK }); };
   center(signDateText(header.signDate), y, fonts.regular);
   center(header.signerTitle, y + lineGap, fonts.regular);
-  center(header.signerName, y + lineGap * 3.6, fonts.bold);
-  const bottom = y + lineGap * 3.6 + 12;
+  // Có chữ ký, đóng dấu: chừa thêm chỗ cho mộc và nét ký, tên nằm ngay dưới nét ký (khung vẫn trong vạch Head Office như màn hình)
+  const nameGap = signature ? 5 : 3.6;
+  center(header.signerName, y + lineGap * nameGap, fonts.bold);
+  if (signature) {
+    // Mộc đè một phần chữ chức danh, nét ký chạm tên, hơi nghiêng; multiply để chữ in vẫn đọc được qua mực như màn hình
+    const height = 66;
+    const width = height * signature.width / signature.height;
+    const left0 = signX - width * 0.54;
+    const top0 = y + lineGap * 0.35;
+    // CSS rotate(-4deg) (ngược chiều kim đồng hồ) = +4° trong PDF (trục y hướng lên)
+    const angle = 4 * Math.PI / 180;
+    // Xoay quanh góc dưới trái của ảnh trong PDF: dời gốc để tâm xoay ở khoảng 40% ngang, giữa dọc như màn hình
+    const pivot = { x: X(left0 + width * 0.4), y: Y(top0 + height / 2) };
+    const corner = { x: X(left0) - pivot.x, y: Y(top0 + height) - pivot.y };
+    page.drawImage(signature, {
+      x: pivot.x + corner.x * Math.cos(angle) - corner.y * Math.sin(angle),
+      y: pivot.y + corner.x * Math.sin(angle) + corner.y * Math.cos(angle),
+      width: width * k, height: height * k, rotate: degrees(4), opacity: 0.94, blendMode: BlendMode.Multiply,
+    });
+  }
+  const bottom = y + lineGap * nameGap + 12;
   page.drawRectangle({ x: X(left), y: Y(bottom), width: width * k, height: (bottom - top) * k, borderColor: ORANGE, borderWidth: 1.6 });
 }
 

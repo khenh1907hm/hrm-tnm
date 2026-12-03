@@ -21,7 +21,7 @@ import "./orgchart.css";
 type Notify = TabProps["setNotice"];
 const newId = () => crypto.randomUUID();
 /** Ngoài khách hàng, hạng mục, ngày ký thì mọi thông tin đầu trang luôn theo mặc định công ty. */
-const withFixedHeader = (header: OrgChartHeader): OrgChartHeader => ({ ...DEFAULT_ORG_HEADER, client: header.client, item: header.item, signDate: header.signDate });
+const withFixedHeader = (header: OrgChartHeader): OrgChartHeader => ({ ...DEFAULT_ORG_HEADER, client: header.client, item: header.item, signDate: header.signDate, stamped: header.stamped ?? true });
 
 /** Khổ in theo mẫu Excel BH-02-F02:2026.0: A3 ngang, một trang. */
 const PRINT_CSS = "@page { size: A3 landscape; margin: 6mm; } html, body { margin: 0; background: #fff; }"
@@ -62,7 +62,7 @@ function printSheet(frame: Element): HTMLIFrameElement {
 }
 
 /** Tải tệp PDF A3 của sơ đồ (vẽ vector bằng pdf-lib, phông Be Vietnam Pro). */
-async function downloadPdf(chart: OrgChart, fileBase: string) {
+async function downloadPdf(chart: OrgChart, fileBase: string, signature: string | null) {
   const load = async (path: string, required: boolean) => {
     const response = await fetch(path);
     if (!response.ok) { if (required) throw new Error(`Không tải được ${path}.`); return null; }
@@ -74,7 +74,7 @@ async function downloadPdf(chart: OrgChart, fileBase: string) {
     load("/fonts/Be_Vietnam_Pro/BeVietnamPro-Italic.ttf", true), load("/fonts/Be_Vietnam_Pro/BeVietnamPro-BoldItalic.ttf", true),
     load("/org-chart/taikisha.png", false), load("/org-chart/bsi.png", false),
   ]);
-  const bytes = await renderOrgChartPdf(chart, { regular: regular!, bold: bold!, italic: italic!, boldItalic: boldItalic!, logoLeft, logoRight }, new Date());
+  const bytes = await renderOrgChartPdf(chart, { regular: regular!, bold: bold!, italic: italic!, boldItalic: boldItalic!, logoLeft, logoRight, signature }, new Date());
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
   const link = document.createElement("a");
   link.href = url;
@@ -147,6 +147,21 @@ async function portraitOf(employeeId: string): Promise<Blob | null> {
   return response.ok ? response.blob() : null;
 }
 
+/** Chữ ký kèm mộc của người ký (Thư viện chữ ký) dạng data URL, để in và tải PDF cùng trang; không có thì null. */
+async function signatureOf(signerName: string): Promise<string | null> {
+  const token = (await getSupabaseClient()?.auth.getSession())?.data.session?.access_token;
+  if (!token) return null;
+  const response = await fetch(`/api/org-chart/signature?name=${encodeURIComponent(signerName)}`, { headers: { authorization: `Bearer ${token}` } }).catch(() => null);
+  if (!response?.ok) return null;
+  const blob = await response.blob();
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(blob);
+  });
+}
+
 /** Nguồn chọn người từ danh sách thành viên dự án (chỉ có mã, tên, vai trò). */
 function membersSource(members: readonly ProjectMember[]): EmployeeSource {
   if (!members.length) return null;
@@ -201,6 +216,16 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
   const [downloading, setDownloading] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [unavailable, setUnavailable] = useState(false);
+  // Chữ ký + mộc của Giám đốc từ Thư viện chữ ký (tải một lần theo tên người ký)
+  const [signature, setSignature] = useState<{ name: string; image: string | null } | null>(null);
+  const signerName = chart?.header.signerName ?? "";
+  useEffect(() => {
+    if (!signerName) return;
+    let active = true;
+    void signatureOf(signerName).then((image) => { if (active) setSignature({ name: signerName, image }); });
+    return () => { active = false; };
+  }, [signerName]);
+  const stampImage = chart?.header.stamped && signature?.name === signerName ? signature.image : null;
   const { onChartChange } = props;
   useEffect(() => { onChartChange?.(chart); }, [chart, onChartChange]);
 
@@ -350,7 +375,7 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
       {canEdit && (
         <section className="panel pj-section oc-header">
           <h2 className="oc-header-title">Thông tin chung <small className="muted">Nhà thầu, công ty, người ký… luôn theo mặc định.</small></h2>
-          <HeaderForm header={chart.header} onChange={setHeader} />
+          <HeaderForm header={chart.header} onChange={setHeader} signatureMissing={signature?.name === signerName && !signature.image} />
         </section>
       )}
       <section className="panel pj-section">
@@ -363,7 +388,7 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
             {props.canSetTemplate && <button type="button" className="button" disabled={busy} onClick={() => void saveTemplate()} title="Tiêu đề và khối Văn phòng dùng cho sơ đồ mới của mọi dự án"><Save className="ico" size={16} aria-hidden="true" /> Lưu làm mẫu chung</button>}
             <button type="button" className="button" disabled={downloading} onClick={() => {
               setDownloading(true);
-              void downloadPdf(chart, orgChartFileName(project?.code ?? null, chart.header.signDate)).then(() => setNotice("Đã tải tệp PDF sơ đồ tổ chức (A3 ngang).", "success"), (error: unknown) => setNotice(errorMessage(error), "error")).finally(() => setDownloading(false));
+              void downloadPdf(chart, orgChartFileName(project?.code ?? null, chart.header.signDate), stampImage).then(() => setNotice("Đã tải tệp PDF sơ đồ tổ chức (A3 ngang).", "success"), (error: unknown) => setNotice(errorMessage(error), "error")).finally(() => setDownloading(false));
             }}><Download className="ico" size={16} aria-hidden="true" /> {downloading ? "Đang tạo PDF…" : "Tải PDF"}</button>
             <button type="button" className="button" onClick={() => setPrinting(true)}><Printer className="ico" size={16} aria-hidden="true" /> In</button>
             {canEdit && project && <button type="button" className="button primary" disabled={busy || !dirty || unavailable} onClick={() => void save()}><Save className="ico" size={16} aria-hidden="true" /> {busy ? "Đang lưu…" : dirty ? "Lưu sơ đồ" : "Đã lưu"}</button>}
@@ -376,7 +401,7 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
         </p>
         {unavailable && <p className="oc-alert">Máy chủ chưa bật chức năng lưu sơ đồ. Bạn vẫn lập và in PDF được, nhưng chưa lưu lại được.</p>}
         <div ref={sheetRef}>
-          <OrgSheet chart={chart} ghosts={showGhosts} selected={editing}
+          <OrgSheet chart={chart} signature={stampImage} ghosts={showGhosts} selected={editing}
             onSelect={canEdit ? setEditing : undefined} onAdd={canEdit ? addAt : undefined} onRemove={canEdit ? (id) => { if (window.confirm("Bỏ ô này khỏi sơ đồ?")) remove(id); } : undefined} />
         </div>
       </section>
@@ -462,13 +487,18 @@ export function OrgChartTool(props: { store: ProjectStore; ready: boolean; actor
 }
 
 /** Chỉ 3 ô cần nhập: dòng chữ xanh ở giữa (nhà máy / khách hàng, hạng mục) và ngày ký. Phần còn lại luôn theo mặc định. */
-function HeaderForm(props: { header: OrgChartHeader; onChange: (patch: Partial<OrgChartHeader>) => void }) {
+function HeaderForm(props: { header: OrgChartHeader; onChange: (patch: Partial<OrgChartHeader>) => void; signatureMissing: boolean }) {
   const { header, onChange } = props;
   return (
     <div className="oc-grid oc-header-grid">
       <label className="field"><span>Nhà máy / Khách hàng</span><input placeholder="QBB ASIA CO.,LTD. FACTORY" value={header.client} onChange={(event) => onChange({ client: event.target.value.toUpperCase() })} /></label>
       <label className="field"><span>Hạng mục (ITEM)</span><input placeholder="HVAC CONTROL SYSTEM" value={header.item} onChange={(event) => onChange({ item: event.target.value.toUpperCase() })} /></label>
       <label className="field"><span>Ngày ký</span><input type="date" value={header.signDate} onChange={(event) => onChange({ signDate: event.target.value })} /></label>
+      <label className="oc-stamp-toggle" title="Chữ ký kèm mộc công ty lấy từ Thư viện chữ ký (cùng tên người ký, không có thì chữ ký mặc định)">
+        <input type="checkbox" checked={header.stamped} onChange={(event) => onChange({ stamped: event.target.checked })} />
+        <span>Ký tên, đóng dấu ({header.signerTitle} {header.signerName})</span>
+        {header.stamped && props.signatureMissing && <small className="muted">Chưa lấy được chữ ký trong Thư viện chữ ký.</small>}
+      </label>
     </div>
   );
 }
@@ -544,7 +574,7 @@ function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employe
 const pct = (value: number, of: number) => `${(value / of) * 100}%`;
 
 /** Trang sơ đồ đúng tỷ lệ A4 ngang, dùng chung cho màn hình và bản in. */
-export function OrgSheet(props: { chart: OrgChart; ghosts?: boolean; selected?: string | null; onSelect?: ((id: string) => void) | undefined; onAdd?: ((ghost: OrgPerson) => void) | undefined; onRemove?: ((id: string) => void) | undefined; children?: ReactNode }) {
+export function OrgSheet(props: { chart: OrgChart; signature?: string | null; ghosts?: boolean; selected?: string | null; onSelect?: ((id: string) => void) | undefined; onAdd?: ((ghost: OrgPerson) => void) | undefined; onRemove?: ((id: string) => void) | undefined; children?: ReactNode }) {
   const { header, people } = props.chart;
   const withGhosts = useMemo(() => props.ghosts ? [...people, ...ghostSlots(people)] : people, [people, props.ghosts]);
   const layout = useMemo(() => layoutOrgChart(withGhosts), [withGhosts]);
@@ -605,8 +635,13 @@ export function OrgSheet(props: { chart: OrgChart; ghosts?: boolean; selected?: 
           <span>Phone/Số điện thoại: {header.companyPhone}</span>
           <span>Fax/Số fax: {header.companyFax}</span>
           <span>Email: {header.companyEmail}</span>
-          <span className="oc-sign">{signDateText(header.signDate)}<br />{header.signerTitle}</span>
-          <b className="oc-signer">{header.signerName}</b>
+          <div className="oc-sign-area">
+            <span className="oc-sign">{signDateText(header.signDate)}<br />{header.signerTitle}</span>
+            {/* Chữ ký kèm mộc (ảnh nền trong suốt): hòa mực vào giấy, mộc đè một phần chữ "Giám đốc" như ký đóng dấu thật */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- data URL, in kèm trang */}
+            {props.signature && <img className="oc-stamp" src={props.signature} alt={`Chữ ký, đóng dấu ${header.signerName}`} />}
+            <b className="oc-signer">{header.signerName}</b>
+          </div>
         </div>
         <svg className="oc-lines" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {layout.lines.map((line, index) => <line key={index} className={line.ghost ? "ghost" : undefined} x1={tx(line.x1)} y1={ty(line.y1)} x2={tx(line.x2)} y2={ty(line.y2)} />)}

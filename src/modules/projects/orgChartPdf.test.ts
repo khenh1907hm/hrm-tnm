@@ -29,4 +29,21 @@ describe("org chart PDF", () => {
     expect(Math.round(height)).toBe(Math.round(A3_LANDSCAPE.height));
     expect(pdf.getTitle()).toBe("Sơ đồ tổ chức dự án");
   });
+
+  it("ORG_07 prints the director's signature with the company seal only when the chart is stamped", async () => {
+    let n = 0;
+    const base = buildFromProject(() => `id${++n}`, { customerName: "QBB Asia", name: "HVAC" }, "2026-12-03", null, []);
+    // Ảnh PNG có nền trong suốt bất kỳ thay cho chữ ký kèm mộc
+    const signature = `data:image/png;base64,${Buffer.from(read("org-chart/bsi.png")).toString("base64")}`;
+    const fonts = {
+      regular: read("fonts/BeVietnamPro-Regular.ttf"), bold: read("fonts/BeVietnamPro-Bold.ttf"),
+      italic: read("fonts/Be_Vietnam_Pro/BeVietnamPro-Italic.ttf"), boldItalic: read("fonts/Be_Vietnam_Pro/BeVietnamPro-BoldItalic.ttf"),
+    };
+    const images = async (stamped: boolean) => {
+      const bytes = await renderOrgChartPdf({ ...base, header: { ...base.header, stamped } }, { ...fonts, signature }, new Date("2026-12-03T09:00:00+07:00"));
+      return Buffer.from(bytes).toString("latin1").match(/\/Subtype\s*\/Image/g)?.length ?? 0;
+    };
+    expect(await images(true)).toBeGreaterThan(0);
+    expect(await images(false)).toBe(0);
+  });
 });

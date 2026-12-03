@@ -48,6 +48,8 @@ export type OrgChartHeader = {
   signDate: string;
   signerTitle: string;
   signerName: string;
+  /** Ký tên, đóng dấu: in chữ ký kèm mộc của người ký (lấy từ Thư viện chữ ký) vào chỗ Giám đốc ký. */
+  stamped: boolean;
   formCode: string;
   emailDomain: string;
   showLogos: boolean;
@@ -70,6 +72,7 @@ export const DEFAULT_ORG_HEADER: OrgChartHeader = {
   signDate: "",
   signerTitle: "Giám đốc",
   signerName: "NGUYỄN GIA LUÂN",
+  stamped: true,
   formCode: "BH-02-F02:2026.0",
   emailDomain: "thiennhatminh.com",
   showLogos: true,
