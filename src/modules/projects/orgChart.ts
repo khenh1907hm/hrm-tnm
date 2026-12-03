@@ -218,6 +218,14 @@ export function buildFromProject(newId: () => string, project: { customerName: s
 }
 
 /** Thông tin hồ sơ nhân sự để điền ô: tên, số điện thoại, email, ảnh (đã thu nhỏ). Trường trống thì giữ giá trị cũ. */
+/** Ô chỉ ghi tên (vd chép từ mẫu chung): tìm đúng một nhân sự cùng tên (không phân biệt hoa thường, dấu cách) để gắn hồ sơ. Trùng tên nhiều người thì không gắn. */
+export function matchByName<T extends { id: string; name: string }>(name: string, options: readonly T[]): T | null {
+  const key = (text: string) => text.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleUpperCase("vi");
+  if (!key(name)) return null;
+  const found = options.filter((option, index) => key(option.name) === key(name) && options.findIndex((other) => other.id === option.id) === index);
+  return found.length === 1 ? found[0]! : null;
+}
+
 export type EmployeeFacts = { name?: string | undefined; phone?: string | undefined; email?: string | undefined; photo?: string | null };
 export function applyEmployeeFacts(person: OrgPerson, facts: EmployeeFacts, overwrite: boolean): OrgPerson {
   const take = (current: string, next: string | undefined) => next && (overwrite || !current.trim()) ? next : current;

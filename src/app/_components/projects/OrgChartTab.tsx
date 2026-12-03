@@ -3,7 +3,7 @@ import { SkeletonDetail, SkeletonLines } from "../Skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight, Download, FileText, Eye, EyeOff, ImagePlus, Printer, RefreshCw, RotateCcw, Save, Trash2, Users, X } from "lucide-react";
 import {
-  applyEmployeeFacts, DEFAULT_ORG_HEADER, blankPerson, buildFromProject, defaultOrgChart, ghostSlots, isGhost, KEY_ROLE_LABELS, keyRoleHolders, layoutOrgChart, linkKeyRoles, mergeMembers,
+  applyEmployeeFacts, matchByName, DEFAULT_ORG_HEADER, blankPerson, buildFromProject, defaultOrgChart, ghostSlots, isGhost, KEY_ROLE_LABELS, keyRoleHolders, layoutOrgChart, linkKeyRoles, mergeMembers,
   orgChartIssue, ORG_CANVAS, ORG_MAX_GROUPS, renumberGroups, signDateText, suggestEmail, toCompanyTemplate, type KeyRole, type OrgBox, type OrgChart, type OrgChartHeader, type OrgPerson, type OrgSection,
 } from "../../../modules/projects/orgChart";
 import type { ProjectStore } from "../../../modules/projects/store";
@@ -14,6 +14,7 @@ import type { TabProps } from "./ProjectDetail";
 import { BchDecisionDialog } from "./BchDecisionDialog";
 import { OrgPeopleExport } from "./OrgPeopleExport";
 import { EmployeePicker } from "./ProjectsPage";
+import { getSupabaseClient } from "../../../lib/supabase/client";
 import { assignKeyRole, errorMessage, viewerFor, type EmployeeOption, type EmployeeSource } from "./projectShared";
 import "./orgchart.css";
 
@@ -134,7 +135,16 @@ function serverSource(store: ProjectStore, members: readonly ProjectMember[]): E
       return people.length ? people : fallback?.search(query) ?? [];
     },
     get: async (employeeId: string) => (await store.orgChartPeople("", employeeId).catch(() => []))[0] ?? await fallback?.get?.(employeeId) ?? null,
+    photo: portraitOf,
   };
+}
+
+/** Ảnh chân dung 3x4 cho người không xem được hồ sơ nhân sự (PM, Chỉ huy trưởng): máy chủ chỉ trả ảnh, không trả hồ sơ. */
+async function portraitOf(employeeId: string): Promise<Blob | null> {
+  const token = (await getSupabaseClient()?.auth.getSession())?.data.session?.access_token;
+  if (!token) return null;
+  const response = await fetch(`/api/avatar/${encodeURIComponent(employeeId)}?portrait=1`, { headers: { authorization: `Bearer ${token}` } });
+  return response.ok ? response.blob() : null;
 }
 
 /** Nguồn chọn người từ danh sách thành viên dự án (chỉ có mã, tên, vai trò). */
@@ -196,11 +206,20 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
 
   /** Bổ sung số điện thoại, email, ảnh (và tên khi overwrite) từ hồ sơ nhân sự. */
   const enrich = useCallback(async (base: OrgChart, overwrite: boolean) => {
-    const linked = base.people.filter((person) => person.employeeId && (overwrite || !person.phone.trim() || !person.email.trim() || !person.photo));
+    // Ô chỉ có tên (chép từ mẫu chung, gõ tay): gắn với hồ sơ cùng tên để lấy ảnh, số điện thoại, email
+    const named = base.people.filter((person) => !person.employeeId && !person.keyRole && person.name.trim());
+    const found = employees ? await Promise.all(named.map(async (person) => [person.id, matchByName(person.name, await employees.search(person.name).catch(() => []))?.id ?? null] as const)) : [];
+    const linkedIds = new Map(found.filter((item): item is readonly [string, string] => item[1] !== null));
+    const people = base.people.map((person) => linkedIds.has(person.id) ? { ...person, employeeId: linkedIds.get(person.id)! } : person);
+    const linked = people.filter((person) => person.employeeId && (overwrite || linkedIds.has(person.id) || !person.phone.trim() || !person.email.trim() || !person.photo));
     const facts = await Promise.all(linked.map(async (person) => [person.id, await factsFor(employees, person.employeeId!)] as const));
     const byId = new Map(facts.filter(([, value]) => value));
-    if (!byId.size) return;
-    setChart((current) => current && { ...current, people: current.people.map((person) => byId.has(person.id) ? applyEmployeeFacts(person, byId.get(person.id)!, overwrite) : person) });
+    if (!byId.size && !linkedIds.size) return;
+    setChart((current) => current && { ...current, people: current.people.map((person) => {
+      const employeeId = linkedIds.get(person.id);
+      const next = employeeId && !person.employeeId && person.name === base.people.find((item) => item.id === person.id)?.name ? { ...person, employeeId } : person;
+      return byId.has(person.id) && next.employeeId ? applyEmployeeFacts(next, byId.get(person.id)!, overwrite) : next;
+    }) });
   }, [employees]);
 
   // Thành viên, hàm bổ sung hồ sơ: đọc bản mới nhất khi tải, không làm tải lại (mất phần đang sửa) mỗi lần Cài đặt đổi PM / CHT
@@ -246,7 +265,8 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
       const base = { ...built, header: withFixedHeader(built.header) };
       const next = link(base, membersRef.current);
       setChart(next);
-      if (!found || JSON.stringify(next) !== JSON.stringify(base)) void enrichRef.current(next, false);
+      // Sơ đồ đã lưu cũng bổ sung ảnh, số điện thoại còn thiếu từ hồ sơ (bấm Lưu để giữ)
+      void enrichRef.current(next, false);
     }, () => {
       if (!active) return;
       setUnavailable(true); setSaved(null);

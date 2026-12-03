@@ -6,6 +6,8 @@ import { createClient } from "@supabase/supabase-js";
  * không trả hồ sơ hay giấy tờ. Không có ảnh thì 404 (giao diện hiện chữ cái đầu như cũ).
  */
 const SIZE = 160;
+/** ?portrait=1: ảnh thẻ 3x4 (sơ đồ tổ chức dự án) cho người không xem được hồ sơ nhân sự. */
+const PORTRAIT = { width: 300, height: 400 };
 
 async function viewer(request: Request) {
   const header = request.headers.get("authorization") ?? "";
@@ -39,7 +41,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   try {
     // Thu nhỏ, cắt vuông lấy phần mặt (phía trên ảnh 3x4)
     const sharp = (await import("sharp")).default;
-    bytes = new Uint8Array(await sharp(bytes).rotate().resize(SIZE, SIZE, { fit: "cover", position: "top" }).jpeg({ quality: 80 }).toBuffer());
+    const portrait = new URL(request.url).searchParams.get("portrait") === "1";
+    bytes = new Uint8Array(await sharp(bytes).rotate().resize(portrait ? PORTRAIT.width : SIZE, portrait ? PORTRAIT.height : SIZE, { fit: "cover", position: portrait ? "centre" : "top" }).jpeg({ quality: portrait ? 85 : 80 }).toBuffer());
     type = "image/jpeg";
   } catch { /* không có sharp: trả ảnh gốc */ }
   return new Response(bytes as BodyInit, { headers: { "content-type": type, "cache-control": "private, max-age=86400" } });
