@@ -46,6 +46,8 @@ export type MonthlyReport = {
   plan: PlanItem[];
   iwp: { needed: boolean; note: string };
   notes: MonthlyNotes;
+  /** Người lập xác nhận báo cáo đã đủ, sẵn sàng xuất; sửa bất kỳ mục nào thì bỏ xác nhận. */
+  confirmed: { by: string; at: string } | null;
 };
 
 export const BATTERY_TARGET = 81;
@@ -68,6 +70,7 @@ export function emptyReport(month: string, newId: () => string): MonthlyReport {
     battery: DEFAULT_BATTERY.map((name) => ({ id: newId(), name, electric: 0, battery: 0 })),
     trainings: [], progress: [], plan: [], iwp: { needed: false, note: "" },
     notes: { equipment: "", newEquipment: "", measureNext: "", inspectionNext: "" },
+    confirmed: null,
   };
 }
 
@@ -118,6 +121,26 @@ export function parseReport(value: unknown, month: string, newId: () => string):
     plan: list(raw.plan).map((row) => ({ id: text(row.id, 60) || newId(), area: text(row.area, 200), workers: whole(row.workers), text: text(row.text), photos: photos(row.photos) })),
     iwp: { needed: iwp.needed === true, note: text(iwp.note, 1000) },
     notes: { equipment: text(notes.equipment), newEquipment: text(notes.newEquipment), measureNext: text(notes.measureNext), inspectionNext: text(notes.inspectionNext) },
+    confirmed: confirmedOf(raw.confirmed),
+  };
+}
+
+function confirmedOf(value: unknown): MonthlyReport["confirmed"] {
+  const raw = (value && typeof value === "object" ? value : null) as Record<string, unknown> | null;
+  const at = text(raw?.at, 40);
+  return raw && at ? { by: text(raw.by, 120), at } : null;
+}
+
+/** Các phần nhập của báo cáo tháng (mỗi phần một tab); `true` = đã có dữ liệu. */
+export type InputPart = "profile" | "equipment" | "battery" | "training" | "progress" | "plan";
+export function partsDone(report: MonthlyReport | null, profile: MonthlyProfile | null, profileSaved: boolean): Record<InputPart, boolean> {
+  return {
+    profile: Boolean(profile && profileSaved && profile.scope.length && profile.startText),
+    equipment: Boolean(report?.equipment.some((row) => row.count > 0 || Object.values(row.days).some((n) => n > 0))),
+    battery: Boolean(report && batteryRatio(report.battery) !== null),
+    training: Boolean(report?.trainings.some((item) => item.topic.trim())),
+    progress: Boolean(report?.progress.some((item) => item.text.trim())),
+    plan: Boolean(report?.plan.some((item) => item.text.trim() || item.area.trim())),
   };
 }
 

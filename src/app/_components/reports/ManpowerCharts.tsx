@@ -199,11 +199,18 @@ function ChartGrid(props: {
 }
 
 /** MANPOWER CHART hằng tháng của từng dự án. */
-export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: Notify }) {
+/** Khi nằm trong trang Báo cáo hằng tháng: dự án + tháng dùng chung với các tab báo cáo tháng; `pick*` trả false nếu người dùng hủy. */
+export type SharedSelection = { projectId: string; month: string; pickProject: (id: string) => boolean; pickMonth: (month: string) => boolean; onSaved: () => void };
+
+export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: Notify; selection?: SharedSelection }) {
   const { projectStore, setNotice } = props;
   const [projects, setProjects] = useState<Project[] | null>(null);
-  const [projectId, setProjectId] = useState("");
-  const [month, setMonth] = useState(() => dateIn().slice(0, 7));
+  const [ownProjectId, setProjectId] = useState("");
+  const [ownMonth, setOwnMonth] = useState(() => dateIn().slice(0, 7));
+  const shared = props.selection;
+  const projectId = shared?.projectId ?? ownProjectId;
+  const month = shared?.month ?? ownMonth;
+  const setMonth = (value: string) => (shared ? shared.pickMonth(value) : (setOwnMonth(value), true));
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [chart, setChart] = useState<ManpowerChart | null>(null);
   const [draftSetup, setDraftSetup] = useState<ManpowerSetup | null>(null);
@@ -265,8 +272,12 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
   }, [dirty]);
 
   const leave = () => !dirty || window.confirm("Bảng đang sửa chưa lưu. Bỏ các thay đổi?");
-  const pickProject = (id: string) => { if (!leave()) return; clearDrafts(); setSetupOpen(false); setImported(null); setRange(null); setProjectId(id); try { window.localStorage.setItem(LAST_PROJECT, id); } catch { /* bỏ qua */ } };
-  const pickMonth = (value: string) => { if (!/^\d{4}-\d{2}$/.test(value) || value === month || !leave()) return; clearDrafts(); setMonth(value); };
+  const pickProject = (id: string) => {
+    if (!leave()) return;
+    if (shared) { if (!shared.pickProject(id)) return; } else { setProjectId(id); try { window.localStorage.setItem(LAST_PROJECT, id); } catch { /* bỏ qua */ } }
+    clearDrafts(); setSetupOpen(false); setImported(null); setRange(null);
+  };
+  const pickMonth = (value: string) => { if (!/^\d{4}-\d{2}$/.test(value) || value === month || !leave()) return; if (setMonth(value)) clearDrafts(); };
   const change = (next: ManpowerChart) => { setChart(next); setDirty(true); };
   const ready = loaded?.key === key ? loaded : null;
   const canEdit = ready?.canEdit ?? false;
@@ -301,7 +312,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
       setDraftSetup(null);
       if (lost) setDraftDetails(null);
       setSetupOpen(false);
-      setNotice("Đã lưu thiết lập Manpower Chart.", "success");
+      setNotice("Đã lưu thiết lập Manpower Chart.", "success"); shared?.onSaved();
     } catch (error) { setNotice(message(error, "Không lưu được thiết lập."), "error"); }
   };
   const save = async () => {
@@ -327,7 +338,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
         setLoaded((value) => (value ? { ...value, chart } : value));
         setDirty(false);
       }
-      setNotice("Đã lưu Manpower Chart.", "success");
+      setNotice("Đã lưu Manpower Chart.", "success"); shared?.onSaved();
     } catch (error) { setNotice(message(error, "Không lưu được Manpower Chart."), "error"); } finally { setBusy(null); }
   };
 
@@ -356,8 +367,8 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
       if (parsed.month !== month) {
         if (!leave()) return;
         pending.current = { key: `${projectId}|${parsed.month}`, setup: done.setup, chart: next };
+        if (!setMonth(parsed.month)) { pending.current = null; return; }
         clearDrafts();
-        setMonth(parsed.month);
       } else { setDraftSetup(done.setup); change(next); }
       setView("month");
     }
@@ -426,7 +437,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
           </div>
         </div>
         <div className="pj-toolbar">
-          <select aria-label="Dự án" value={projectId} onChange={(event) => pickProject(event.target.value)}>{projects.map((item) => <option key={item.id} value={item.id}>{item.code} {item.name}</option>)}</select>
+          {!shared && <select aria-label="Dự án" value={projectId} onChange={(event) => pickProject(event.target.value)}>{projects.map((item) => <option key={item.id} value={item.id}>{item.code} {item.name}</option>)}</select>}
           <span className="mp-month" role="group" aria-label="Chế độ xem">
             <button type="button" className={`button${view === "month" ? " primary" : ""}`} aria-pressed={view === "month"} onClick={() => setView("month")}>Tháng</button>
             <button type="button" className={`button${view === "detail" ? " primary" : ""}`} aria-pressed={view === "detail"} onClick={() => setView("detail")}>Chi tiết</button>

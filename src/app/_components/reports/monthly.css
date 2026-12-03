@@ -45,3 +45,14 @@
 .mr-table input { width: 100%; border: 0; background: none; font: inherit; text-align: inherit; padding: 3px 2px; }
 .mr-table td:nth-child(3) input, .mr-table td:nth-child(4) input { width: 70px; text-align: center; }
 .mr-table tfoot td { font-weight: 600; }
+
+/* Chọn dự án + tháng dùng chung cho các tab; bảng tổng hợp và xác nhận ở tab Báo cáo tháng */
+.mr-picker { flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 8px; }
+.mr-picker-note { flex-basis: 100%; }
+.mr-nav .op-step { flex-basis: 150px; }
+.mr-summary td:first-child { white-space: nowrap; }
+.mr-summary td:nth-child(2) .pill { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.mr-summary tr.is-missing td:first-child .link-button { color: var(--warn); }
+.mr-confirm p { margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.mr-confirm.is-ok { background: var(--ok-bg); }
+.mr-confirm.is-ok p { color: var(--ok); font-weight: 600; }

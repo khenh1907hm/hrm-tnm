@@ -5,7 +5,7 @@ import { newArea, type ManpowerChart } from "./manpowerChart";
 import { buildMonthlyDeck, monthlyDeckFileName, type DeckImage } from "./monthlyDeck";
 import {
   batteryRatio, emptyProfile, emptyReport, equipmentOn, newToolsIn, nextMonth, parseProfile, parseReport, percentText,
-  planFromManpower, previousMonth, progressFromManpower, reportFromPrevious, reportWarnings,
+  planFromManpower, previousMonth, progressFromManpower, reportFromPrevious, reportWarnings, partsDone,
 } from "./monthlyReport";
 import type { ToolCheck } from "./toolCheck";
 
@@ -77,6 +77,18 @@ describe("báo cáo họp tháng", () => {
     const checks = [check("2026-10-05", ["A1", "A2"]), check("2026-11-04", ["a1", "B7"]), check("2026-11-20", ["B7", "C3"])];
     expect(newToolsIn(checks, "2026-11")).toEqual(["B7", "C3"]);
     expect(newToolsIn(checks, "2026-12")).toEqual([]);
+  });
+
+  it("trạng thái từng tab và xác nhận", () => {
+    const report = emptyReport("2026-11", () => "x");
+    expect(partsDone(null, null, false)).toEqual({ profile: false, equipment: false, battery: false, training: false, progress: false, plan: false });
+    const profile = { ...emptyProfile({ name: "Mega", customerName: "TVE" }), scope: ["BMS"], startText: "10/2026" };
+    const filled = { ...report, equipment: report.equipment.map((row, index) => (index ? row : { ...row, count: 2 })), battery: [{ id: "b", name: "Khoan", electric: 1, battery: 4 }], trainings: [{ id: "t", date: "2026-10-05", topic: "An toàn điện", attendees: 10, photos: [] }] };
+    expect(partsDone(filled, profile, true)).toEqual({ profile: true, equipment: true, battery: true, training: true, progress: false, plan: false });
+    expect(partsDone(filled, profile, false).profile).toBe(false);
+    expect(report.confirmed).toBeNull();
+    expect(parseReport({ confirmed: { by: "PM", at: "2026-11-30T03:00:00Z" } }, "2026-11", () => "x").confirmed).toEqual({ by: "PM", at: "2026-11-30T03:00:00Z" });
+    expect(parseReport({ confirmed: { by: "PM" } }, "2026-11", () => "x").confirmed).toBeNull();
   });
 
   it("xuất PowerPoint đủ các phần", async () => {
