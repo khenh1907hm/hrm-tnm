@@ -146,7 +146,8 @@ function drawCompany(page: PDFPage, chart: OrgChart, fonts: Fonts, X: (x: number
   body.forEach((value) => wrap(value, fonts.regular).forEach((part) => lines.push({ value: part, font: fonts.regular })));
   // Nền trắng trước (tính sẵn đáy khung) để vạch Head Office không chạy qua chữ ký, mộc
   const signTop = top + 14 + lines.reduce((sum, line) => sum + lineGap + (line.gapAfter ?? 0), 0) + 6;
-  const nameGap = signature ? 7 : 3.6;
+  // Có chữ ký, mộc in sẵn: 7 dòng; không in (để Giám đốc ký, đóng mộc tay): chừa rộng hơn cho mộc thật
+  const nameGap = signature ? 7 : chart.header.stamped ? 3.6 : 8;
   const bottom = signTop + lineGap * nameGap + 12;
   page.drawRectangle({ x: X(left), y: Y(bottom), width: width * k, height: (bottom - top) * k, color: WHITE });
   let y = top + 14;

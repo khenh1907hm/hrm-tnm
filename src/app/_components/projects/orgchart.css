@@ -112,5 +112,9 @@
 
 /* Ô PM / Chỉ huy trưởng gắn với Cài đặt dự án */
 .oc-key-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--info-bg); color: var(--info); font-size: 13px; }
-.oc-stamp-toggle { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; cursor: pointer; }
-.oc-stamp-toggle input { width: 16px; height: 16px; margin: 0; }
+.oc-stamp-choice { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.oc-stamp-choice legend { padding: 0 4px; font-weight: 600; font-size: 13px; }
+.oc-stamp-choice label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.oc-stamp-choice input { width: 16px; height: 16px; margin: 0; }
+/* Không in chữ ký, mộc: chừa chỗ rộng để Giám đốc ký, đóng mộc tay (như bản PDF) */
+.oc-sign-area.is-blank .oc-signer { margin-top: calc(var(--u) * 80); }

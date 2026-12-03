@@ -499,11 +499,18 @@ function HeaderForm(props: { header: OrgChartHeader; onChange: (patch: Partial<O
       <label className="field"><span>Nhà máy / Khách hàng</span><input placeholder="QBB ASIA CO.,LTD. FACTORY" value={header.client} onChange={(event) => onChange({ client: event.target.value.toUpperCase() })} /></label>
       <label className="field"><span>Hạng mục (ITEM)</span><input placeholder="HVAC CONTROL SYSTEM" value={header.item} onChange={(event) => onChange({ item: event.target.value.toUpperCase() })} /></label>
       <label className="field"><span>Ngày ký</span><input type="date" value={header.signDate} onChange={(event) => onChange({ signDate: event.target.value })} /></label>
-      <label className="oc-stamp-toggle" title="Chữ ký kèm mộc công ty lấy từ Thư viện chữ ký (cùng tên người ký, không có thì chữ ký mặc định)">
-        <input type="checkbox" checked={header.stamped} onChange={(event) => onChange({ stamped: event.target.checked })} />
-        <span>Ký tên, đóng dấu ({header.signerTitle} {header.signerName})</span>
+      <fieldset className="oc-stamp-choice">
+        <legend>Chữ ký, mộc của {header.signerTitle} {header.signerName}</legend>
+        <label title="Chữ ký kèm mộc công ty lấy từ Thư viện chữ ký (mục chọn cho sơ đồ tổ chức, không có thì cùng tên người ký)">
+          <input type="radio" name="oc-stamped" checked={header.stamped} onChange={() => onChange({ stamped: true })} />
+          <span>Có chữ ký, mộc <small className="muted">(in sẵn từ Thư viện chữ ký)</small></span>
+        </label>
+        <label>
+          <input type="radio" name="oc-stamped" checked={!header.stamped} onChange={() => onChange({ stamped: false })} />
+          <span>Không có <small className="muted">(in ra để Giám đốc ký, đóng mộc tay; chừa chỗ ký rộng)</small></span>
+        </label>
         {header.stamped && props.signatureMissing && <small className="muted">Chưa lấy được chữ ký trong Thư viện chữ ký.</small>}
-      </label>
+      </fieldset>
     </div>
   );
 }
@@ -637,7 +644,7 @@ export function OrgSheet(props: { chart: OrgChart; signature?: string | null; gh
           <b className="oc-company-name">{header.companyName}</b>
           {companyAddressLines(header.companyAddress).map((line) => <span key={line}>{line}</span>)}
           <span>Điện thoại: {header.companyPhone}</span>
-          <div className="oc-sign-area">
+          <div className={`oc-sign-area${header.stamped ? "" : " is-blank"}`}>
             <span className="oc-sign">{signDateText(header.signDate)}<br />{header.signerTitle}</span>
             {/* Chữ ký kèm mộc (ảnh nền trong suốt) nằm TRÊN chữ in như ký, đóng dấu thật: mộc trùm một phần chữ "Giám đốc" */}
             {/* eslint-disable-next-line @next/next/no-img-element -- data URL, in kèm trang */}
