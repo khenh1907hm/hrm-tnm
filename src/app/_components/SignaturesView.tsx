@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { PenLine, Plus, Star, Trash2, X } from "lucide-react";
+import { Download, PenLine, Plus, Star, Trash2, X } from "lucide-react";
 import { can, type Actor } from "../../modules/auth/permissions";
 import type { Signature } from "../../modules/signatures/types";
 import { SignatureFormModal } from "./SignatureFormModal";
@@ -39,6 +39,12 @@ export function SignaturesView(props: {
     await reload();
   };
 
+  /** Tên tệp tải về theo tên chữ ký, đuôi theo loại ảnh. */
+  const fileName = (signature: Signature) => {
+    const ext = signature.file.mime === "image/jpeg" ? "jpg" : signature.file.mime === "image/webp" ? "webp" : "png";
+    return `${signature.name.trim() || "chu-ky"}.${ext}`;
+  };
+
   return <>
     <div className="page-head">
       <div><h1>Thư viện chữ ký</h1><p>Người ký phiếu thông tin và hồ sơ xuất cho khách hàng</p></div>
@@ -55,13 +61,16 @@ export function SignaturesView(props: {
             <div><b>{signature.name}</b><span>{signature.role}</span></div>
             {signature.isDefault && <span className="pill ok"><Star size={12} aria-hidden="true" /> Mặc định</span>}
           </div>
-          {isAdmin && (
-            <div className="signature-actions">
+          <div className="signature-actions">
+            {urls[signature.id]
+              ? <a className="button" href={urls[signature.id]} download={fileName(signature)}><Download className="ico" size={14} aria-hidden="true" /> Tải về</a>
+              : <button type="button" className="button" disabled><Download className="ico" size={14} aria-hidden="true" /> Tải về</button>}
+            {isAdmin && <>
               {!signature.isDefault && <button type="button" className="button" onClick={() => void setDefault(signature)}><Star className="ico" size={14} aria-hidden="true" /> Đặt mặc định</button>}
               <button type="button" className="button" onClick={() => setForm({ editing: signature })}><PenLine className="ico" size={14} aria-hidden="true" /> Sửa</button>
               <button type="button" className="button danger" disabled={signatureRows.length <= 1} title={signatureRows.length <= 1 ? "Cần giữ ít nhất một chữ ký" : undefined} onClick={() => setRemoving(signature)}><Trash2 className="ico" size={14} aria-hidden="true" /> Xóa</button>
-            </div>
-          )}
+            </>}
+          </div>
         </article>
       ))}
       {!signatureRows.length && (

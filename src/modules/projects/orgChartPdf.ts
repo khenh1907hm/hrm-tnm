@@ -3,7 +3,7 @@
  * Dùng cùng bố cục với màn hình (layoutOrgChart trên khung 1000 × 707), đổi sang điểm PDF.
  */
 import fontkit from "@pdf-lib/fontkit";
-import { degrees, PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import { companyAddressLines, layoutOrgChart, ORG_CANVAS, signDateText, type OrgChart, type OrgPerson } from "./orgChart";
 
 export type OrgChartPdfAssets = {
@@ -146,7 +146,7 @@ function drawCompany(page: PDFPage, chart: OrgChart, fonts: Fonts, X: (x: number
   body.forEach((value) => wrap(value, fonts.regular).forEach((part) => lines.push({ value: part, font: fonts.regular })));
   // Nền trắng trước (tính sẵn đáy khung) để vạch Head Office không chạy qua chữ ký, mộc
   const signTop = top + 14 + lines.reduce((sum, line) => sum + lineGap + (line.gapAfter ?? 0), 0) + 6;
-  const nameGap = signature ? 6 : 3.6;
+  const nameGap = signature ? 7 : 3.6;
   const bottom = signTop + lineGap * nameGap + 12;
   page.drawRectangle({ x: X(left), y: Y(bottom), width: width * k, height: (bottom - top) * k, color: WHITE });
   let y = top + 14;
@@ -165,20 +165,11 @@ function drawCompany(page: PDFPage, chart: OrgChart, fonts: Fonts, X: (x: number
   center(header.signerName, y + lineGap * nameGap, fonts.bold);
   if (signature) {
     // Vẽ sau chữ: mộc và nét ký nằm TRÊN chữ in như ký, đóng dấu thật; mộc trùm một phần chữ chức danh, hơi nghiêng
-    const height = 66;
+    // Như mẫu: mộc trùm chữ chức danh (đỉnh mộc ngay dưới dòng ngày), tâm mộc hơi lệch trái, nét ký chạy sang phải
+    const height = 80;
     const width = height * signature.width / signature.height;
-    const left0 = signX - width * 0.54;
-    const top0 = y + lineGap * 0.75;
-    // CSS rotate(-4deg) (ngược chiều kim đồng hồ) = +4° trong PDF (trục y hướng lên)
-    const angle = 4 * Math.PI / 180;
-    // Xoay quanh góc dưới trái của ảnh trong PDF: dời gốc để tâm xoay ở khoảng 40% ngang, giữa dọc như màn hình
-    const pivot = { x: X(left0 + width * 0.4), y: Y(top0 + height / 2) };
-    const corner = { x: X(left0) - pivot.x, y: Y(top0 + height) - pivot.y };
-    page.drawImage(signature, {
-      x: pivot.x + corner.x * Math.cos(angle) - corner.y * Math.sin(angle),
-      y: pivot.y + corner.x * Math.sin(angle) + corner.y * Math.cos(angle),
-      width: width * k, height: height * k, rotate: degrees(4),
-    });
+    const titleY = y + lineGap;
+    page.drawImage(signature, { x: X(signX - width * 0.32), y: Y(titleY - 9 + height), width: width * k, height: height * k });
   }
   page.drawRectangle({ x: X(left), y: Y(bottom), width: width * k, height: (bottom - top) * k, borderColor: ORANGE, borderWidth: 1.6 });
 }
