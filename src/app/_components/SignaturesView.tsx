@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, PenLine, Plus, Star, Trash2, X } from "lucide-react";
+import { Download, Network, PenLine, Plus, Star, Trash2, X } from "lucide-react";
 import { can, type Actor } from "../../modules/auth/permissions";
 import type { Signature } from "../../modules/signatures/types";
 import { SignatureFormModal } from "./SignatureFormModal";
@@ -27,6 +27,11 @@ export function SignaturesView(props: {
   const setDefault = async (signature: Signature) => {
     const result = await app.signatures.setDefault(actor, signature.id);
     props.setNotice(result.ok ? `Đã đặt ${signature.name} làm chữ ký mặc định.` : issueText(result.errors[0]?.code ?? "SIGNATURE_NOT_FOUND"), result.ok ? "success" : "error");
+    await reload();
+  };
+  const setOrgChart = async (signature: Signature) => {
+    const result = await app.signatures.setOrgChart(actor, signature.id);
+    props.setNotice(result.ok ? `Sơ đồ tổ chức dự án sẽ dùng chữ ký ${signature.name}.` : issueText(result.errors[0]?.code ?? "SIGNATURE_NOT_FOUND"), result.ok ? "success" : "error");
     await reload();
   };
   const remove = async () => {
@@ -59,7 +64,10 @@ export function SignaturesView(props: {
           </div>
           <div className="signature-meta">
             <div><b>{signature.name}</b><span>{signature.role}</span></div>
-            {signature.isDefault && <span className="pill ok"><Star size={12} aria-hidden="true" /> Mặc định</span>}
+            <div className="signature-flags">
+              {signature.isDefault && <span className="pill ok"><Star size={12} aria-hidden="true" /> Mặc định</span>}
+              {signature.orgChart && <span className="pill info" title="In vào chỗ Giám đốc ký trên Sơ đồ tổ chức dự án"><Network size={12} aria-hidden="true" /> Sơ đồ tổ chức</span>}
+            </div>
           </div>
           <div className="signature-actions">
             {urls[signature.id]
@@ -67,6 +75,7 @@ export function SignaturesView(props: {
               : <button type="button" className="button" disabled><Download className="ico" size={14} aria-hidden="true" /> Tải về</button>}
             {isAdmin && <>
               {!signature.isDefault && <button type="button" className="button" onClick={() => void setDefault(signature)}><Star className="ico" size={14} aria-hidden="true" /> Đặt mặc định</button>}
+              {!signature.orgChart && <button type="button" className="button" title="In chữ ký này vào chỗ Giám đốc ký trên Sơ đồ tổ chức dự án" onClick={() => void setOrgChart(signature)}><Network className="ico" size={14} aria-hidden="true" /> Dùng cho sơ đồ tổ chức</button>}
               <button type="button" className="button" onClick={() => setForm({ editing: signature })}><PenLine className="ico" size={14} aria-hidden="true" /> Sửa</button>
               <button type="button" className="button danger" disabled={signatureRows.length <= 1} title={signatureRows.length <= 1 ? "Cần giữ ít nhất một chữ ký" : undefined} onClick={() => setRemoving(signature)}><Trash2 className="ico" size={14} aria-hidden="true" /> Xóa</button>
             </>}

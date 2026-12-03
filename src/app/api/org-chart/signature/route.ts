@@ -4,9 +4,9 @@ import { createClient } from "@supabase/supabase-js";
  * Chữ ký kèm mộc của người ký trên Sơ đồ tổ chức dự án (chỗ Giám đốc ký, đóng dấu), lấy từ Thư viện chữ ký.
  * Ai đăng nhập và đã được cấp quyền (không còn "pending") đều nhận được ảnh để xem, in, tải PDF sơ đồ:
  * PM, Chỉ huy trưởng không có quyền Thư viện chữ ký vẫn in được sơ đồ có ký tên, đóng dấu. Chỉ trả đúng một ảnh PNG,
- * không trả danh sách thư viện. ?name=<tên người ký>: chọn chữ ký cùng tên, không có thì chữ ký mặc định.
+ * không trả danh sách thư viện. Ưu tiên mục Admin chọn "Dùng cho sơ đồ tổ chức"; ?name=<tên người ký> để chọn chữ ký cùng tên khi chưa chọn.
  */
-type SignatureDoc = { name?: string; isDefault?: boolean; file?: { id?: string } };
+type SignatureDoc = { name?: string; isDefault?: boolean; orgChart?: boolean; file?: { id?: string } };
 
 const plain = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -20,11 +20,11 @@ async function viewer(request: Request) {
   return error ? null : data.user;
 }
 
-/** Chữ ký cùng tên người ký; không có thì chữ ký mặc định của thư viện. */
+/** Mục đã chọn "Dùng cho sơ đồ tổ chức"; chưa chọn thì chữ ký cùng tên người ký, rồi chữ ký mặc định của thư viện. */
 function pickSignature(docs: readonly SignatureDoc[], name: string): SignatureDoc | null {
   const wanted = plain(name);
   const usable = docs.filter((doc) => doc.file?.id);
-  return (wanted && usable.find((doc) => plain(doc.name ?? "") === wanted)) || usable.find((doc) => doc.isDefault) || usable[0] || null;
+  return usable.find((doc) => doc.orgChart) || (wanted && usable.find((doc) => plain(doc.name ?? "") === wanted)) || usable.find((doc) => doc.isDefault) || usable[0] || null;
 }
 
 export async function GET(request: Request) {

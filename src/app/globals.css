@@ -370,6 +370,7 @@ fieldset.field legend{font-weight:600;font-size:13px;margin-bottom:6px;color:var
 .signature-stage img{max-width:100%;max-height:110px;object-fit:contain}
 .signature-meta{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:12px 14px 6px}
 .signature-meta b,.signature-meta span{display:block}.signature-meta div span{font-size:13px;color:var(--muted)}
+.signature-flags{display:flex;flex-direction:column;align-items:flex-end;gap:4px}.signature-meta .signature-flags .pill{display:inline-flex;font-size:12px}
 .signature-actions{display:flex;flex-wrap:wrap;gap:6px;padding:6px 14px 14px}
 .signature-actions .button{min-height:32px;padding:3px 10px;font-size:13px}
 .signature-empty{grid-column:1/-1;display:grid;justify-items:center;gap:10px;padding:32px;color:var(--muted)}

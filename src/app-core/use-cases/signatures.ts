@@ -44,6 +44,22 @@ export function createSignatureUseCases(ctx: HrAppContext) {
       await writeAudit(actor, "signature.setDefault", "signature", id, before, after);
       return success(after.find((signature) => signature.id === id)!);
     },
+    /** Chọn chữ ký in trên Sơ đồ tổ chức dự án (bỏ chọn các mục khác). */
+    setOrgChart: async (actor: Actor, id: string): Promise<Result<Signature>> => {
+      if (!has(actor, "signatureWrite")) return err("FORBIDDEN");
+      const before = await signatures.list();
+      if (!before.some((signature) => signature.id === id)) return err("SIGNATURE_NOT_FOUND");
+      const after = before.map((signature) => ({ ...signature, orgChart: signature.id === id }));
+      for (const [index, signature] of after.entries()) {
+        const old = before[index]!;
+        if (Boolean(old.orgChart) === signature.orgChart) continue;
+        const next = { ...signature, version: old.version + 1 };
+        if (!await signatures.replace(next, old.version)) return err("CONFLICT");
+        after[index] = next;
+      }
+      await writeAudit(actor, "signature.setOrgChart", "signature", id, before, after);
+      return success(after.find((signature) => signature.id === id)!);
+    },
     remove: async (actor: Actor, id: string): Promise<Result<void>> => {
       if (!has(actor, "signatureWrite")) return err("FORBIDDEN");
       const all = await signatures.list();

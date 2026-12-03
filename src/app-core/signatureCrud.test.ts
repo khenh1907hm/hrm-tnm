@@ -33,4 +33,20 @@ describe("signature CRUD", () => {
     expect(left.ok && left.value.map((item) => [item.name, item.isDefault])).toEqual([["Nguyễn Ký", true]]);
     expect(await app.signatures.remove(admin, first.value.id)).toMatchObject({ ok: false, errors: [{ code: "SIGNATURE_LAST" }] });
   });
+
+  it("chooses exactly one signature for the project org chart", async () => {
+    const app = createHrApp({ clock: fixedClock("2026-12-03T09:00:00+07:00"), ids: sequentialIds("sig") });
+    const plain = await app.signatures.add(admin, { name: "Nguyễn Gia Luân", role: "Giám đốc", file: png("a") });
+    const stamped = await app.signatures.add(admin, { name: "Nguyễn Gia Luân - chữ ký và mộc", role: "Giám đốc", file: png("b") });
+    if (!plain.ok || !stamped.ok) throw new Error("add");
+    expect(await app.signatures.setOrgChart(admin, plain.value.id)).toMatchObject({ ok: true, value: { orgChart: true } });
+    expect(await app.signatures.setOrgChart(admin, stamped.value.id)).toMatchObject({ ok: true, value: { orgChart: true } });
+    const listed = await app.signatures.list(admin);
+    expect(listed.ok && listed.value.map((item) => [item.name, Boolean(item.orgChart), item.isDefault])).toEqual([["Nguyễn Gia Luân", false, true], ["Nguyễn Gia Luân - chữ ký và mộc", true, false]]);
+    // Sửa tên vẫn giữ lựa chọn
+    const renamed = await app.signatures.update(admin, { id: stamped.value.id, expectedVersion: listed.ok ? listed.value[1]!.version : 0, name: "Chữ ký và mộc", role: "Giám đốc" });
+    expect(renamed).toMatchObject({ ok: true, value: { orgChart: true } });
+    expect(await app.signatures.setOrgChart(hr, "missing")).toMatchObject({ ok: false });
+    expect(await app.signatures.setOrgChart(({ id: "x", role: "pending" } as never), plain.value.id)).toMatchObject({ ok: false, errors: [{ code: "FORBIDDEN" }] });
+  });
 });
