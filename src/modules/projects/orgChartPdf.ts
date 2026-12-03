@@ -3,8 +3,8 @@
  * Dùng cùng bố cục với màn hình (layoutOrgChart trên khung 1000 × 707), đổi sang điểm PDF.
  */
 import fontkit from "@pdf-lib/fontkit";
-import { BlendMode, degrees, PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
-import { layoutOrgChart, ORG_CANVAS, signDateText, type OrgChart, type OrgPerson } from "./orgChart";
+import { degrees, PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { companyAddressLines, layoutOrgChart, ORG_CANVAS, signDateText, type OrgChart, type OrgPerson } from "./orgChart";
 
 export type OrgChartPdfAssets = {
   regular: Uint8Array;
@@ -28,6 +28,7 @@ const DARK_RED = rgb(0.75, 0, 0);
 const TITLE_BLUE = rgb(0x1f / 255, 0x3b / 255, 0xd6 / 255);
 const ORANGE = rgb(0xf4 / 255, 0xa4 / 255, 0x60 / 255);
 const INK = rgb(0.07, 0.07, 0.07);
+const NAVY = rgb(0x1f / 255, 0x38 / 255, 0x64 / 255);
 const WHITE = rgb(1, 1, 1);
 /** Be Vietnam Pro rộng hơn Calibri của mẫu: thu nhỏ cỡ chữ cho vừa như bản Excel. */
 const FONT_FIT = 0.86;
@@ -95,7 +96,6 @@ export async function renderOrgChartPdf(chart: OrgChart, assets: OrgChartPdfAsse
   // Khung thông tin công ty
   const signatureBytes = chart.header.stamped && assets.signature ? dataUrlBytes(assets.signature) : null;
   const signature = signatureBytes ? await (signatureBytes.png ? pdf.embedPng(signatureBytes.bytes) : pdf.embedJpg(signatureBytes.bytes)).catch(() => null) : null;
-  drawCompany(page, chart, fonts, X, Y, size, k, signature);
 
   // Sơ đồ: cùng phép thu nhỏ quanh trục như màn hình
   const layout = layoutOrgChart(chart.people);
@@ -108,6 +108,8 @@ export async function renderOrgChartPdf(chart: OrgChart, assets: OrgChartPdfAsse
   text("Head Office", 930, hoY - 8, 8.5, fonts.bold, DARK_RED, "right");
   for (const box of layout.boxes) await drawPerson(pdf, page, box.person, { x: tx(box.x), y: ty(box.y), w: box.w * s, h: box.h * s }, s, fonts, X, Y, size, k);
 
+  // Khung công ty vẽ sau vạch Head Office: nền trắng che vạch, mộc không bị vạch cắt ngang
+  drawCompany(page, chart, fonts, X, Y, size, k, signature);
   // Chân trang như Excel: mã biểu mẫu, giờ ngày in, số trang
   const pad = (n: number) => String(n).padStart(2, "0");
   const stamp = `${pad(printedAt.getHours())}:${pad(printedAt.getMinutes())}:${pad(printedAt.getSeconds())} ${pad(printedAt.getDate())}/${pad(printedAt.getMonth() + 1)}/${printedAt.getFullYear()}`;
@@ -123,9 +125,9 @@ function drawCompany(page: PDFPage, chart: OrgChart, fonts: Fonts, X: (x: number
   const top = 108;
   const width = 330;
   const lineGap = 13.8;
-  const lines: { value: string; font: PDFFont; underline?: boolean; gapAfter?: number }[] = [
-    { value: "COMPANY INFORMATION", font: fonts.bold, underline: true },
-    { value: "THÔNG TIN VỀ CÔNG TY", font: fonts.bold, underline: true, gapAfter: 5 },
+  // Chỉ tên công ty (đậm, xanh đậm), địa chỉ hai dòng, điện thoại; rồi chỗ Giám đốc ký
+  const lines: { value: string; font: PDFFont; u?: number; color?: ReturnType<typeof rgb>; gapAfter?: number }[] = [
+    { value: header.companyName, font: fonts.bold, u: 12.5, color: NAVY, gapAfter: 3 },
   ];
   // Địa chỉ dài: xuống dòng theo bề ngang khung
   const wrap = (value: string, font: PDFFont): string[] => {
@@ -140,19 +142,17 @@ function drawCompany(page: PDFPage, chart: OrgChart, fonts: Fonts, X: (x: number
     if (current) out.push(current);
     return out;
   };
-  const body = [
-    `Company Name/Tên công ty: ${header.companyName}`,
-    `Address/Địa chỉ: ${header.companyAddress.replace(/\s*\n\s*/g, " ")}`,
-    `Phone/Số điện thoại: ${header.companyPhone}`,
-    `Fax/Số fax: ${header.companyFax ?? ""}`,
-    `Email: ${header.companyEmail ?? ""}`,
-  ];
-  body.forEach((value, index) => wrap(value, index === 0 ? fonts.bold : fonts.regular).forEach((part) => lines.push({ value: part, font: index === 0 ? fonts.bold : fonts.regular })));
+  const body = [...companyAddressLines(header.companyAddress), `Điện thoại: ${header.companyPhone}`];
+  body.forEach((value) => wrap(value, fonts.regular).forEach((part) => lines.push({ value: part, font: fonts.regular })));
+  // Nền trắng trước (tính sẵn đáy khung) để vạch Head Office không chạy qua chữ ký, mộc
+  const signTop = top + 14 + lines.reduce((sum, line) => sum + lineGap + (line.gapAfter ?? 0), 0) + 6;
+  const nameGap = signature ? 6 : 3.6;
+  const bottom = signTop + lineGap * nameGap + 12;
+  page.drawRectangle({ x: X(left), y: Y(bottom), width: width * k, height: (bottom - top) * k, color: WHITE });
   let y = top + 14;
   for (const line of lines) {
-    const s = size(line.underline ? 11 : 10.5);
-    page.drawText(line.value, { x: X(left + 7), y: Y(y) - s * 0.35, size: s, font: line.font, color: INK });
-    if (line.underline) page.drawLine({ start: { x: X(left + 7), y: Y(y) - s * 0.5 }, end: { x: X(left + 7) + line.font.widthOfTextAtSize(line.value, s), y: Y(y) - s * 0.5 }, thickness: 0.6, color: INK });
+    const s = size(line.u ?? 10.5);
+    page.drawText(line.value, { x: X(left + 7), y: Y(y) - s * 0.35, size: s, font: line.font, color: line.color ?? INK });
     y += lineGap + (line.gapAfter ?? 0);
   }
   // Chỗ Giám đốc ký, ghi rõ họ tên, đóng dấu, ghi ngày
@@ -161,15 +161,14 @@ function drawCompany(page: PDFPage, chart: OrgChart, fonts: Fonts, X: (x: number
   const center = (value: string, yy: number, font: PDFFont) => { const s = size(10.5); page.drawText(value, { x: X(signX) - font.widthOfTextAtSize(value, s) / 2, y: Y(yy) - s * 0.35, size: s, font, color: INK }); };
   center(signDateText(header.signDate), y, fonts.regular);
   center(header.signerTitle, y + lineGap, fonts.regular);
-  // Có chữ ký, đóng dấu: chừa thêm chỗ cho mộc và nét ký, tên nằm ngay dưới nét ký (khung vẫn trong vạch Head Office như màn hình)
-  const nameGap = signature ? 5 : 3.6;
+  // Có chữ ký, đóng dấu: giãn khoảng "Giám đốc" – họ tên cho chữ ký thoáng (nameGap ở trên)
   center(header.signerName, y + lineGap * nameGap, fonts.bold);
   if (signature) {
-    // Mộc đè một phần chữ chức danh, nét ký chạm tên, hơi nghiêng; multiply để chữ in vẫn đọc được qua mực như màn hình
+    // Vẽ sau chữ: mộc và nét ký nằm TRÊN chữ in như ký, đóng dấu thật; mộc trùm một phần chữ chức danh, hơi nghiêng
     const height = 66;
     const width = height * signature.width / signature.height;
     const left0 = signX - width * 0.54;
-    const top0 = y + lineGap * 0.35;
+    const top0 = y + lineGap * 0.75;
     // CSS rotate(-4deg) (ngược chiều kim đồng hồ) = +4° trong PDF (trục y hướng lên)
     const angle = 4 * Math.PI / 180;
     // Xoay quanh góc dưới trái của ảnh trong PDF: dời gốc để tâm xoay ở khoảng 40% ngang, giữa dọc như màn hình
@@ -178,10 +177,9 @@ function drawCompany(page: PDFPage, chart: OrgChart, fonts: Fonts, X: (x: number
     page.drawImage(signature, {
       x: pivot.x + corner.x * Math.cos(angle) - corner.y * Math.sin(angle),
       y: pivot.y + corner.x * Math.sin(angle) + corner.y * Math.cos(angle),
-      width: width * k, height: height * k, rotate: degrees(4), opacity: 0.94, blendMode: BlendMode.Multiply,
+      width: width * k, height: height * k, rotate: degrees(4),
     });
   }
-  const bottom = y + lineGap * nameGap + 12;
   page.drawRectangle({ x: X(left), y: Y(bottom), width: width * k, height: (bottom - top) * k, borderColor: ORANGE, borderWidth: 1.6 });
 }
 

@@ -3,7 +3,7 @@ import { SkeletonDetail, SkeletonLines } from "../Skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight, Download, FileText, Eye, EyeOff, ImagePlus, Printer, RefreshCw, RotateCcw, Save, Trash2, Users, X } from "lucide-react";
 import {
-  applyEmployeeFacts, matchByName, DEFAULT_ORG_HEADER, blankPerson, buildFromProject, defaultOrgChart, ghostSlots, isGhost, KEY_ROLE_LABELS, keyRoleHolders, layoutOrgChart, linkKeyRoles, mergeMembers,
+  applyEmployeeFacts, companyAddressLines, matchByName, DEFAULT_ORG_HEADER, blankPerson, buildFromProject, defaultOrgChart, ghostSlots, isGhost, KEY_ROLE_LABELS, keyRoleHolders, layoutOrgChart, linkKeyRoles, mergeMembers,
   orgChartIssue, ORG_CANVAS, ORG_MAX_GROUPS, renumberGroups, signDateText, suggestEmail, toCompanyTemplate, type KeyRole, type OrgBox, type OrgChart, type OrgChartHeader, type OrgPerson, type OrgSection,
 } from "../../../modules/projects/orgChart";
 import type { ProjectStore } from "../../../modules/projects/store";
@@ -629,15 +629,12 @@ export function OrgSheet(props: { chart: OrgChart; signature?: string | null; gh
         </div>
         {/* Khung thông tin công ty theo mẫu Excel BH-02-F02:2026.0, thêm chỗ Giám đốc ký, ghi rõ họ tên, đóng dấu, ghi ngày */}
         <div className="oc-company">
-          <b className="oc-company-head">COMPANY INFORMATION<br />THÔNG TIN VỀ CÔNG TY</b>
-          <span className="oc-company-name"><b>Company Name/Tên công ty:</b> {header.companyName}</span>
-          <span>Address/Địa chỉ: {header.companyAddress.replace(/\s*\n\s*/g, " ")}</span>
-          <span>Phone/Số điện thoại: {header.companyPhone}</span>
-          <span>Fax/Số fax: {header.companyFax}</span>
-          <span>Email: {header.companyEmail}</span>
+          <b className="oc-company-name">{header.companyName}</b>
+          {companyAddressLines(header.companyAddress).map((line) => <span key={line}>{line}</span>)}
+          <span>Điện thoại: {header.companyPhone}</span>
           <div className="oc-sign-area">
             <span className="oc-sign">{signDateText(header.signDate)}<br />{header.signerTitle}</span>
-            {/* Chữ ký kèm mộc (ảnh nền trong suốt): hòa mực vào giấy, mộc đè một phần chữ "Giám đốc" như ký đóng dấu thật */}
+            {/* Chữ ký kèm mộc (ảnh nền trong suốt) nằm TRÊN chữ in như ký, đóng dấu thật: mộc trùm một phần chữ "Giám đốc" */}
             {/* eslint-disable-next-line @next/next/no-img-element -- data URL, in kèm trang */}
             {props.signature && <img className="oc-stamp" src={props.signature} alt={`Chữ ký, đóng dấu ${header.signerName}`} />}
             <b className="oc-signer">{header.signerName}</b>

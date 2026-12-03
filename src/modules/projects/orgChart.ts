@@ -120,6 +120,15 @@ export function suggestEmail(name: string, domain: string): string {
   return `${initials ? `${initials}.` : ""}${given}@${domain.trim()}`;
 }
 
+/** Địa chỉ trong khung công ty: hai dòng, xuống dòng trước "Tp." / "Thành phố" (hoặc theo dòng đã gõ). */
+export function companyAddressLines(address: string): string[] {
+  const typed = address.split(/\s*\n\s*/).map((line) => line.trim()).filter(Boolean);
+  if (typed.length > 1) return typed;
+  const one = typed[0] ?? "";
+  const cut = one.search(/(?:^|\s)(?:Tp\.|TP\.|Thành phố|Tỉnh)/);
+  return cut > 0 ? [one.slice(0, cut).trim(), one.slice(cut).trim()] : one ? [one] : [];
+}
+
 /** Ngày ký kiểu "Ngày 10 tháng 07 năm 2026". */
 export function signDateText(iso: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
