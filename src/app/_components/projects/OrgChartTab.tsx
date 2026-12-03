@@ -151,7 +151,7 @@ async function portraitOf(employeeId: string): Promise<Blob | null> {
 async function signatureOf(signerName: string): Promise<string | null> {
   const token = (await getSupabaseClient()?.auth.getSession())?.data.session?.access_token;
   if (!token) return null;
-  const response = await fetch(`/api/org-chart/signature?name=${encodeURIComponent(signerName)}`, { headers: { authorization: `Bearer ${token}` } }).catch(() => null);
+  const response = await fetch(`/api/org-chart/signature?name=${encodeURIComponent(signerName)}`, { headers: { authorization: `Bearer ${token}` }, cache: "no-store" }).catch(() => null);
   if (!response?.ok) return null;
   const blob = await response.blob();
   return new Promise((resolve) => {

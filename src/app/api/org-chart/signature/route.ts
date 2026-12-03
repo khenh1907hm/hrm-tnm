@@ -49,5 +49,5 @@ export async function GET(request: Request) {
     const sharp = (await import("sharp")).default;
     bytes = new Uint8Array(await sharp(bytes).trim({ threshold: 1 }).png().toBuffer());
   } catch { /* không có sharp: trả ảnh gốc */ }
-  return new Response(bytes as BodyInit, { headers: { "content-type": "image/png", "cache-control": "private, max-age=3600" } });
+  return new Response(bytes as BodyInit, { headers: { "content-type": "image/png", "cache-control": "no-store" } }); // Đổi chữ ký trong thư viện là sơ đồ đổi ngay: không cho trình duyệt giữ ảnh cũ
 }
