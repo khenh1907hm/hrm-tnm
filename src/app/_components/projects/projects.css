@@ -301,3 +301,19 @@
 .ps-info div { display: grid; grid-template-columns: 150px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .ps-info dt { color: var(--muted); }
 .ps-info dd { margin: 0; word-break: break-word; }
+
+/* Tab Documents: danh mục bản vẽ / tài liệu theo quy tắc đặt tên */
+.doc-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.doc-head .field { min-width: 180px; }
+.doc-sample { display: grid; gap: 2px; margin-left: auto; font-size: 13px; }
+.doc-sample code, .doc-code, .doc-number strong { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.doc-code { white-space: nowrap; font-size: 13px; }
+.doc-number { margin: 4px 0 12px; font-size: 15px; }
+.doc-number strong { font-size: 17px; letter-spacing: 0.3px; }
+.doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; margin-bottom: 12px; }
+.doc-grid .field.wide { grid-column: 1 / -1; }
+.doc-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.doc-filter input[type="search"] { flex: 1; min-width: 200px; }
+.doc-actions { white-space: nowrap; text-align: right; }
+.doc-actions .button { padding: 4px 6px; }
+.doc-table td { vertical-align: top; }

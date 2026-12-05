@@ -34,6 +34,7 @@ const ReportsTab = dynamic(() => import("./ReportsTab").then((mod) => mod.Report
 const TimesheetsTab = dynamic(() => import("./TimesheetsTab").then((mod) => mod.TimesheetsTab), { loading: TabLoading });
 const MonthlyReportTab = dynamic(() => import("./MonthlyReportTab").then((mod) => mod.MonthlyReportTab), { loading: TabLoading });
 const ExplanatoryTab = dynamic(() => import("./ExplanatoryTab").then((mod) => mod.ExplanatoryTab), { loading: TabLoading });
+const DocumentsTab = dynamic(() => import("./DocumentsTab").then((mod) => mod.DocumentsTab), { loading: TabLoading });
 const ProjectProcurement = dynamic(() => import("../purchases/ProjectProcurement").then((mod) => mod.ProjectProcurement), { loading: TabLoading });
 
 /** Toàn bộ dữ liệu một dự án (tải một lần, tải lại sau mỗi thao tác). Các mục tiền là [] khi người xem không được xem tiền. */
@@ -79,21 +80,21 @@ async function fetchProjectData(store: ProjectStore, project: Project): Promise<
   return { project, members, memberRates: memberRates ?? [], budgets: budgets ?? [], timesheets, costs: costs ?? [], subcontracts, payments: payments ?? [], expenses: expenses ?? [], locks, holidays, settings, myEmployeeId, finance, checks, today };
 }
 
-type Tab = "overview" | "contract" | "budget" | "explanatory" | "materials" | "podraft" | "purchases" | "payments" | "members" | "daily" | "timesheets" | "checks" | "tools" | "monthly" | "reports" | "settings";
+type Tab = "overview" | "contract" | "budget" | "explanatory" | "materials" | "podraft" | "purchases" | "payments" | "members" | "daily" | "timesheets" | "checks" | "tools" | "monthly" | "reports" | "documents" | "settings";
 /** Theo thứ tự quy trình vận hành: Confirmed Contract → Budget → Material Request → PO Draft → PO → Request for Payment → thi công. */
 const TABS: readonly [Tab, string, string?][] = [
   // Org Chart & Members ngay sau Confirmed Contract: xếp người cho dự án trước khi lập ngân sách, mua hàng
   ["overview", "Overview"], ["contract", "Confirmed Contract", "P-COST-01"], ["members", "Org Chart & Members"],
   ["budget", "Budget Sheet", "P-COST-03"], ["explanatory", "Explanatory Report", "P-COST-05"],
   ["materials", "Purchasing", "Material Request → PO Draft → Purchase Order → Request for Payment"],
-  ["timesheets", "Timesheets"], ["checks", "GPS Check-in"], ["reports", "Reports"], ["settings", "Settings"],
+  ["timesheets", "Timesheets"], ["checks", "GPS Check-in"], ["reports", "Reports"], ["documents", "Documents", "Drawing & Document numbering"], ["settings", "Settings"],
 ];
 /** Giai đoạn mua hàng: một tab "Purchasing", bên trong là sub-nav 4 bước. */
 const PROCUREMENT = new Set<string>(["materials", "podraft", "purchases", "payments"]);
 /** Mở thẳng một mục qua đường dẫn ?muc=ngan-sach (từ "Chờ tôi ký", thông báo). */
 export const TAB_SLUGS: Record<Tab, string> = {
   overview: "tong-quan", contract: "hop-dong", budget: "ngan-sach", explanatory: "bao-cao-giai-thich", materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan", members: "so-do", daily: "bao-cao-ngay",
-  timesheets: "cham-cong", checks: "cham-cong-gps", tools: "kiem-tra-dung-cu", monthly: "bao-cao-thang", reports: "bao-cao", settings: "cai-dat",
+  timesheets: "cham-cong", checks: "cham-cong-gps", tools: "kiem-tra-dung-cu", monthly: "bao-cao-thang", reports: "bao-cao", documents: "tai-lieu", settings: "cai-dat",
 };
 const tabFromUrl = (): Tab => {
   if (typeof window === "undefined") return "overview";
@@ -213,6 +214,7 @@ Gõ lại mã dự án để xác nhận:`);
         if (tab === "members") return <OrgChartTab {...tabProps} />;
         if (tab === "timesheets") return <TimesheetsTab {...tabProps} />;
         if (tab === "checks") return <ChecksTab {...tabProps} />;
+        if (tab === "documents") return <DocumentsTab {...tabProps} />;
         if (tab === "settings") return <SettingsTab {...tabProps} onEditInfo={props.onEdit} />;
         if (tab === "explanatory") return withApprovers(<ExplanatoryTab {...tabProps} />, "explanatory");
         if (PROCUREMENT.has(tab)) {
