@@ -4,6 +4,7 @@ import type { Actor } from "../../modules/auth/permissions";
 import { isSafetyCertificateType, isSafetyGroupTitle, SAFETY_GROUPS, safetyGroupTitle } from "../../modules/certificates/safetyGroup";
 import { systemClock, todayVN } from "../../lib/clock";
 import { parseCertificateText } from "../../modules/ocr/parseCertificateText";
+import { resolveDetectedType } from "../../modules/certificates/detectedType";
 import { readDocumentText } from "../../modules/ocr/readDocumentText";
 import type { Certificate } from "../../modules/certificates/types";
 import type { CertificateTypeRecord } from "../../modules/certificate-types/types";
@@ -59,7 +60,10 @@ export function CertificateFormModal(props: { app: App; actor: Actor; employee: 
     try {
       const text = await readDocumentText(file, controller.signal, ({ page, pages, progress }) => setOcr({ status: "reading", percent: Math.round(((page + progress) / Math.max(1, pages)) * 100) }));
       if (controller.signal.aborted) return;
-      const parsed = parseCertificateText(text, { today: todayVN(systemClock) });
+      const raw = parseCertificateText(text, { today: todayVN(systemClock) });
+      // Thẻ ATLĐ "làm việc trên cao" thuộc loại riêng "An toàn làm việc trên cao"
+      const detected = resolveDetectedType(raw, certificateTypes);
+      const parsed = { ...raw, kind: detected.kind, title: detected.title };
       const form = formRef.current;
       if (!form) return;
       const filled: string[] = [];

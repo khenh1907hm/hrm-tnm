@@ -133,6 +133,7 @@ describe("certificate checklist LIST rules", () => {
     const defaultArchiveSearch = await app.employees.search(admin, { missingRequiredCertificate: true, expiredCertificates: true });
     expect(defaultArchiveSearch.ok && defaultArchiveSearch.value.items.map((item) => item.code)).not.toContain("TNM002");
     const explicitArchiveSearch = await app.employees.search(admin, { includeArchived: true, missingRequiredCertificate: true, expiredCertificates: true });
-    expect(explicitArchiveSearch.ok && explicitArchiveSearch.value.items.map((item) => item.code)).toContain("TNM002");
+    // CERT-14: người đã lưu trữ không còn bị báo thiếu / hết hạn kể cả khi hiện cả hồ sơ đã ẩn
+    expect(explicitArchiveSearch.ok && explicitArchiveSearch.value.items.map((item) => item.code)).not.toContain("TNM002");
   });
 });

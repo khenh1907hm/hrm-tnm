@@ -67,13 +67,15 @@ describe("buildEmployeeRosterWorkbook", () => {
 
     const second = sheet.getRow(3);
     expect([second.getCell(11).value, second.getCell(13).value, second.getCell(16).value]).toEqual(["Đà Nẵng", "", "Đã nghỉ việc"]);
-    expect(second.getCell(18).value).toBe("Đầy đủ, còn hạn");
+    // CERT-14: đã nghỉ việc thì không bắt buộc chứng chỉ
+    expect(second.getCell(18).value).toBe("Không bắt buộc (không còn hoạt động)");
     expect((second.getCell(21).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFDCFCE7");
 
     const third = sheet.getRow(4);
     expect(third.getCell(16).value).toBe("Đã lưu trữ");
-    expect(third.getCell(18).value).toBe("Thiếu: An toàn lao động, Khám sức khỏe");
-    expect(third.getCell(19).value).toBe("Thiếu (bắt buộc)");
+    // CERT-14: đã lưu trữ thì không báo thiếu
+    expect(third.getCell(18).value).toBe("Không bắt buộc (không còn hoạt động)");
+    expect(third.getCell(19).value).toBeNull();
     expect(sheet.getRow(5).getCell(18).value).toBe("1 sắp hết hạn");
     expect(sheet.autoFilter).toBeTruthy();
   });

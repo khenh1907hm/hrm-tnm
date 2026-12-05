@@ -9,6 +9,7 @@ import { certificateInputSchema } from "../../modules/certificates/schema";
 import type { Certificate, FileRef, SupplementaryFile } from "../../modules/certificates/types";
 import { certificateTitleFor, normalizeSafetyGroup } from "../../modules/certificates/safetyGroup";
 import { err, type HrAppContext } from "../context";
+import { needsCertificates } from "../../modules/employees/types";
 
 export function createCertificateUseCases(ctx: HrAppContext) {
   const { deps, repositories, today, has, writeAudit, getEmployee, getCertificate, sentReminders } = ctx;
@@ -155,7 +156,7 @@ export function createCertificateUseCases(ctx: HrAppContext) {
         if (certificate.state !== "current") return [];
         const employee = employees.find((item) => item.id === certificate.employeeId);
         // Người đã nghỉ việc hoặc đã lưu trữ không cần nhắc hạn (khớp với phần gửi email nhắc hạn)
-        if (!employee || employee.archivedAt !== null || employee.status === "resigned" || employee.status === "inactive") return [];
+        if (!employee || !needsCertificates(employee)) return [];
         // Chứng chỉ không có thời hạn không bao giờ vào danh sách sắp hết hạn
         const expiryDate = certificate.expiryDate;
         if (expiryDate === null) return [];

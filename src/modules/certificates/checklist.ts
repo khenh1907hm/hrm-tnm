@@ -2,7 +2,7 @@ import { diffDays } from "../../lib/dates";
 import { compareCodePoint, compareNormalizedText } from "../../lib/text";
 import { certificateDisplayName } from "./rules";
 import type { Certificate } from "./types";
-import type { Employee } from "../employees/types";
+import { needsCertificates, type Employee } from "../employees/types";
 import type { CertificateTypeRecord } from "../certificate-types/types";
 
 export type ChecklistStatus = "valid" | "expiring" | "expired" | "missing" | "not_required";
@@ -42,6 +42,7 @@ export function getCertificateChecklist(
   certificates: readonly Certificate[],
   today: string,
 ): { rows: CertificateChecklistRow[]; summary: CertificateChecklistSummary } {
+  const needs = needsCertificates(employee);
   const activeTypes = certificateTypes
     .filter((type) => !type.archived)
     .sort((a, b) => a.sortOrder - b.sortOrder || compareNormalizedText(a.name, b.name) || compareCodePoint(a.id, b.id));
@@ -50,7 +51,7 @@ export function getCertificateChecklist(
       .filter((certificate) => certificate.employeeId === employee.id && certificate.type === type.key && certificate.state === "current")
       .sort((a, b) => compareNormalizedText(a.title, b.title) || compareCodePoint(a.id, b.id));
     if (current.length === 0) {
-      const status: ChecklistStatus = type.requiredForPositions.includes(employee.position) ? "missing" : "not_required";
+      const status: ChecklistStatus = needs && type.requiredForPositions.includes(employee.position) ? "missing" : "not_required";
       return [{
         type: type.key, title: "", displayName: certificateDisplayName(type), number: null, expiryDate: null, daysLeft: null,
         status, statusLabel: statusLabels[status], hasPrimaryFile: false, supplementaryFileCount: 0,
@@ -66,7 +67,8 @@ export function getCertificateChecklist(
       };
     });
   });
-  const summary = rows.reduce<CertificateChecklistSummary>((counts, row) => {
+  // Nhân sự không còn hoạt động: không đếm thiếu / sắp hết hạn / hết hạn
+  const summary = (needs ? rows : []).reduce<CertificateChecklistSummary>((counts, row) => {
     if (row.status === "missing") counts.missing += 1;
     if (row.status === "expiring") counts.expiring += 1;
     if (row.status === "expired") counts.expired += 1;

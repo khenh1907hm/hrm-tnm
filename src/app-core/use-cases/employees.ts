@@ -6,7 +6,7 @@ import { maskCccd } from "../../lib/vietnam/cccd";
 import type { Actor } from "../../modules/auth/permissions";
 import { employeeInputSchema } from "../../modules/employees/schema";
 import { validateEmployee } from "../../modules/employees/rules";
-import type { Employee, EmployeeInput, EmploymentStatus } from "../../modules/employees/types";
+import { needsCertificates, type Employee, type EmployeeInput, type EmploymentStatus } from "../../modules/employees/types";
 import type { Certificate, FileRef } from "../../modules/certificates/types";
 import { getCertificateChecklist, type CertificateChecklistSummary } from "../../modules/certificates/checklist";
 import { err, type HrAppContext } from "../context";
@@ -168,6 +168,8 @@ export function createEmployeeUseCases(ctx: HrAppContext) {
         .map((employee) => {
           const current = currentByEmployee.get(employee.id) ?? [];
           const health = new Set<CertificateHealth>();
+          // Không hoạt động / nghỉ việc / lưu trữ: không bắt buộc, không báo hết hạn (CERT-14)
+          if (!needsCertificates(employee)) return { employee, health: new Set<CertificateHealth>(["ok"]), validTypes: new Set(current.filter((certificate) => isValidOn(certificate.expiryDate, todayValue)).map((certificate) => certificate.type)) };
           if (types.some((type) => !type.archived && type.requiredForPositions.includes(employee.position) && !current.some((certificate) => certificate.type === type.key))) health.add("missing");
           for (const certificate of current) {
             // Không có thời hạn: luôn còn hiệu lực

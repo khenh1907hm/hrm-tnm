@@ -1,11 +1,14 @@
 import type { CertificateExportConfig, CertificateExportGroup } from "./types";
 
+/** Loại "An toàn làm việc trên cao" do Admin tạo (key ngẫu nhiên): thẻ ATLĐ trên cao chuyển về đây (CERT-15). */
+export const HEIGHT_SAFETY_TYPE = "custom-84600cb4-f505-4b9f-9e6a-32376a14894e";
+
 /**
- * Nhóm mặc định khi mẫu chưa cài: ba chứng chỉ an toàn gộp chung một tệp
- * (Sức khỏe làm việc trên cao, An toàn điện, An toàn lao động).
+ * Nhóm mặc định khi mẫu chưa cài: các chứng chỉ an toàn gộp chung một tệp
+ * (Sức khỏe làm việc trên cao, An toàn làm việc trên cao, An toàn điện, An toàn lao động).
  */
 export const DEFAULT_CERTIFICATE_GROUPS: readonly CertificateExportGroup[] = [
-  { id: "an-toan", name: "An toàn", types: ["custom-ctype-height-health", "elec", "atld"] },
+  { id: "an-toan", name: "An toàn", types: ["custom-ctype-height-health", HEIGHT_SAFETY_TYPE, "elec", "atld"] },
 ];
 
 /** Nhóm đang dùng: mẫu đã cài (kể cả danh sách rỗng = không gộp) thì theo mẫu, chưa cài thì nhóm mặc định. */

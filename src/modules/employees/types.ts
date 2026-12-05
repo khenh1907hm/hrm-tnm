@@ -4,6 +4,12 @@ export const POSITIONS = ["Giám đốc", "Nhân sự", "Trưởng phòng kỹ t
 export type Position = (typeof POSITIONS)[number];
 /** inactive = Không hoạt động: vẫn hiện trong danh sách nhưng không nhắc hạn chứng chỉ. */
 export type EmploymentStatus = "active" | "on_leave" | "inactive" | "resigned";
+/**
+ * CERT-14: chỉ nhân sự còn hoạt động (đang làm, tạm nghỉ) và chưa lưu trữ mới bắt buộc chứng chỉ và được báo thiếu / sắp hết hạn / hết hạn.
+ * Không hoạt động, đã nghỉ việc, đã lưu trữ: chứng chỉ vẫn xem được nhưng không bắt buộc, không báo.
+ */
+export const needsCertificates = (employee: { status: EmploymentStatus; archivedAt?: string | null }) =>
+  (employee.status === "active" || employee.status === "on_leave") && !employee.archivedAt;
 export type EmployeeInput = {
   code: string; name: string; dob: string; gender: Gender; cccd: string; phone: string;
   /** Email cá nhân / công việc, không bắt buộc (dùng khi kéo dữ liệu, gửi thông báo). */

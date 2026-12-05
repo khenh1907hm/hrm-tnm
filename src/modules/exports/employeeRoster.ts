@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { diffDays } from "../../lib/dates";
 import type { Certificate } from "../certificates/types";
-import type { Employee, EmploymentStatus } from "../employees/types";
+import { needsCertificates, type Employee, type EmploymentStatus } from "../employees/types";
 
 export type RosterData = {
   employees: readonly Employee[];
@@ -85,8 +85,9 @@ export async function buildEmployeeRosterWorkbook(data: RosterData): Promise<Uin
 
   data.employees.forEach((employee, index) => {
     const certificates = byEmployee(employee.id);
-    const missing = data.certificateTypes.filter((type) => type.requiredForPositions.includes(employee.position) && !certificates.some((certificate) => certificate.type === type.key));
-    const tones = certificates.map((certificate) => certificateTone(certificate, data.today));
+    const needs = needsCertificates(employee);
+    const missing = data.certificateTypes.filter((type) => needs && type.requiredForPositions.includes(employee.position) && !certificates.some((certificate) => certificate.type === type.key));
+    const tones = needs ? certificates.map((certificate) => certificateTone(certificate, data.today)) : [];
     const problems = [
       ...(missing.length ? [`Thiếu: ${missing.map((type) => type.name).join(", ")}`] : []),
       ...(tones.includes("bad") ? [`${tones.filter((tone) => tone === "bad").length} đã hết hạn`] : []),
@@ -96,7 +97,7 @@ export async function buildEmployeeRosterWorkbook(data: RosterData): Promise<Uin
       no: index + 1, code: employee.code, name: employee.name, gender: employee.gender, dob: toDate(employee.dob), cccd: employee.cccd, phone: employee.phone, email: employee.email ?? "",
       home: employee.home, address: employee.address, currentAddress: employee.currentAddress || employee.address, position: employee.position,
       group: employee.group ?? "", startDate: toDate(employee.startDate), companyStartDate: toDate(employee.companyStartDate ?? null), status: employee.archivedAt ? "Đã lưu trữ" : STATUS[employee.status], endDate: toDate(employee.endDate),
-      health: problems.length ? problems.join("; ") : "Đầy đủ, còn hạn",
+      health: !needs ? "Không bắt buộc (không còn hoạt động)" : problems.length ? problems.join("; ") : "Đầy đủ, còn hạn",
     });
     row.alignment = { vertical: "top", wrapText: true };
     row.getCell("cccd").numFmt = "@";
@@ -106,7 +107,7 @@ export async function buildEmployeeRosterWorkbook(data: RosterData): Promise<Uin
       const own = certificates.filter((certificate) => certificate.type === type.key);
       const cell = row.getCell(`cert:${type.key}`);
       if (!own.length) {
-        if (type.requiredForPositions.includes(employee.position)) { cell.value = "Thiếu (bắt buộc)"; paint(cell, "bad"); }
+        if (needs && type.requiredForPositions.includes(employee.position)) { cell.value = "Thiếu (bắt buộc)"; paint(cell, "bad"); }
         continue;
       }
       cell.value = own.map((certificate) => `${certificate.title ? `${certificate.title} · ` : ""}${certificate.number ? `Số ${certificate.number}` : "Không ghi số"} · ${certificate.expiryDate ? `HH ${vnDate(certificate.expiryDate)}` : "Không thời hạn"}`).join("\n");
