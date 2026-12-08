@@ -41,7 +41,8 @@ export function ProfileExportForm(props: { app: App; actor: Actor; template: Pro
   const [contactChoice, setContactChoice] = useState<ContactChoice>(EMPTY_CONTACT);
   const selfIds = useMemo(() => [employee.id], [employee.id]);
   const current = useMemo(() => certificates.filter((certificate) => certificate.state === "current"), [certificates]);
-  const [selected, setSelected] = useState<string[]>(() => current.filter((certificate) => isValidOn(certificate.expiryDate, exportDate) && profile.attachments.includes(certificate.type)).map((certificate) => certificate.id));
+  // Mọi chứng chỉ còn hạn đều tick sẵn (kể cả loại ngoài danh sách của mẫu như HĐLĐ, ghép sau các loại của mẫu)
+  const [selected, setSelected] = useState<string[]>(() => current.filter((certificate) => isValidOn(certificate.expiryDate, exportDate)).map((certificate) => certificate.id));
   const [busy, setBusy] = useState<"xlsx" | "pdf" | "certs" | null>(null);
   const [warnings, setWarnings] = useState<string[] | null>(null);
   /** Quy tắc đặt tên tệp, nhớ theo mẫu (lưu vào mẫu khi xuất). */

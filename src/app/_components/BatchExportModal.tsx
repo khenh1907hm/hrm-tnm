@@ -61,7 +61,7 @@ export function BatchExportModal(props: { app: App; actor: Actor; employees: rea
     return () => { active = false; };
   }, [app, actor]);
 
-  /** Chỉ chứng chỉ còn hạn theo danh sách của mẫu, không kèm phiếu: <thư mục tổng>/<thư mục từng nhân sự>/1. …, 2. … */
+  /** Mọi chứng chỉ còn hạn (loại ngoài mẫu xếp sau), không kèm phiếu: <thư mục tổng>/<thư mục từng nhân sự>/1. …, 2. … */
   const runCertificates = async () => {
     if (!template) return;
     setBusy("certs"); setProgress(0); setResults(null);
@@ -70,7 +70,7 @@ export function BatchExportModal(props: { app: App; actor: Actor; employees: rea
     }
     try {
       const { attachments } = template.profile;
-      const rank = (type: string) => attachments.indexOf(type);
+      const rank = (type: string) => { const index = attachments.indexOf(type); return index < 0 ? attachments.length : index; };
       const outcomes: PersonResult[] = [];
       const output: (ProfileBundleFile & { folder: string })[] = [];
       const merged = mergesCertificates(certConfig);
@@ -78,7 +78,7 @@ export function BatchExportModal(props: { app: App; actor: Actor; employees: rea
         try {
           const certificates = await app.certificates.listByEmployee(actor, employee.id);
           const list = (certificates.ok ? certificates.value : [])
-            .filter((item) => item.state === "current" && isValidOn(item.expiryDate, exportDate) && attachments.includes(item.type))
+            .filter((item) => item.state === "current" && isValidOn(item.expiryDate, exportDate))
             .sort((a, b) => rank(a.type) - rank(b.type) || expirySortKey(a.expiryDate).localeCompare(expirySortKey(b.expiryDate)));
           const files = props.ensureFiles ? await props.ensureFiles(list, employee) : sessionFiles;
           const exportInput = { employee, certificates: list, certificateTypeNames: typeNames, sessionFiles: files, config: certConfig, fileNamePattern: namePattern, exportDate };
@@ -134,7 +134,7 @@ export function BatchExportModal(props: { app: App; actor: Actor; employees: rea
             const revealed = await app.employees.revealCccd(actor, employee.id);
             if (revealed.ok) full = { ...employee, cccd: revealed.value };
           }
-          const selected = includeAttachments ? list.filter((item) => item.state === "current" && isValidOn(item.expiryDate, exportDate) && template.profile.attachments.includes(item.type)).map((item) => item.id) : [];
+          const selected = includeAttachments ? list.filter((item) => item.state === "current" && isValidOn(item.expiryDate, exportDate)).map((item) => item.id) : [];
           const overrides = { ...shared, ...Object.fromEntries(Object.entries(perPerson[employee.id] ?? {}).filter(([, value]) => value !== "")) };
           const input = { template, employee: full, commander: contact, signer: usesSigner(template.profile) ? signer : null, certificates: list, certificateTypeNames: typeNames, sessionFiles: files, selectedCertificateIds: selected, overrides, exportDate };
           if (format === "pdf" && converterReady) {
@@ -235,7 +235,7 @@ export function BatchExportModal(props: { app: App; actor: Actor; employees: rea
               </div>
             </section>
 
-            <label className="check-field"><input type="checkbox" checked={includeAttachments} onChange={(event) => setIncludeAttachments(event.target.checked)} /> Đính kèm chứng chỉ còn hạn theo danh sách của mẫu (PDF gộp nhận cả tệp PDF; Excel chỉ nhận ảnh)</label>
+            <label className="check-field"><input type="checkbox" checked={includeAttachments} onChange={(event) => setIncludeAttachments(event.target.checked)} /> Đính kèm mọi chứng chỉ còn hạn, xếp theo thứ tự của mẫu (PDF gộp nhận cả tệp PDF; Excel chỉ nhận ảnh)</label>
 
             {template && (
               <details className="file-name-rule certificate-naming-box">
@@ -260,7 +260,7 @@ export function BatchExportModal(props: { app: App; actor: Actor; employees: rea
         <footer>
           {busy && <span className="batch-progress" role="status">Đang tạo {progress}/{employees.length}…<progress max={employees.length} value={progress} /></span>}
           <button type="button" className="button" onClick={props.onClose}>Đóng</button>
-          <button type="button" className="button" disabled={busy !== null || !template || !employees.length} title={mergesCertificates(certConfig) ? "Chứng chỉ còn hạn theo danh sách của mẫu, mỗi nhân sự gộp thành một tệp PDF, không kèm phiếu" : "Chỉ chứng chỉ còn hạn theo danh sách của mẫu, mỗi chứng chỉ một tệp đánh số, không kèm phiếu"} onClick={() => void runCertificates()}>
+          <button type="button" className="button" disabled={busy !== null || !template || !employees.length} title={mergesCertificates(certConfig) ? "Mọi chứng chỉ còn hạn, mỗi nhân sự gộp thành một tệp PDF, không kèm phiếu" : "Chỉ chứng chỉ còn hạn (mọi loại), mỗi chứng chỉ một tệp đánh số, không kèm phiếu"} onClick={() => void runCertificates()}>
             <FileArchive className="ico" size={16} aria-hidden="true" />
             {mergesCertificates(certConfig) ? (employees.length > 1 ? `Tải chứng chỉ · ${employees.length} PDF (.zip)` : "Tải chứng chỉ (1 PDF)") : "Tải chứng chỉ (.zip)"}
           </button>
