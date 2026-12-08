@@ -1,4 +1,4 @@
-import { formatDate, formatTenure, monthsBetween } from "../../lib/dates";
+import { formatDate, formatExperienceYears, monthsBetween } from "../../lib/dates";
 import { compareCodePoint, compareNormalizedText } from "../../lib/text";
 import { certificateDisplayName } from "../certificates/rules";
 import type { Certificate, FileRef } from "../certificates/types";
@@ -77,7 +77,7 @@ export function buildWorkerProfileData(
   });
   const scans = buildCertificateScanSelection(certificates.filter((item) => item.employeeId === employee.id), systemTypes.map((type) => type.key), signDate, options);
   return {
-    employee: { name: employee.name.toLocaleUpperCase("vi"), dob: formatDate(employee.dob), gender: employee.gender, home: employee.home, address: employee.address, phone: employee.phone, startDate: formatDate(employee.startDate), tenure: formatTenure(monthsBetween(employee.startDate, signDate) ?? 0) },
+    employee: { name: employee.name.toLocaleUpperCase("vi"), dob: formatDate(employee.dob), gender: employee.gender, home: employee.home, address: employee.address, phone: employee.phone, startDate: formatDate(employee.startDate), tenure: formatExperienceYears(monthsBetween(employee.startDate, signDate) ?? 0) },
     signer: { name: signer.name, role: signer.role, fileId: signer.file.id }, signDate: formatDate(signDate), certificates: checklist, scans,
     emergencyContact: commander ? {
       name: commander.name,

@@ -71,6 +71,12 @@ export function formatTenure(months: number): string {
   return `${rest} tháng`;
 }
 
+/** Kinh nghiệm trên hồ sơ công nhân: chỉ tính số năm tròn ("11 Năm"); chưa đủ 1 năm ghi "Dưới 1 Năm". */
+export function formatExperienceYears(months: number): string {
+  const years = Math.floor(Math.max(0, months) / 12);
+  return years ? `${years} Năm` : "Dưới 1 Năm";
+}
+
 export function formatDate(value: string): string {
   const [year, month, day] = value.split("-");
   return `${day}/${month}/${year}`;

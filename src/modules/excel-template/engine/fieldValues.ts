@@ -1,4 +1,4 @@
-import { formatDate, formatTenure, monthsBetween } from "../../../lib/dates";
+import { formatDate, formatExperienceYears, monthsBetween } from "../../../lib/dates";
 import { currentSafetyGroups, formatSafetyGroups } from "../../certificates/safetyGroup";
 import type { Certificate } from "../../certificates/types";
 import type { Commander } from "../../commanders/types";
@@ -88,7 +88,7 @@ export function buildSystemValues(source: FieldValueSource): Record<string, stri
     companyStartDate: employee.companyStartDate ? formatDate(employee.companyStartDate) : "",
     safetyGroup: formatSafetyGroups(safetyGroups),
     age: String(ageOn(employee.dob, exportDate)),
-    experience: months === null ? "" : formatTenure(months),
+    experience: months === null ? "" : formatExperienceYears(months),
     exportDate: formatDate(exportDate),
     contactName: commander?.name ?? "",
     contactNameUpper: commander?.name.toLocaleUpperCase("vi") ?? "",

@@ -14,7 +14,7 @@ describe("buildSystemValues", () => {
     const values = buildSystemValues({ employee, commander, certificates: [certificate("atld", "2027-03-15"), certificate("health", "2026-10-13"), certificate("elec", "2027-01-01", "archived")], certificateTypes: ["atld", "health", "elec", "weld"], exportDate: "2026-10-14" });
     expect(values).toMatchObject({
       code: "TNM001", fullName: "Nguyễn Minh An", fullNameUpper: "NGUYỄN MINH AN", dob: "12/05/1988", genderMale: "☑", genderFemale: "☐",
-      currentAddress: "12 Lê Lợi, TP.HCM", startDate: "15/01/2020", safetyGroup: "Nhóm 3", age: "38", experience: "6 năm 8 tháng", exportDate: "14/10/2026",
+      currentAddress: "12 Lê Lợi, TP.HCM", startDate: "15/01/2020", safetyGroup: "Nhóm 3", age: "38", experience: "6 Năm", exportDate: "14/10/2026",
       contactName: "Phạm Văn Sơn", contactNameUpper: "PHẠM VĂN SƠN", contactRelation: "Chỉ huy trưởng công trường", contactPhone: "0902000111", contactAddress: "8 đường Mẫu, TP.HCM",
       "cert:atld": "☑", "cert:health": "☐", "cert:elec": "☐", "cert:weld": "☐",
     });
