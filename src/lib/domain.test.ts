@@ -56,7 +56,7 @@ describe("DATE rules", () => {
     expect(monthsBetween("2021-02-01", "2021-01-31")).toBeNull();
   });
   it("kinh nghiệm trên hồ sơ chỉ tính năm tròn", () => {
-    expect([0, 11, 12, 23, 24, 137, -3].map(formatExperienceYears)).toEqual(["Dưới 1 Năm", "Dưới 1 Năm", "1 Năm", "1 Năm", "2 Năm", "11 Năm", "Dưới 1 Năm"]);
+    expect([0, 11, 12, 23, 24, 137, -3].map(formatExperienceYears)).toEqual(["0 Tháng", "11 Tháng", "1 Năm", "1 Năm", "2 Năm", "11 Năm", "0 Tháng"]);
   });
   it("DATE_06 EMP_09 tenure formatting", () => {
     expect([0, 1, 11, 12, 13, 243].map(formatTenure)).toEqual(["0 tháng", "1 tháng", "11 tháng", "1 năm", "1 năm 1 tháng", "20 năm 3 tháng"]);
@@ -337,7 +337,7 @@ describe("reminder, export, and OCR edge rules", () => {
     expect(output.scans).toHaveLength(1);
     expect(checkWorkerProfileReadiness({ ...sampleEmployee, home: "", archivedAt: "today" }, "bad", "missing", []).errors.length).toBeGreaterThan(0);
     expect(checkWorkerProfileReadiness({ ...sampleEmployee, group: null, emergencyContactId: null }, "2026-10-14", sampleSignature.id, [sampleSignature]).warnings.map((item) => item.code)).toContain("EMP_GROUP_INVALID");
-    expect(buildWorkerProfileData(sampleEmployee, [sampleCertificate], sampleSignature, "2020-01-01").employee.tenure).toBe("Dưới 1 Năm");
+    expect(buildWorkerProfileData(sampleEmployee, [sampleCertificate], sampleSignature, "2020-01-01").employee.tenure).toBe("0 Tháng");
   });
   it("OCR_02 handles noisy address labels and ignores issue-date text", () => {
     const parsed = parseIdText("Họ và tên: NGUYỄN MINH AN\nNgày cấp: 01/01/2024\nNgày sinh\n12/05/1988\nGiới tính / Sex: Nữ\nNơi thuGng tru: Đường mẫu\nNoi 6 hien tai: Tạm trú mẫu");
