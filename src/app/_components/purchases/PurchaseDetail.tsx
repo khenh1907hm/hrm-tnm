@@ -27,6 +27,9 @@ import { AmendmentHistory, printAmendment, ScheduleTable, TermsEditor } from "./
 import { AMENDMENT_REASON_LABELS, installmentRows, nextInstallment, scheduleText, type PurchaseAmendment } from "../../../modules/purchases/schedule";
 
 export const STATUS_TONE: Record<PurchaseOrder["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad", ordered: "warn", received: "ok", completed: "ok", cancelled: "" };
+/** Tiêu đề khung thao tác đang mở ở cuối đơn. */
+const PANEL_TITLES = { order: "Đặt hàng", payment: "Đề nghị thanh toán", track: "Cập nhật theo dõi giao hàng", receive: "Nhận hàng, kiểm đếm", issuePo: "Phát hành PO",
+  stockIn: "Nhập kho", reschedule: "Đổi hạn / chia đợt thanh toán", amend: "Phụ lục PO: đổi thanh toán" } as const;
 const PAY_TONE: Record<PurchasePayment["status"], string> = { requested: "warn", approved: "warn", paid: "ok", rejected: "bad" };
 const dateTime = (iso: string) => new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const dmy = (date: string | null) => date ? date.split("-").reverse().join("/") : "—";
@@ -267,7 +270,10 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
               </div>
             </div>
           )}
-          {panel === "order" && <OrderPanel order={order} onCancel={() => setPanel(null)} onSubmit={(supplier, contact, expected, note) => act(() => store.markOrdered(order.id, supplier, contact, expected, note), "Đã đặt hàng, bắt đầu theo dõi.")} />}
+          {panel && <div className="po-panel" role="region" aria-label={PANEL_TITLES[panel]}>
+          <div className="po-panel-head"><b>{panel === "payment" ? `Đề nghị ${requestKinds.map((kind) => PAYMENT_KIND_LABELS[kind].toLowerCase()).join(" / ")}` : PANEL_TITLES[panel]}</b>
+            <button type="button" className="po-panel-close" aria-label="Đóng" onClick={() => setPanel(null)}><X size={16} aria-hidden="true" /></button></div>
+          {panel === "order" &&<OrderPanel order={order} onCancel={() => setPanel(null)} onSubmit={(supplier, contact, expected, note) => act(() => store.markOrdered(order.id, supplier, contact, expected, note), "Đã đặt hàng, bắt đầu theo dõi.")} />}
           {panel === "issuePo" && <IssuePoPanel order={order} onCancel={() => setPanel(null)} onSubmit={(supplier, contact) => act(() => store.issuePo(order.id, supplier, contact), "Đã phát hành PO. Gửi PO cho nhà cung cấp ký xác nhận.")} />}
           {(panel === "reschedule" || panel === "amend") && <TermsEditor key={panel} mode={panel === "amend" ? "amendment" : "reschedule"} order={order} payments={payments} onCancel={() => setPanel(null)}
             onSubmit={(terms, reasonKind, reason) => panel === "amend"
@@ -278,6 +284,7 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
           {panel === "track" && <TrackPanel expected={order.expectedDelivery} onCancel={() => setPanel(null)} onSubmit={(note, expected) => act(() => store.track(order.id, note, expected), "Đã cập nhật theo dõi.")} />}
           {panel === "receive" && <ReceivePanel order={order} onCancel={() => setPanel(null)} onSubmit={(lines, note, record) => act(() => store.receive(order.id, lines, note, record), "Đã ghi nhận hàng và kết quả kiểm tra.")} />}
           {panel === "stockIn" && <StockInPanel order={order} onCancel={() => setPanel(null)} onSubmit={(receiptNo, location, note) => act(() => store.stockIn(order.id, receiptNo, location, note), order.docsCollectedAt ? "Đã nhập kho." : "Đã nhập kho. Tiếp theo: thu thập chứng từ để thanh toán.")} />}
+          </div>}
           <div className="po-actionbar" role="toolbar" aria-label="Thao tác với đơn hàng">
             {actions.has("track") && dueDays !== null && dueDays <= 3 && <button type="button" className="button" onClick={() => { const note = window.prompt("Đã nhắc NCC. Ghi chú (NCC hẹn giao ngày nào, người liên hệ…):", ""); if (note !== null) void act(() => store.track(order.id, `Đã nhắc NCC giao hàng${note.trim() ? `: ${note.trim()}` : ""}`, null), "Đã ghi lại việc nhắc NCC."); }}>Đã nhắc NCC</button>}
             {actions.has("edit") && !editInline && <button type="button" className="button" onClick={() => setEditing(true)}><Pencil className="ico" size={16} aria-hidden="true" /> Sửa đơn</button>}
@@ -365,7 +372,7 @@ function PaymentPanel(props: { kinds: PaymentKind[]; order: PurchaseOrder; payme
     <div className="po-inline">
       <label className="field"><span>Loại</span><select value={kind} onChange={(event) => { const next = event.target.value as PaymentKind; setKind(next); changeAmount(suggest(next)); }}>{props.kinds.map((item) => <option key={item} value={item}>{PAYMENT_KIND_LABELS[item]}</option>)}</select></label>
       <label className="field"><span>Số tiền trước thuế (VNĐ) *</span><input inputMode="numeric" autoFocus value={moneyInput(amount)} onChange={(event) => changeAmount(parseMoney(event.target.value))} /><small className="field-hint">Còn có thể đề nghị {formatVnd(props.remaining)}{nextOf(kind) ? ` · ${nextOf(kind)}` : ""}</small></label>
-      <label className="field"><span>Thuế GTGT (VNĐ) · {rate}% theo báo giá</span><input inputMode="numeric" value={moneyInput(vat)} onChange={(event) => { setVatEdited(true); setVat(parseMoney(event.target.value)); }} />
+      <label className="field"><span>Thuế GTGT · {rate}% theo báo giá</span><input inputMode="numeric" value={moneyInput(vat)} onChange={(event) => { setVatEdited(true); setVat(parseMoney(event.target.value)); }} />
         <span className="button-row">{[0, 5, 8, 10].map((pct) => <button key={pct} type="button" className="link-button" onClick={() => { setVatEdited(pct !== rate); setVat(Math.round(amount * pct / 100)); }}>{pct}%</button>)}</span></label>
       {isAdvance
         ? <p className="field"><span>Số hóa đơn</span><small className="field-hint">Tạm ứng: ghi “tạm ứng”, hóa đơn nộp khi thanh toán.</small></p>

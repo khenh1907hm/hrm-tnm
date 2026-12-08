@@ -50,7 +50,14 @@
 .po-timeline li { display: grid; grid-template-columns: 132px 1fr; gap: 10px; font-size: 14px; }
 .po-timeline time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .po-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.po-inline { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+/* Ô nhập trong form mở ra: căn theo đầu ô (dòng gợi ý dưới ô không đẩy lệch hàng), nút xuống hàng riêng, sát phải */
+.po-inline { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px 16px; align-items: start; }
+.po-inline > .field { margin: 0; min-width: 0; }
+.po-inline > .field > span:first-child { min-height: 20px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.po-inline > .field > .button-row { margin-top: 2px; }
+.po-inline > p.field > b { display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: var(--radius-control); background: var(--surface); border: 1px dashed var(--brand); color: var(--brand); font-size: 16px; }
+.po-inline > .form-error, .po-inline > .po-term { grid-column: 1 / -1; }
+.po-inline > .button-row { grid-column: 1 / -1; justify-content: flex-end; padding-top: 12px; border-top: 1px solid var(--line); }
 .po-items input { width: 100%; min-width: 70px; }
 @media (max-width: 640px) {
   .po-timeline li { grid-template-columns: 1fr; gap: 0; }
@@ -391,6 +398,19 @@
 .po-amend-table td:nth-child(4) { min-width: 240px; }
 /* Thao tác của đơn ở cuối khung: form đang mở, rồi thanh nút dính đáy màn hình */
 .po-bottom { display: contents; }
+/* Khung thao tác đang mở (đề nghị thanh toán, đặt hàng, nhận hàng…): thẻ nổi, vạch màu bên trái, tiêu đề rõ */
+.po-panel { margin: 14px 0 6px; border: 1px solid color-mix(in srgb, var(--brand) 45%, var(--line)); border-left: 4px solid var(--brand); border-radius: var(--radius-card);
+  background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 10%, transparent), 0 8px 24px rgba(15, 23, 42, .08); overflow: hidden; animation: po-panel-in .18s ease-out; }
+.po-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; background: var(--brand-soft); border-bottom: 1px solid color-mix(in srgb, var(--brand) 25%, var(--line)); }
+.po-panel-head b { color: var(--brand); font-size: 15px; letter-spacing: .01em; }
+.po-panel-close { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.po-panel-close:hover { background: var(--surface); color: var(--ink); }
+.po-panel > .po-inline, .po-panel > .pj-page { padding: 16px; }
+.po-panel > .pj-page { display: grid; gap: 12px; }
+.po-panel > .pj-page > .button-row { justify-content: flex-end; padding-top: 12px; border-top: 1px solid var(--line); }
+@keyframes po-panel-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .po-panel { animation: none; } }
+@media (max-width: 640px) { .po-panel > .po-inline, .po-panel > .pj-page { padding: 12px; } .po-inline > .button-row > .button { flex: 1 1 0; min-height: 44px; } }
 .po-actionbar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px -18px -16px; padding: 12px 18px;
   background: var(--surface); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-card) var(--radius-card); box-shadow: 0 -6px 16px rgba(15, 23, 42, .06); }
 .po-actionbar:empty { display: none; }
