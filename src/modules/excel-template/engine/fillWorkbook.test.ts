@@ -2,7 +2,7 @@ import { deflateSync } from "node:zlib";
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { absolutePrintArea, columnWidthPx, fillWorkbook, parseCellRef, parseRange, type TemplateImage } from "./fillWorkbook";
+import { absolutePrintArea, columnWidthPx, expandMergedRange, fillWorkbook, parseCellRef, parseRange, type TemplateImage } from "./fillWorkbook";
 
 /** PNG RGB một màu, đủ để Excel nhúng như ảnh thật. */
 function solidPng(width: number, height: number): Uint8Array {
@@ -213,5 +213,17 @@ describe("cell references", () => {
     expect(parseRange("E8:K16")).toEqual([{ col: 5, row: 8 }, { col: 11, row: 16 }]);
     expect(parseRange("C19")).toEqual([{ col: 3, row: 19 }, { col: 3, row: 19 }]);
     expect(() => parseCellRef("8E")).toThrow("Địa chỉ ô không hợp lệ");
+  });
+
+  it("widens an image area to the merged frame it sits in", () => {
+    const sheet = new ExcelJS.Workbook().addWorksheet("Phieu");
+    sheet.mergeCells("E8:L17");
+    sheet.mergeCells("C19:Z33");
+    expect(expandMergedRange(sheet, "E8")).toBe("E8:L17");
+    expect(expandMergedRange(sheet, "E8:K16")).toBe("E8:L17");
+    expect(expandMergedRange(sheet, "C19:Z33")).toBe("C19:Z33");
+    // Vùng tràn ra ngoài khối gộp, hoặc không cùng góc trái trên → giữ nguyên
+    expect(expandMergedRange(sheet, "E8:M18")).toBe("E8:M18");
+    expect(expandMergedRange(sheet, "F9:K16")).toBe("F9:K16");
   });
 });

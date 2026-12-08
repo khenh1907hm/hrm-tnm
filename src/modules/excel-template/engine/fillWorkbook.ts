@@ -79,11 +79,18 @@ export function parseRange(range: string): [CellRef, CellRef] {
   return [parseCellRef(start!), parseCellRef(end!)];
 }
 
-/** Vùng ảnh khai báo một ô đã gộp (vd IMG_ đặt trên E8 của khối gộp E8:K16) → dùng cả khối gộp. */
+/**
+ * Vùng ảnh khai báo một ô đã gộp (vd IMG_ đặt trên E8 của khối gộp E8:K16) → dùng cả khối gộp.
+ * Vùng khai báo nằm trọn trong một khối gộp lớn hơn cùng góc trái trên (vd IMG_photo3x4 = E8:K16 trong khung gộp E8:L17)
+ * → cũng dùng cả khối gộp, để ảnh phủ kín khung đang kẻ viền thay vì hụt một cột / một hàng.
+ */
 export function expandMergedRange(sheet: ExcelJS.Worksheet, range: string): string {
-  if (range.includes(":")) return range;
-  const address = range.trim().toUpperCase();
-  return sheet.model.merges.find((merge) => merge.toUpperCase().startsWith(`${address}:`)) ?? range;
+  const [start, end] = parseRange(range.trim().toUpperCase());
+  const merge = sheet.model.merges.find((item) => {
+    const [mergeStart, mergeEnd] = parseRange(item.toUpperCase());
+    return mergeStart.col === start.col && mergeStart.row === start.row && end.col <= mergeEnd.col && end.row <= mergeEnd.row;
+  });
+  return merge ?? range;
 }
 
 /**
