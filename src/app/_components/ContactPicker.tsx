@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { HardHat } from "lucide-react";
 import type { Actor } from "../../modules/auth/permissions";
 import { contactFromEmployee, DEFAULT_CONTACT_RELATION } from "../../modules/commanders/fromEmployee";
@@ -6,8 +6,9 @@ import type { Commander } from "../../modules/commanders/types";
 import type { Employee } from "../../modules/employees/types";
 import type { App } from "./shared";
 
-export type ContactChoice = { employeeId: string; relation: string };
-export const EMPTY_CONTACT: ContactChoice = { employeeId: "", relation: DEFAULT_CONTACT_RELATION };
+/** Chỉ huy trưởng nhập tay: họ tên, số điện thoại, địa chỉ, quan hệ ghi trên hồ sơ. */
+export type ContactChoice = { name: string; phone: string; address: string; relation: string };
+export const EMPTY_CONTACT: ContactChoice = { name: "", phone: "", address: "", relation: DEFAULT_CONTACT_RELATION };
 
 /** Tải toàn bộ nhân sự đang hoạt động (qua các trang) để chọn chỉ huy trưởng. */
 export function useActiveEmployees(app: App, actor: Actor): Employee[] {
@@ -29,47 +30,52 @@ export function useActiveEmployees(app: App, actor: Actor): Employee[] {
   return employees;
 }
 
-/** Đổi lựa chọn thành "người liên hệ khẩn cấp" dùng khi điền hồ sơ. */
-export function contactOf(choice: ContactChoice, employees: readonly Employee[]): Commander | null {
-  const employee = employees.find((item) => item.id === choice.employeeId);
-  return employee ? contactFromEmployee(employee, choice.relation) : null;
+/** Đổi thông tin đã nhập thành "người liên hệ khẩn cấp" dùng khi điền hồ sơ; chưa nhập họ tên thì để trống phần liên hệ. */
+export function contactOf(choice: ContactChoice): Commander | null {
+  const name = choice.name.trim();
+  if (!name) return null;
+  return { id: "typed", name, role: choice.relation.trim() || DEFAULT_CONTACT_RELATION, phone: choice.phone.trim(), address: choice.address.trim(), archived: false, version: 1 };
 }
 
 /**
- * Chọn một nhân sự làm Chỉ huy trưởng công trường (người liên hệ khẩn cấp của cả lô hồ sơ).
- * Người trong danh sách xuất được đưa lên đầu.
+ * Nhập Chỉ huy trưởng công trường (người liên hệ khẩn cấp của cả lô hồ sơ).
+ * Gõ họ tên: gợi ý theo nhân sự (người trong danh sách xuất đứng đầu); chọn đúng tên gợi ý thì điền sẵn SĐT, địa chỉ nếu còn trống.
  */
 export function ContactPicker(props: { app: App; actor: Actor; value: ContactChoice; onChange: (value: ContactChoice, contact: Commander | null) => void; preferredIds?: readonly string[] }) {
   const employees = useActiveEmployees(props.app, props.actor);
-  const preferred = useMemo(() => employees.filter((employee) => props.preferredIds?.includes(employee.id)), [employees, props.preferredIds]);
-  const others = useMemo(() => employees.filter((employee) => !props.preferredIds?.includes(employee.id)), [employees, props.preferredIds]);
-  const contact = contactOf(props.value, employees);
-  const change = (next: ContactChoice) => props.onChange(next, contactOf(next, employees));
-  // Lựa chọn có sẵn (vd từ dự án): báo lại thông tin liên hệ khi danh sách nhân sự đã tải xong
-  const { employeeId } = props.value;
-  useEffect(() => { if (employees.length && employeeId) props.onChange(props.value, contactOf(props.value, employees)); }, [employees, employeeId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const option = (employee: Employee) => <option key={employee.id} value={employee.id}>{employee.code} · {employee.name} · {employee.position}</option>;
+  const suggestions = useMemo(() => [...employees].sort((a, b) => Number(Boolean(props.preferredIds?.includes(b.id))) - Number(Boolean(props.preferredIds?.includes(a.id)))), [employees, props.preferredIds]);
+  const change = (patch: Partial<ContactChoice>) => { const next = { ...props.value, ...patch }; props.onChange(next, contactOf(next)); };
+  const changeName = (name: string) => {
+    const match = employees.find((employee) => employee.name.trim().toLowerCase() === name.trim().toLowerCase());
+    if (!match) return change({ name });
+    const filled = contactFromEmployee(match);
+    change({ name, phone: props.value.phone.trim() ? props.value.phone : filled.phone, address: props.value.address.trim() ? props.value.address : filled.address });
+  };
+  const listId = useId();
 
   return (
     <section className="contact-picker">
       <h3><HardHat size={16} aria-hidden="true" /> Chỉ huy trưởng công trường (người liên hệ khẩn cấp)</h3>
       <div className="contact-grid">
         <label className="field">
-          <span>Chọn nhân sự quản lý dự án</span>
-          <select value={props.value.employeeId} onChange={(event) => change({ ...props.value, employeeId: event.target.value })}>
-            <option value="">— Chưa chọn (để trống phần liên hệ) —</option>
-            {preferred.length > 0 && <optgroup label="Trong danh sách xuất">{preferred.map(option)}</optgroup>}
-            {others.length > 0 && <optgroup label={preferred.length ? "Nhân sự khác" : "Nhân sự"}>{others.map(option)}</optgroup>}
-          </select>
+          <span>Họ và tên</span>
+          <input value={props.value.name} list={listId} autoComplete="off" placeholder="Để trống: bỏ trống phần liên hệ" onChange={(event) => changeName(event.target.value)} />
+          <datalist id={listId}>{suggestions.map((employee) => <option key={employee.id} value={employee.name}>{employee.code} · {employee.position}</option>)}</datalist>
+        </label>
+        <label className="field">
+          <span>Số điện thoại</span>
+          <input value={props.value.phone} inputMode="tel" placeholder="vd: 0902 000 111" onChange={(event) => change({ phone: event.target.value })} />
+        </label>
+        <label className="field contact-wide">
+          <span>Địa chỉ</span>
+          <input value={props.value.address} placeholder="Số nhà, đường, phường/xã, tỉnh/thành" onChange={(event) => change({ address: event.target.value })} />
         </label>
         <label className="field">
           <span>Quan hệ ghi trên hồ sơ</span>
-          <input value={props.value.relation} onChange={(event) => change({ ...props.value, relation: event.target.value })} onBlur={() => { if (!props.value.relation.trim()) change({ ...props.value, relation: DEFAULT_CONTACT_RELATION }); }} />
+          <input value={props.value.relation} onChange={(event) => change({ relation: event.target.value })} onBlur={() => { if (!props.value.relation.trim()) change({ relation: DEFAULT_CONTACT_RELATION }); }} />
         </label>
       </div>
-      {contact
-        ? <p className="contact-preview"><b>{contact.name}</b> · {contact.role} · {contact.phone || "chưa có SĐT"} · {contact.address || "chưa có địa chỉ"}</p>
-        : <p className="muted">Chọn một lần, áp dụng cho mọi hồ sơ trong lần xuất này (kể cả hồ sơ của chính người đó).</p>}
+      <p className="muted">Nhập một lần, áp dụng cho mọi hồ sơ trong lần xuất này (kể cả hồ sơ của chính người đó). Gõ tên nhân sự sẽ có gợi ý và tự điền SĐT, địa chỉ.</p>
     </section>
   );
 }

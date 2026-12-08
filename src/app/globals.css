@@ -356,11 +356,11 @@ fieldset.field legend{font-weight:600;font-size:13px;margin-bottom:6px;color:var
 /* Chỉ huy trưởng công trường (chọn khi xuất) */
 .contact-picker{margin:4px 0 14px;padding:12px 14px;border:1px solid #fed7aa;border-left:4px solid var(--accent);border-radius:var(--radius-card);background:#fff7ed}
 .contact-picker h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:15px;color:#9a3412}
-.contact-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
+.contact-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 12px;align-items:start}.contact-grid .field{margin:0}.contact-grid .contact-wide{grid-column:1/-1}
 .contact-grid select,.contact-grid input{width:100%}
 .contact-preview{margin:8px 0 0;padding:6px 10px;border-radius:6px;background:#fff;font-size:14px;color:var(--muted)}.contact-preview b{color:var(--ink)}
 .contact-picker .muted{margin:6px 0 0;font-size:13px}
-@media(max-width:640px){.contact-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.contact-grid{grid-template-columns:1fr}.contact-grid .contact-wide{grid-column:auto}}
 
 /* Thư viện chữ ký */
 .signature-grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
