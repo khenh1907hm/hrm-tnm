@@ -408,6 +408,15 @@
 .po-panel > .po-inline, .po-panel > .pj-page { padding: 16px; }
 .po-panel > .pj-page { display: grid; gap: 12px; }
 .po-panel > .pj-page > .button-row { justify-content: flex-end; padding-top: 12px; border-top: 1px solid var(--line); }
+.po-panel.is-danger { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); border-left-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 10%, transparent), 0 8px 24px rgba(15, 23, 42, .08); }
+.po-panel.is-danger .po-panel-head { background: var(--bad-bg); border-bottom-color: color-mix(in srgb, var(--bad) 25%, var(--line)); }
+.po-panel.is-danger .po-panel-head b { color: var(--bad); }
+.po-inline .po-readonly { display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: var(--radius-control); background: var(--soft); border: 1px solid var(--line); font-weight: 400; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-inline > .po-inline-wide { grid-column: span 2; }
+@media (max-width: 640px) { .po-inline > .po-inline-wide { grid-column: 1 / -1; } }
+.button.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; }
+.button.danger-solid:hover { filter: brightness(1.08); background: var(--bad); }
+.po-panel .button:disabled { opacity: .55; cursor: not-allowed; }
 @keyframes po-panel-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .po-panel { animation: none; } }
 @media (max-width: 640px) { .po-panel > .po-inline, .po-panel > .pj-page { padding: 12px; } .po-inline > .button-row > .button { flex: 1 1 0; min-height: 44px; } }

@@ -43,14 +43,16 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
   const [editing, setEditing] = useState(false);
   const [panel, setPanel] = useState<"order" | "payment" | "track" | "receive" | "issuePo" | "stockIn" | "reschedule" | "amend" | null>(null);
   const [amendments, setAmendments] = useState<PurchaseAmendment[]>([]);
+  /** Khoản chi đang mở khung Thực hiện chi / Từ chối (thay hộp hỏi của trình duyệt). */
+  const [payDecision, setPayDecision] = useState<{ paymentId: string; mode: "pay" | "reject" } | null>(null);
   /** Khu thao tác cuối khung đơn: form đang mở (đặt hàng, đề nghị thanh toán…) và thanh nút. */
   const bottomRef = useRef<HTMLDivElement>(null);
   // Mở form từ thanh nút dưới: cuộn để thấy đầu form (form nằm ngay trên thanh nút)
   useEffect(() => {
-    if (!panel) return;
-    const form = bottomRef.current?.querySelector(".po-inline, .pj-page");
+    if (!panel && !payDecision) return;
+    const form = bottomRef.current?.querySelector(".po-panel");
     form?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [panel]);
+  }, [panel, payDecision]);
   const [chainKey, setChainKey] = useState(0);
   const [departments, setDepartments] = useState<StageDepartments | undefined>(undefined);
   const [stages, setStages] = useState<ReadonlySet<EnforcedStage>>(new Set());
@@ -78,8 +80,9 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
   }, [fetchAll, apply, setNotice]);
 
   const act = async (action: () => Promise<unknown>, done: string) => {
-    try { await action(); setNotice(done, "success"); setPanel(null); await reload(); } catch (error) { setNotice(errorMessage(error), "error"); }
+    try { await action(); setNotice(done, "success"); setPanel(null); setPayDecision(null); await reload(); } catch (error) { setNotice(errorMessage(error), "error"); }
   };
+  const openPanel = (next: NonNullable<typeof panel>) => { setPayDecision(null); setPanel(next); };
   const ask = (question: string, min = 3) => { const answer = window.prompt(question) ?? ""; return answer.trim().length >= min ? answer.trim() : null; };
 
   if (order === undefined) return <SkeletonPage kind="detail" label="Đang tải đơn hàng…" />;
@@ -190,10 +193,10 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
                 <td className="po-actions">
                   {payment.status === "requested" && props.roles.isApprover && !payment.usesChain && <>
                     <button type="button" className="button primary" onClick={() => void act(() => store.decidePayment(payment.id, true, ""), "Đã duyệt khoản chi.")}>Duyệt</button>
-                    <button type="button" className="button danger" onClick={() => { const why = ask("Lý do từ chối khoản chi:"); if (why) void act(() => store.decidePayment(payment.id, false, why), "Đã từ chối khoản chi."); }}>Từ chối</button>
+                    <button type="button" className="button danger" onClick={() => { setPanel(null); setPayDecision({ paymentId: payment.id, mode: "reject" }); }}>Từ chối</button>
                   </>}
                   {payment.status === "approved" && payBlock(order, payment) && <small className="muted">Chi sau khi nhận hàng</small>}
-                  {payment.status === "approved" && props.roles.isPayer && !payBlock(order, payment) && <button type="button" className="button primary" onClick={() => { const method = window.prompt("Hình thức chi (vd: Chuyển khoản Vietcombank, Tiền mặt):", "Chuyển khoản"); if (method !== null) void act(() => store.pay(payment.id, method, ""), "Đã thực hiện chi."); }}>Thực hiện chi</button>}
+                  {payment.status === "approved" && props.roles.isPayer && !payBlock(order, payment) && <button type="button" className="button primary" onClick={() => { setPanel(null); setPayDecision({ paymentId: payment.id, mode: "pay" }); }}>Thực hiện chi</button>}
                 </td>
               </tr>
             ))}</tbody>
@@ -270,6 +273,19 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
               </div>
             </div>
           )}
+          {(() => {
+            const payment = payDecision ? payments.find((item) => item.id === payDecision.paymentId) : undefined;
+            if (!payDecision || !payment) return null;
+            const title = `${payDecision.mode === "pay" ? "Thực hiện chi" : "Từ chối"} ${PAYMENT_KIND_LABELS[payment.kind].toLowerCase()}${payment.rfpNo ? ` ${payment.rfpNo}` : ""}`;
+            return <div className={`po-panel${payDecision.mode === "reject" ? " is-danger" : ""}`} role="region" aria-label={title}>
+              <div className="po-panel-head"><b>{title}</b>
+                <button type="button" className="po-panel-close" aria-label="Đóng" onClick={() => setPayDecision(null)}><X size={16} aria-hidden="true" /></button></div>
+              <PayDecisionPanel key={`${payment.id}-${payDecision.mode}`} mode={payDecision.mode} payment={payment} onCancel={() => setPayDecision(null)}
+                onSubmit={(text, note) => payDecision.mode === "pay"
+                  ? act(() => store.pay(payment.id, text, note), "Đã thực hiện chi.")
+                  : act(() => store.decidePayment(payment.id, false, text), "Đã từ chối khoản chi.")} />
+            </div>;
+          })()}
           {panel && <div className="po-panel" role="region" aria-label={PANEL_TITLES[panel]}>
           <div className="po-panel-head"><b>{panel === "payment" ? `Đề nghị ${requestKinds.map((kind) => PAYMENT_KIND_LABELS[kind].toLowerCase()).join(" / ")}` : PANEL_TITLES[panel]}</b>
             <button type="button" className="po-panel-close" aria-label="Đóng" onClick={() => setPanel(null)}><X size={16} aria-hidden="true" /></button></div>
@@ -291,22 +307,22 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
             {actions.has("submit") && !editInline && <button type="button" className="button primary" onClick={() => void act(async () => { await store.submit(order.id); setChainKey((value) => value + 1); }, order.kind === "project" ? "Đã lập đơn, gửi ký duyệt." : "Đã lập đơn, gửi sếp duyệt.")}><Send className="ico" size={16} aria-hidden="true" /> Lập đơn, gửi duyệt</button>}
             {actions.has("approve") && <button type="button" className="button primary" onClick={() => void act(() => store.decide(order.id, true, window.prompt("Ghi chú khi duyệt (có thể để trống):") ?? ""), "Đã duyệt đơn hàng.")}><Check className="ico" size={16} aria-hidden="true" /> Duyệt đơn</button>}
             {actions.has("reject") && <button type="button" className="button danger" onClick={() => { const why = ask("Lý do từ chối (ít nhất 3 ký tự):"); if (why) void act(() => store.decide(order.id, false, why), "Đã từ chối, đơn trả về người lập."); }}><X className="ico" size={16} aria-hidden="true" /> Từ chối</button>}
-            {actions.has("issuePo") && <button type="button" className="button primary" onClick={() => setPanel("issuePo")}><Send className="ico" size={16} aria-hidden="true" /> Phát hành PO</button>}
+            {actions.has("issuePo") && <button type="button" className="button primary" onClick={() => openPanel("issuePo")}><Send className="ico" size={16} aria-hidden="true" /> Phát hành PO</button>}
             {actions.has("supplierAccept") && <button type="button" className="button primary" onClick={() => { const note = window.prompt("NCC đã ký xác nhận (bản sao PO hoặc báo giá có ô Xác nhận đơn hàng). Ghi chú (ngày ký, tệp đã tải lên…):", ""); if (note !== null) void act(() => store.supplierAccept(order.id, note), "Đã ghi nhận NCC ký xác nhận."); }}><Check className="ico" size={16} aria-hidden="true" /> NCC đã ký xác nhận{needsSupplierAccept(order) ? "" : " (không bắt buộc)"}</button>}
-            {actions.has("order") && <button type="button" className="button primary" onClick={() => setPanel("order")}><Truck className="ico" size={16} aria-hidden="true" /> Đặt hàng</button>}
-            {requestKinds.length > 0 && <button type="button" className="button" onClick={() => setPanel("payment")}>Đề nghị {requestKinds.map((kind) => PAYMENT_KIND_LABELS[kind].toLowerCase()).join(" / ")}</button>}
-            {actions.has("receive") && order.status !== "received" && <button type="button" className="button primary" onClick={() => setPanel("receive")}><PackageCheck className="ico" size={16} aria-hidden="true" /> Nhận hàng, kiểm đếm</button>}
-            {actions.has("stockIn") && <button type="button" className="button primary" onClick={() => setPanel("stockIn")}><Warehouse className="ico" size={16} aria-hidden="true" /> Nhập kho</button>}
+            {actions.has("order") && <button type="button" className="button primary" onClick={() => openPanel("order")}><Truck className="ico" size={16} aria-hidden="true" /> Đặt hàng</button>}
+            {requestKinds.length > 0 && <button type="button" className="button" onClick={() => openPanel("payment")}>Đề nghị {requestKinds.map((kind) => PAYMENT_KIND_LABELS[kind].toLowerCase()).join(" / ")}</button>}
+            {actions.has("receive") && order.status !== "received" && <button type="button" className="button primary" onClick={() => openPanel("receive")}><PackageCheck className="ico" size={16} aria-hidden="true" /> Nhận hàng, kiểm đếm</button>}
+            {actions.has("stockIn") && <button type="button" className="button primary" onClick={() => openPanel("stockIn")}><Warehouse className="ico" size={16} aria-hidden="true" /> Nhập kho</button>}
             {actions.has("collectDocs") && <button type="button" className={`button ${order.stockedAt ? "primary" : ""}`} title={order.stockedAt ? undefined : "NCC gửi chứng từ trước thì ghi nhận luôn, không cần chờ nhập kho"} onClick={() => { const note = window.prompt("Đã thu đủ chứng từ. Ghi chú (vd: HĐ GTGT số…, BBGN, phiếu nhập kho, CO/CQ):", ""); if (note !== null) void act(() => store.collectDocs(order.id, note), "Đã ghi nhận đủ chứng từ. Đề nghị thanh toán phần còn lại (nếu còn)."); }}><FolderCheck className="ico" size={16} aria-hidden="true" /> Đã thu đủ chứng từ{order.stockedAt ? "" : " (trước)"}</button>}
             {actions.has("complete") && <button type="button" className="button primary" onClick={() => void act(() => store.complete(order.id, ""), order.kind === "project" ? "Đã hoàn tất. Tiền thực nhận đã ghi vào chi phí vật tư của dự án." : "Đã hoàn tất đơn hàng.")}><Check className="ico" size={16} aria-hidden="true" /> Hoàn tất đơn (Thành công)</button>}
             {hasMore && (
               <details className="po-more" onClick={(event) => { if ((event.target as HTMLElement).closest(".po-more-menu button")) event.currentTarget.removeAttribute("open"); }}>
                 <summary className="button">Thao tác khác</summary>
                 <div className="po-more-menu">
-                  {actions.has("track") && order.status !== "approved" && <button type="button" className="button" onClick={() => setPanel("track")}>Cập nhật theo dõi</button>}
-                  {actions.has("receive") && order.status === "received" && <button type="button" className="button" onClick={() => setPanel("receive")}><PackageCheck className="ico" size={16} aria-hidden="true" /> Sửa nhận hàng, kiểm đếm</button>}
-                  {actions.has("reschedule") && <button type="button" className="button" title="Giữ % từng mốc, tách đợt / đổi hạn; áp dụng ngay" onClick={() => setPanel("reschedule")}><CalendarClock className="ico" size={16} aria-hidden="true" /> Đổi hạn / chia đợt</button>}
-                  {actions.has("amend") && <button type="button" className="button" title="Đổi % các mốc, số lần thanh toán; ký duyệt lại" onClick={() => setPanel("amend")}><FileSignature className="ico" size={16} aria-hidden="true" /> Phụ lục PO: đổi thanh toán</button>}
+                  {actions.has("track") && order.status !== "approved" && <button type="button" className="button" onClick={() => openPanel("track")}>Cập nhật theo dõi</button>}
+                  {actions.has("receive") && order.status === "received" && <button type="button" className="button" onClick={() => openPanel("receive")}><PackageCheck className="ico" size={16} aria-hidden="true" /> Sửa nhận hàng, kiểm đếm</button>}
+                  {actions.has("reschedule") && <button type="button" className="button" title="Giữ % từng mốc, tách đợt / đổi hạn; áp dụng ngay" onClick={() => openPanel("reschedule")}><CalendarClock className="ico" size={16} aria-hidden="true" /> Đổi hạn / chia đợt</button>}
+                  {actions.has("amend") && <button type="button" className="button" title="Đổi % các mốc, số lần thanh toán; ký duyệt lại" onClick={() => openPanel("amend")}><FileSignature className="ico" size={16} aria-hidden="true" /> Phụ lục PO: đổi thanh toán</button>}
                   {actions.has("cancel") && <button type="button" className="button danger" onClick={() => { const why = ask("Lý do hủy đơn (ít nhất 3 ký tự):"); if (why) void act(() => store.cancel(order.id, why), "Đã hủy đơn."); }}>Hủy đơn</button>}
                 </div>
               </details>
@@ -484,6 +500,36 @@ function StockInPanel(props: { order: PurchaseOrder; onCancel: () => void; onSub
       </div>
       <small className="muted">Số lượng nhập kho lấy theo số đạt ở bước Nhận hàng, kiểm đếm. Sai số lượng thì sửa Nhận hàng trước, nhập kho xong không sửa được.</small>
       <div className="button-row"><button type="button" className="button" onClick={props.onCancel}>Hủy</button><button type="button" className="button primary" disabled={busy} onClick={() => { setBusy(true); void props.onSubmit(receiptNo, location, note).finally(() => setBusy(false)); }}>Xác nhận nhập kho</button></div>
+    </div>
+  );
+}
+
+const PAY_METHODS = ["Chuyển khoản", "Tiền mặt", "Ủy nhiệm chi"] as const;
+/** Kế toán xác nhận đã chi (hình thức chi, ghi chú) hoặc người duyệt từ chối khoản chi (lý do). */
+function PayDecisionPanel(props: { mode: "pay" | "reject"; payment: PurchasePayment; onCancel: () => void; onSubmit: (text: string, note: string) => Promise<void> }) {
+  const { payment } = props;
+  const isPay = props.mode === "pay";
+  const [text, setText] = useState(isPay ? "Chuyển khoản" : "");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ready = isPay ? text.trim().length >= 2 : text.trim().length >= 3;
+  return (
+    <div className="po-inline">
+      <p className="field"><span>Người nhận</span><span className="po-readonly">{payment.payee || "—"}</span></p>
+      <p className="field"><span>Hóa đơn</span><span className="po-readonly">{payment.invoiceNo || "—"}{payment.invoiceDate ? ` · ${dmy(payment.invoiceDate)}` : ""}</span></p>
+      <p className="field"><span>Số tiền {isPay ? "chi" : "đề nghị"} (gồm VAT)</span><b>{formatVnd(payment.amount + payment.vatAmount)}</b></p>
+      {isPay ? <>
+        <label className="field"><span>Hình thức chi *</span><input value={text} autoFocus placeholder="vd: Chuyển khoản Vietcombank" onChange={(event) => setText(event.target.value)} />
+          <span className="button-row">{PAY_METHODS.map((method) => <button key={method} type="button" className="link-button" onClick={() => setText(method)}>{method}</button>)}</span></label>
+        <label className="field"><span>Ghi chú</span><input value={note} placeholder="vd: Số UNC, ngân hàng, người nhận tiền mặt" onChange={(event) => setNote(event.target.value)} /></label>
+      </> : (
+        <label className="field po-inline-wide"><span>Lý do từ chối *</span><input value={text} autoFocus placeholder="vd: Sai số hóa đơn, thiếu chứng từ" onChange={(event) => setText(event.target.value)} />
+          <small className="field-hint">Ít nhất 3 ký tự. Người lập sẽ thấy lý do này và lập lại đề nghị.</small></label>
+      )}
+      <div className="button-row"><button type="button" className="button" onClick={props.onCancel}>Hủy</button>
+        <button type="button" className={`button ${isPay ? "primary" : "danger-solid"}`} disabled={!ready || busy}
+          onClick={() => { setBusy(true); void props.onSubmit(text.trim(), note.trim()).finally(() => setBusy(false)); }}>
+          {isPay ? <><Check className="ico" size={16} aria-hidden="true" /> Xác nhận đã chi</> : <><X className="ico" size={16} aria-hidden="true" /> Từ chối khoản chi</>}</button></div>
     </div>
   );
 }
