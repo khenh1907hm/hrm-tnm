@@ -79,6 +79,28 @@ export function ProfileExportForm(props: { app: App; actor: Actor; template: Pro
   const orderedUnits = unitOrder.flatMap((id) => unitById.get(id) ?? []);
   const ordered = orderedUnits.flatMap((unit) => unit.items);
   const toggle = (ids: readonly string[], checked: boolean) => setSelected((current) => checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)));
+  /** Tab theo loại chứng chỉ: "all" = cả danh sách (kéo thả thứ tự), một loại = chỉ chứng chỉ loại đó, hiện chi tiết. */
+  const [activeType, setActiveType] = useState<string>("all");
+  const typeTabs = [...new Set(ordered.map((certificate) => certificate.type))].map((type) => {
+    const ids = ordered.filter((certificate) => certificate.type === type).map((certificate) => certificate.id);
+    return { type, ids, chosen: ids.filter((id) => selected.includes(id)).length };
+  });
+  const tabType = typeTabs.some((tab) => tab.type === activeType) ? activeType : "all";
+
+  const certificateLineOf = (certificate: Certificate) => {
+    const hasBinary = Boolean(certificate.document && props.sessionFiles[certificate.document.id]);
+    const expired = !isValidOn(certificate.expiryDate, exportDate);
+    const name = `${typeNames[certificate.type] ?? certificate.type}${certificate.title ? ` (${certificate.title})` : ""}`;
+    return (
+      <label className="check-field profile-export-cert" key={certificate.id}>
+        <input type="checkbox" checked={selected.includes(certificate.id)} onChange={(event) => toggle([certificate.id], event.target.checked)} />
+        <span><b>{name}</b> · {certificate.number ? `Số ${certificate.number}` : "Không ghi số"}{certificate.issueDate ? ` · Cấp ${formatExpiry(certificate.issueDate)}` : ""} · {certificate.expiryDate ? `Hết hạn ${formatExpiry(certificate.expiryDate)}` : "Không thời hạn"}{certificate.supplementaryFiles.length ? ` · ${1 + certificate.supplementaryFiles.length} tệp` : ""}</span>
+        {expired && <span className="pill bad">Đã hết hạn</span>}
+        {!profile.attachments.includes(certificate.type) && <span className="pill">Ngoài danh sách của mẫu</span>}
+        {!hasBinary && <span className="pill warn">{certificate.document ? "Chưa có tệp trong phiên" : "Chưa có tệp"}</span>}
+      </label>
+    );
+  };
 
   // Admin đổi quy tắc đặt tên thì lưu vào mẫu, lần xuất sau (cả xuất hàng loạt) dùng lại; HR chỉ áp dụng cho lần xuất này
   const saveNaming = () => {
@@ -170,22 +192,32 @@ export function ProfileExportForm(props: { app: App; actor: Actor; template: Pro
       <section>
         <h3>Chứng chỉ đính kèm (ghép lần lượt sau phiếu)</h3>
         <p className="muted">Hồ sơ PDF (.zip): phiếu Excel đã điền + một tệp PDF gộp các chứng chỉ (PDF giữ nguyên trang, ảnh scan mỗi ảnh một trang A4). Excel: chỉ chèn được chứng chỉ dạng ảnh.</p>
-        {orderedUnits.length > 1 && <p className="muted">Kéo biểu tượng ⋮⋮ hoặc chọn số thứ tự để đổi thứ tự ghép sau phiếu.</p>}
-        {orderedUnits.length ? orderedUnits.map((unit, index) => {
-          const certificateLine = (certificate: Certificate) => {
-            const hasBinary = Boolean(certificate.document && props.sessionFiles[certificate.document.id]);
-            const expired = !isValidOn(certificate.expiryDate, exportDate);
-            const name = `${typeNames[certificate.type] ?? certificate.type}${certificate.title ? ` (${certificate.title})` : ""}`;
-            return (
-              <label className="check-field profile-export-cert" key={certificate.id}>
-                <input type="checkbox" checked={selected.includes(certificate.id)} onChange={(event) => toggle([certificate.id], event.target.checked)} />
-                <span><b>{name}</b> · {certificate.number ? `Số ${certificate.number}` : "Không ghi số"} · {certificate.expiryDate ? `Hết hạn ${formatExpiry(certificate.expiryDate)}` : "Không thời hạn"}</span>
-                {expired && <span className="pill bad">Đã hết hạn</span>}
-                {!profile.attachments.includes(certificate.type) && <span className="pill">Ngoài danh sách của mẫu</span>}
-                {!hasBinary && <span className="pill warn">{certificate.document ? "Chưa có tệp trong phiên" : "Chưa có tệp"}</span>}
-              </label>
-            );
-          };
+        {typeTabs.length > 0 && (
+          <div className="cert-type-tabs" role="tablist" aria-label="Lọc chứng chỉ theo loại">
+            <button type="button" role="tab" aria-selected={tabType === "all"} className={tabType === "all" ? "cert-type-tab active" : "cert-type-tab"} onClick={() => setActiveType("all")}>Tất cả <span className="cert-type-count">{selected.filter((id) => byId.has(id)).length}/{ordered.length}</span></button>
+            {typeTabs.map((tab) => (
+              <button type="button" role="tab" key={tab.type} aria-selected={tabType === tab.type} className={["cert-type-tab", tabType === tab.type ? "active" : "", tab.chosen ? "" : "off"].filter(Boolean).join(" ")} onClick={() => setActiveType(tabType === tab.type ? "all" : tab.type)} title={tabType === tab.type ? "Bấm lại để về Tất cả" : "Chỉ xem loại này"}>
+                {typeNames[tab.type] ?? tab.type} <span className="cert-type-count">{tab.chosen}/{tab.ids.length}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {tabType !== "all" && (() => {
+          const tab = typeTabs.find((item) => item.type === tabType)!;
+          return (
+            <div className="cert-type-panel" role="tabpanel">
+              <div className="cert-type-panel-head">
+                <b>{typeNames[tabType] ?? tabType}</b>
+                <span className="muted">{tab.chosen}/{tab.ids.length} đang đính kèm</span>
+                <button type="button" className="button" onClick={() => toggle(tab.ids, tab.chosen < tab.ids.length)}>{tab.chosen < tab.ids.length ? "Chọn hết loại này" : "Bỏ chọn loại này"}</button>
+              </div>
+              {ordered.filter((certificate) => certificate.type === tabType).map((certificate) => certificateLineOf(certificate))}
+            </div>
+          );
+        })()}
+        {tabType === "all" && orderedUnits.length > 1 && <p className="muted">Kéo biểu tượng ⋮⋮ hoặc chọn số thứ tự để đổi thứ tự ghép sau phiếu.</p>}
+        {tabType !== "all" ? null : orderedUnits.length ? orderedUnits.map((unit, index) => {
+          const certificateLine = certificateLineOf;
           const first = unit.items[0]!;
           const name = unit.group ? unit.group.name : `${typeNames[first.type] ?? first.type}${first.title ? ` (${first.title})` : ""}`;
           // Màu đi theo chứng chỉ (không theo vị trí) để khi kéo dễ nhìn ra dòng nào đang di chuyển
