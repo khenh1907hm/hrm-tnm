@@ -7,6 +7,10 @@ import type { MaterialQuote, MaterialQuoteDraft, MaterialRequest, MaterialReques
 import type { AmendmentReason, PaymentTerms, PurchaseAmendment } from "./schedule";
 import type { PaymentRequestInput, ReceiptRecord, PurchaseApprover, PurchaseDraft, PurchaseEvent, PurchaseOrder, PurchasePayment, PurchaseRoles, ReceiveLine } from "./types";
 
+/** Việc của một người với đơn đã duyệt (khớp public.my_purchase_tasks): upload = tải tệp, ai xem đơn cũng làm được. */
+export type PurchaseTask = "docs" | "upload" | "receive" | "stock" | "pay";
+export const PURCHASE_TASK_LABELS: Record<PurchaseTask, string> = { docs: "Thu chứng từ", upload: "Tải tệp", receive: "Nhận hàng", stock: "Nhập kho", pay: "Thực hiện chi" };
+
 /**
  * Nguồn dữ liệu đặt hàng: bộ nhớ (demo, người dùng demo là Admin + người duyệt + người chi) hoặc Supabase (RLS + hàm purchase_*).
  * Lỗi nghiệp vụ ném Error có message là mã (vd "PO_NOT_APPROVER"), dùng errorCode() ở modules/projects/store.
@@ -28,6 +32,8 @@ export interface PurchaseStore {
   listPaymentsFor(orderIds: readonly string[]): Promise<PurchasePayment[]>;
   /** Khoản chi đang chờ sếp duyệt hoặc chờ chi (trong các đơn người xem thấy). */
   listPendingPayments(): Promise<PurchasePayment[]>;
+  /** Việc đến lượt tôi theo chức danh (thu chứng từ, nhận hàng, nhập kho, chi), theo mã đơn. Cùng quy tắc với app điện thoại. */
+  listMyTasks(): Promise<Record<string, PurchaseTask[]>>;
   listEvents(orderId: string): Promise<PurchaseEvent[]>;
 
   submit(id: string): Promise<void>;

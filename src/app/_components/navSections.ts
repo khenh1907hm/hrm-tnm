@@ -31,11 +31,18 @@ export const TAB_LABELS: Partial<Record<PageView, string>> = {
 
 /** Người có chức danh kỹ thuật, kế toán, kho… làm việc theo dự án: nhóm Dự án lên trước nhóm Nhân sự (Nhân sự, Sếp và người không chức danh giữ thứ tự cũ). */
 const PROJECT_FIRST = new Set(["technical", "accounting", "intake", "warehouse", "sales"]);
-export function sectionsFor(positions: readonly string[]): readonly NavSection[] {
+/**
+ * Người chỉ giữ chức danh Kho: menu gọn đúng việc kho (Việc của tôi, Mua hàng, Dự án). Bỏ Chấm công, Báo cáo hằng tháng, Tài liệu
+ * vì không phải việc của Kho; giữ chức danh khác kèm theo thì thấy đủ như trước. Chỉ ẩn ở menu, quyền không đổi.
+ */
+const WAREHOUSE_HIDDEN = new Set<NavSectionKey>(["timesheet", "monthly", "docs"]);
+export function sectionsFor(positions: readonly string[], role?: Actor["role"]): readonly NavSection[] {
+  const warehouseOnly = role !== "admin" && positions.length > 0 && positions.every((key) => key === "warehouse");
+  const base = warehouseOnly ? NAV_SECTIONS.filter((section) => !WAREHOUSE_HIDDEN.has(section.key)) : NAV_SECTIONS;
   const projectFirst = positions.some((key) => PROJECT_FIRST.has(key)) && !positions.includes("hr") && !positions.includes("leader");
-  if (!projectFirst) return NAV_SECTIONS;
+  if (!projectFirst) return base;
   const rank = (section: NavSection) => (section.group === "" ? 0 : section.group === "Dự án" ? 1 : section.group === "Nhân sự" ? 2 : 3);
-  return [...NAV_SECTIONS].sort((a, b) => rank(a) - rank(b));
+  return [...base].sort((a, b) => rank(a) - rank(b));
 }
 
 export const sectionOf = (view: PageView) => NAV_SECTIONS.find((section) => section.views.includes(view)) ?? null;

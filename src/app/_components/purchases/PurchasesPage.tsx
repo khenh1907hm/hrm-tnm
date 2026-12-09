@@ -6,7 +6,7 @@ import type { Actor } from "../../../modules/auth/permissions";
 import { formatVnd } from "../../../modules/projects/cost";
 import type { ProjectStore } from "../../../modules/projects/store";
 import type { Project } from "../../../modules/projects/types";
-import type { PurchaseStore } from "../../../modules/purchases/store";
+import { PURCHASE_TASK_LABELS, type PurchaseStore, type PurchaseTask } from "../../../modules/purchases/store";
 import { PURCHASE_KIND_LABELS, PURCHASE_STATUS_LABELS, type PurchaseApprover, type PurchaseKind, type PurchaseOrder, type PurchasePayment, type PurchaseRoles, type PurchaseStatus } from "../../../modules/purchases/types";
 import type { Notify } from "../Toast";
 import { EmployeePicker } from "../projects/ProjectsPage";
@@ -46,26 +46,36 @@ const STAGE_TABS: readonly { key: Exclude<Stage, "*">; label: string; form: stri
   { key: "purchases", label: "Purchase Order", form: "P-CC-08" },
   { key: "payments", label: "Request for Payment", form: "P-CF-03" },
 ];
-type Context = { roles: PurchaseRoles; userId: string; projects: Project[]; leadProjectIds: Set<string>; approvers: PurchaseApprover[]; stageDepartments: StageDepartments };
+type Context = { roles: PurchaseRoles; userId: string; projects: Project[]; leadProjectIds: Set<string>; approvers: PurchaseApprover[]; stageDepartments: StageDepartments; tasks: Record<string, PurchaseTask[]> };
 
 async function loadContext(store: PurchaseStore, projectStore: ProjectStore, actor: Actor): Promise<Context> {
-  const [roles, userId, projects, approvers, me, stageDepartments] = await Promise.all([store.myRoles(), store.myUserId(), projectStore.listProjects(), store.approvers(), projectStore.myEmployeeId(), store.stageDepartments().catch(() => mergeStageDepartments(null))]);
+  const [roles, userId, projects, approvers, me, stageDepartments, tasks] = await Promise.all([store.myRoles(), store.myUserId(), projectStore.listProjects(), store.approvers(), projectStore.myEmployeeId(), store.stageDepartments().catch(() => mergeStageDepartments(null)), store.listMyTasks().catch(() => ({}))]);
   // Một truy vấn lấy mọi vai trò của tôi trong các dự án (trước đây mỗi dự án một truy vấn, chạy nối tiếp → rất chậm khi nhiều dự án)
   const mine = me ? await projectStore.listMembershipsOf(me).catch(() => []) : [];
   const leadProjectIds = new Set(projects.filter((project) => viewerFor(actor, me, project, mine).isLead).map((project) => project.id));
-  return { roles, userId, projects, leadProjectIds, approvers, stageDepartments };
+  return { roles, userId, projects, leadProjectIds, approvers, stageDepartments, tasks };
 }
 
-/** Việc người này cần làm với đơn: sếp duyệt đơn / khoản chi, kế toán chi, người lập xử lý bước tiếp. */
+/** Việc theo chức danh đáng báo (tải tệp ai xem đơn cũng làm được nên không tính). */
+const roleTasks = (context: Context, orderId: string) => (context.tasks[orderId] ?? []).filter((task) => task !== "upload");
+
+/** Việc người này cần làm với đơn: sếp duyệt đơn / khoản chi, kế toán chi, Kho / Kiểm soát đầu vào nhận hàng, nhập kho, thu chứng từ, người lập xử lý bước tiếp. */
 function needsMe(order: PurchaseOrder, context: Context, pending: readonly PurchasePayment[]): boolean {
   const pays = pending.filter((payment) => payment.orderId === order.id);
   if (context.roles.isApprover && (order.status === "submitted" || pays.some((payment) => payment.status === "requested"))) return true;
   if (context.roles.isPayer && pays.some((payment) => payment.status === "approved")) return true;
+  if (roleTasks(context, order.id).length) return true;
   return order.requesterId === context.userId && ["draft", "rejected", "approved", "ordered", "received"].includes(order.status);
 }
 
+/** Tab mở đầu: có việc theo chức danh (Kho nhận hàng, nhập kho…) thì mở "Cần tôi xử lý"; không thì Tất cả (người xem mọi đơn) hoặc Đơn của tôi. */
+function defaultTab(orders: readonly PurchaseOrder[], context: Context, kind: PurchaseKind): Tab {
+  if (orders.some((order) => order.kind === kind && roleTasks(context, order.id).length)) return "todo";
+  return context.roles.seesAll ? "all" : "mine";
+}
+
 /** Danh sách đơn hàng (dùng ở trang Đặt hàng và tab Đặt hàng của dự án). */
-export function PurchaseList(props: { orders: PurchaseOrder[]; projects: readonly Project[]; pending: readonly PurchasePayment[]; onOpen: (id: string) => void; hideProject?: boolean; /** Đổi (bộ lọc, tab) thì quay về 30 dòng đầu. */ resetKey?: string }) {
+export function PurchaseList(props: { orders: PurchaseOrder[]; projects: readonly Project[]; pending: readonly PurchasePayment[]; onOpen: (id: string) => void; hideProject?: boolean; /** Đổi (bộ lọc, tab) thì quay về 30 dòng đầu. */ resetKey?: string; /** Việc theo chức danh của người xem, theo mã đơn (Nhận hàng, Nhập kho…). */ myTasks?: (orderId: string) => readonly PurchaseTask[] }) {
   // Danh sách dài: hiện 30 dòng, lướt tới cuối thì hiện thêm
   const list = useIncremental(props.orders, { resetKey: props.resetKey });
   const projectById = useMemo(() => new Map(props.projects.map((project) => [project.id, project])), [props.projects]);
@@ -83,6 +93,7 @@ export function PurchaseList(props: { orders: PurchaseOrder[]; projects: readonl
         <tbody>{list.visible.map((order) => {
           const project = order.projectId ? projectById.get(order.projectId) ?? null : null;
           const pays = paysByOrder.get(order.id) ?? [];
+          const tasks = props.myTasks?.(order.id) ?? [];
           return (
             <tr key={order.id} style={{ cursor: "pointer" }} onClick={() => props.onOpen(order.id)}>
               <td><button type="button" className="link-button" onClick={(event) => { event.stopPropagation(); props.onOpen(order.id); }}>{order.code}</button></td>
@@ -92,7 +103,8 @@ export function PurchaseList(props: { orders: PurchaseOrder[]; projects: readonl
               <td className="pj-num">{formatVnd(order.totalActual ?? order.totalEstimate)}</td>
               <td><OrderMiniPath order={order} payments={pays} />
                 {pays.some((payment) => payment.status === "requested") && <><br /><small className="warn-text">Có khoản chi chờ duyệt</small></>}
-                {pays.some((payment) => payment.status === "approved") && <><br /><small className="warn-text">Có khoản chờ chi</small></>}</td>
+                {pays.some((payment) => payment.status === "approved") && <><br /><small className="warn-text">Có khoản chờ chi</small></>}
+                {tasks.length > 0 && <><br /><small className="warn-text">Việc của bạn: {tasks.map((task) => PURCHASE_TASK_LABELS[task]).join(", ")}</small></>}</td>
             </tr>
           );
         })}
@@ -135,7 +147,7 @@ export function PurchasesPage(props: { /** "project": Đặt hàng dự án (m�
   const shown = useMemo(() => {
     if (!orders || !context) return [];
     const tokens = normalizeText(query).split(/\s+/).filter(Boolean);
-    const tab = tabChoice ?? (context.roles.seesAll ? "all" : "mine");
+    const tab = tabChoice ?? defaultTab(orders, context, kind);
     return orders.filter((order) => (tab === "all" || (tab === "mine" ? order.requesterId === context.userId : needsMe(order, context, pending)))
       && order.kind === kind && (status === "*" || order.status === status) && inStage(order, stage, pending)
       && tokens.every((token) => normalizeText(`${order.code} ${order.title} ${order.supplier} ${order.requesterName}`).includes(token)));
@@ -156,7 +168,7 @@ export function PurchasesPage(props: { /** "project": Đặt hàng dự án (m�
   };
   if (props.orderId) return <PurchaseDetail key={props.orderId} store={store} orderId={props.orderId} projects={context.projects} roles={context.roles} userId={context.userId} isAdmin={props.actor.role === "admin"} leadProjectIds={context.leadProjectIds} onBack={backFromDetail} onChanged={() => void reload()} setNotice={setNotice} />;
 
-  const tab = tabChoice ?? (context.roles.seesAll ? "all" : "mine");
+  const tab = tabChoice ?? defaultTab(orders, context, kind);
   const todoCount = orders.filter((order) => order.kind === kind && needsMe(order, context, pending)).length;
   const isProject = props.scope === "project";
   const approverNames = context.approvers.map((item) => item.name).join(", ") || "chưa đặt";
@@ -210,7 +222,7 @@ export function PurchasesPage(props: { /** "project": Đặt hàng dự án (m�
         <select aria-label="Trạng thái" value={status} onChange={(event) => setStatus(event.target.value as PurchaseStatus | "*")}><option value="*">Mọi trạng thái</option>{(Object.keys(PURCHASE_STATUS_LABELS) as PurchaseStatus[]).map((key) => <option key={key} value={key}>{PURCHASE_STATUS_LABELS[key]}</option>)}</select>
       </div>
       {/* Bảng tình trạng đơn hàng đã chuyển sang trang Việc của tôi */}
-      <section className="panel pj-section"><PurchaseList orders={shown} projects={context.projects} pending={pending} onOpen={(id) => props.onOpen(id)} hideProject={!isProject} resetKey={`${tab}|${stage}|${status}|${query}`} /></section>
+      <section className="panel pj-section"><PurchaseList orders={shown} projects={context.projects} pending={pending} onOpen={(id) => props.onOpen(id)} hideProject={!isProject} resetKey={`${tab}|${stage}|${status}|${query}`} myTasks={(orderId) => roleTasks(context, orderId)} /></section>
       </>}
       {creating && <PurchaseFormModal store={store} projects={context.projects} initial={null} fixedKind={props.scope} onClose={() => setCreating(false)} onSaved={(order, submitted) => { setCreating(false); setNotice(submitted ? `Đã lập đơn ${order.code}, gửi ${order.kind === "project" ? "ký duyệt" : "sếp duyệt"}.` : `Đã lưu nháp ${order.code}.`, "success"); void reload(); props.onOpen(order.id); }} />}
     </section>

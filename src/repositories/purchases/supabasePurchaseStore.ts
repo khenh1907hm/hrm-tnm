@@ -1,7 +1,7 @@
 import { dispatchNotificationEmails } from "../../lib/approvalEmailDispatch";
 import { mergeStageDepartments, type EnforcedStage } from "../../modules/purchases/flow";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
-import type { PurchaseStore } from "../../modules/purchases/store";
+import type { PurchaseStore, PurchaseTask } from "../../modules/purchases/store";
 import type { PurchaseEvent, PurchaseItem, PurchaseOrder, PurchasePayment } from "../../modules/purchases/types";
 import { groupOf, type BudgetSheet, type CostCode } from "../../modules/purchases/budget";
 import type { ApprovalStep, Department } from "../../modules/purchases/approval";
@@ -171,6 +171,11 @@ export function createSupabasePurchaseStore(client: SupabaseClient): PurchaseSto
     },
     async listPendingPayments() {
       return (await allRows((from, to) => client.from("purchase_payments").select("*").in("status", ["requested", "approved"]).order("requested_at").order("id").range(from, to))).map(paymentFromRow);
+    },
+    async listMyTasks() {
+      // Máy chủ chưa có hàm (bản cũ) thì coi như không có việc thêm
+      const rows = ((await rpc("my_purchase_tasks", {}).catch(() => [])) ?? []) as Row[];
+      return Object.fromEntries(rows.map((row) => [str(row.order_id), (Array.isArray(row.tasks) ? row.tasks : []).map(String) as PurchaseTask[]]));
     },
     async listEvents(orderId) {
       const { data, error } = await client.from("purchase_events").select("*").eq("order_id", orderId).order("at");

@@ -150,6 +150,8 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
     async listPayments(orderId) { return clone(data.payments.filter((payment) => payment.orderId === orderId)); },
     async listPaymentsFor(orderIds) { const wanted = new Set(orderIds); return clone(data.payments.filter((payment) => wanted.has(payment.orderId))); },
     async listPendingPayments() { return clone(data.payments.filter((payment) => payment.status === "requested" || payment.status === "approved")); },
+    // Bản demo: người dùng là Admin, việc nhận hàng / nhập kho đã hiện qua đơn của tôi
+    async listMyTasks() { return {}; },
     async listEvents(orderId) { return clone(data.events.filter((event) => event.orderId === orderId)); },
 
     async submit(id) {

@@ -8,6 +8,7 @@ import type { Actor } from "../../modules/auth/permissions";
 import { ChangePasswordModal } from "./ChangePasswordModal";
 import { openViews, sectionOf, sectionsFor, type NavSection, type NavSectionKey } from "./navSections";
 import { routePath } from "./routes";
+import { COMPANY_ROLE_LABELS, type CompanyRole } from "../../modules/purchases/companyRoles";
 import type { PageView } from "./shared";
 
 /** Biểu tượng từng phần của thanh bên (xem navSections.ts). */
@@ -20,7 +21,7 @@ const ROLE_LABELS: Record<Actor["role"], string> = { admin: "Admin", hr: "HR", e
 /** Các phần người này mở được, gom theo nhóm (giữ thứ tự); bấm phần là mở màn hình đầu tiên họ được vào. */
 function groupsOf(actor: Actor): [string, { section: NavSection; target: PageView }[]][] {
   const groups: [string, { section: NavSection; target: PageView }[]][] = [];
-  for (const section of sectionsFor(actor.positions ?? [])) {
+  for (const section of sectionsFor(actor.positions ?? [], actor.role)) {
     const target = openViews(actor, section)[0];
     if (!target) continue;
     const last = groups[groups.length - 1];
@@ -29,6 +30,11 @@ function groupsOf(actor: Actor): [string, { section: NavSection; target: PageVie
   }
   return groups;
 }
+
+/** Dưới email: chức danh công ty nếu có (vd "Kho (kiêm Vật tư)", "Nhân sự + Kế toán"), không thì vai trò tài khoản. */
+const positionText = (actor: Actor) => actor.positions?.length
+  ? actor.positions.map((key) => COMPANY_ROLE_LABELS[key as CompanyRole] ?? key).join(" + ")
+  : ROLE_LABELS[actor.role];
 
 /** Hai chữ đầu của email, làm hình đại diện. */
 const initialsOf = (email: string | null) => (email ?? "?").replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
@@ -90,7 +96,7 @@ export function SideNav(props: { mode: "demo" | "live"; email: string | null; on
         <div className="side-foot">
           <div className="side-user-card">
             <Avatar employeeId={myEmployeeId} className="side-avatar" text={initialsOf(props.email)} />
-            <div className="side-user-text"><span className="side-user" title={props.email ?? ""}>{props.email}</span><small>{ROLE_LABELS[actor.role]}</small></div>
+            <div className="side-user-text"><span className="side-user" title={props.email ?? ""}>{props.email}</span><small>{positionText(actor)}</small></div>
           </div>
         </div>
       )}
