@@ -68,7 +68,9 @@ describe("fillWorkbook", () => {
     const after = await open(bytes);
 
     for (let row = 1; row <= 20; row += 1) {
-      expect(after.getRow(row).height).toBe(before.getRow(row).height);
+      // Dòng trong vùng ảnh (D4:F8) chưa đặt chiều cao → cố định đúng chiều cao mặc định để máy đổi PDF không nới dòng làm lệch khung
+      const inPhoto = row >= 4 && row <= 8 && before.getRow(row).height === undefined;
+      expect(after.getRow(row).height).toBe(inPhoto ? (before.properties.defaultRowHeight ?? 15) : before.getRow(row).height);
       for (let col = 1; col <= 6; col += 1) expect(styleOf(after.getCell(row, col))).toBe(styleOf(before.getCell(row, col)));
     }
     expect(after.columns.map((column) => column.width)).toEqual(before.columns.map((column) => column.width));

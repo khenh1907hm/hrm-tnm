@@ -138,6 +138,13 @@ export async function fillWorkbook(input: FillWorkbookInput): Promise<{ bytes: U
     const columnPx = (col: number) => columnWidthPx(target, col);
     const rowPx = (row: number) => rowHeightPx(target, row);
     const [start, end] = parseRange(range);
+    // Dòng chưa đặt chiều cao trong vùng ảnh → ghi cố định đúng chiều cao mặc định Excel đang hiển thị.
+    // Không thì LibreOffice / máy đổi PDF tự nới cao dòng có chữ xuống dòng, khung kẻ viền dài ra còn ảnh không theo → hụt mép dưới, lệch khung.
+    const defaultHeight = target.properties.defaultRowHeight ?? 15;
+    for (let row = start.row; row <= end.row; row += 1) {
+      const line = target.getRow(row);
+      if (!line.hidden && line.height === undefined) line.height = defaultHeight;
+    }
     let width = 0;
     for (let col = start.col; col <= end.col; col += 1) width += columnPx(col);
     let height = 0;
