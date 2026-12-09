@@ -229,7 +229,7 @@ Gõ lại mã dự án để xác nhận:`);
               <button type="button" role="tab" aria-selected={tab === "reports" || (tab === "daily" && !canDaily)} onClick={() => setTab("reports")}>Timesheet Report</button>
               <button type="button" role="tab" aria-selected={tab === "monthly" || tab === "tools"} onClick={() => setTab("monthly")}>Monthly Report</button>
             </div>
-            {tab === "monthly" || tab === "tools" ? <MonthlyReportTab {...tabProps} section={tab === "tools" ? "tools" : "site"} onSection={(section) => setTab(section === "tools" ? "tools" : "monthly")} />
+            {tab === "monthly" || tab === "tools" ? <MonthlyReportTab {...tabProps} section={tab === "tools" ? "tools" : "site"} />
               : tab === "daily" && canDaily ? <DailyReportTab {...tabProps} /> : <ReportsTab {...tabProps} />}
           </>
         );

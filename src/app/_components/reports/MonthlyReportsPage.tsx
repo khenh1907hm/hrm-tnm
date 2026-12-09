@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BatteryCharging, CalendarRange, Check, FileText, Forklift, GraduationCap, HardHat, ListChecks, Presentation, Trash2, UserCheck, Users, Wrench } from "lucide-react";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import type { Actor } from "../../../modules/auth/permissions";
@@ -7,7 +7,7 @@ import type { ProjectStore } from "../../../modules/projects/store";
 import { EmployeePicker } from "../projects/ProjectsPage";
 import type { EmployeeSource } from "../projects/projectShared";
 import { myAccount } from "../accountApi";
-import { projectPath } from "../routes";
+import { projectPath, VIEW_PATHS } from "../routes";
 import { SkeletonTable } from "../Skeleton";
 import type { Notify } from "../Toast";
 import * as api from "./inspectionApi";
@@ -21,19 +21,23 @@ import "./reports.css";
 
 type Tab = Part;
 const TAB_PARAM: Record<Tab, string> = {
-  site: "", tools: "thiet-bi", manpower: "manpower", profile: "thong-tin-du-an", equipment: "xe-nang", battery: "thiet-bi-pin",
+  site: "cong-trinh", tools: "thiet-bi", manpower: "manpower", profile: "thong-tin-du-an", equipment: "xe-nang", battery: "thiet-bi-pin",
   training: "huan-luyen", progress: "tien-do", plan: "ke-hoach", monthly: "bao-cao-thang",
 };
 const TAB_ICON: Record<Tab, typeof HardHat> = {
   site: HardHat, tools: Wrench, manpower: Users, profile: FileText, equipment: Forklift, battery: BatteryCharging,
   training: GraduationCap, progress: ListChecks, plan: CalendarRange, monthly: Presentation,
 };
-const tabFromUrl = (): Tab => {
-  if (typeof window === "undefined") return "site";
-  const value = new URLSearchParams(window.location.search).get("muc");
-  return (Object.keys(TAB_PARAM) as Tab[]).find((key) => value && TAB_PARAM[key] === value) ?? "site";
+/** Phần đang mở (?phan=); không có thì null (dùng phần mặc định). */
+const tabFromUrl = (): Tab | null => {
+  if (typeof window === "undefined") return null;
+  const value = new URLSearchParams(window.location.search).get("phan");
+  if (value === null) return null;
+  return (Object.keys(TAB_PARAM) as Tab[]).find((key) => TAB_PARAM[key] === value) ?? "site";
 };
 const INPUT_TABS = new Set<Tab>(["profile", "equipment", "battery", "training", "progress", "plan"]);
+/** Mặc định mở phần 1 (thông tin bìa); link một phiếu kiểm tra (?phieu=) mở Báo cáo công trình. */
+const defaultTab = (): Tab => (openFromUrl() ? "site" : "profile");
 const openFromUrl = () => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("phieu"));
 const dmy = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 
@@ -99,14 +103,39 @@ function InspectorSettings(props: { employees: EmployeeSource; setNotice: Notify
   );
 }
 
+/** Đường dẫn cũ /bao-cao-hang-thang (thông báo, dấu trang): mở đúng dự án của phiếu; không có phiếu thì về danh sách dự án. */
+function MonthlyRedirect() {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("phieu");
+    const part = params.get("muc");
+    const go = (path: string) => window.location.replace(path);
+    const client = getSupabaseClient();
+    if (!id || !client) { go(VIEW_PATHS.projects); return; }
+    void client.from("site_inspections").select("project_id").eq("id", id).maybeSingle().then(({ data }) => {
+      const projectId = data ? String((data as { project_id: unknown }).project_id ?? "") : "";
+      const next = new URLSearchParams({ muc: "bao-cao-thang", phieu: id });
+      if (part) next.set("phan", part);
+      go(projectId ? `${projectPath(projectId)}?${next}` : VIEW_PATHS.projects);
+    }, () => go(VIEW_PATHS.projects));
+  }, []);
+  return <SkeletonTable rows={3} />;
+}
+
 /**
- * BÁO CÁO HẰNG THÁNG: mỗi phần của Báo cáo họp tháng một tab — Báo cáo công trình (Sếp kiểm tra công trường), Báo cáo thiết bị
- * (kiểm tra dụng cụ điện), Manpower Chart, rồi các phần nhập thêm (thông tin dự án, xe nâng, thiết bị pin, huấn luyện, tiến độ, kế hoạch).
- * Tab xanh khi dự án + tháng đang chọn đã có phần đó; tab cuối Báo cáo tháng chỉ tổng hợp, xác nhận và xuất PowerPoint.
+ * BÁO CÁO HẰNG THÁNG của một dự án (dự án → Reports → Monthly Report): mỗi phần của Báo cáo họp tháng một tab — Báo cáo công trình
+ * (kiểm tra công trường), Báo cáo thiết bị (kiểm tra dụng cụ điện), Manpower Chart, rồi các phần nhập thêm (thông tin dự án, xe nâng,
+ * thiết bị pin, huấn luyện, tiến độ, kế hoạch). Tab xanh khi tháng đang chọn đã có phần đó; tab cuối Báo cáo tháng tổng hợp, xác nhận
+ * và xuất PowerPoint. Phần đang mở ở ?phan=, phiếu ở ?phieu=. Không có projectId (đường dẫn cũ ngoài menu) thì chuyển vào dự án.
  */
-export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectStore; employees: EmployeeSource; setNotice: Notify }) {
-  const { setNotice } = props;
-  const [tab, setTab] = useState<Tab>(tabFromUrl);
+export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectStore; employees: EmployeeSource; setNotice: Notify; projectId?: string; toolsSlot?: ReactNode; initialTab?: Tab }) {
+  if (!props.projectId) return <MonthlyRedirect />;
+  return <ProjectMonthly {...props} projectId={props.projectId} />;
+}
+
+function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; employees: EmployeeSource; setNotice: Notify; projectId: string; toolsSlot?: ReactNode; initialTab?: Tab }) {
+  const { setNotice, projectId } = props;
+  const [tab, setTab] = useState<Tab>(() => tabFromUrl() ?? props.initialTab ?? defaultTab());
   const [openId, setOpenId] = useState<string | null>(openFromUrl);
   const [viewer, setViewer] = useState<InspectionViewer | null>(null);
   const [isDirector, setIsDirector] = useState(false);
@@ -121,29 +150,29 @@ export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectS
     return () => { active = false; };
   }, [props.actor.role, props.projectStore]);
   useEffect(() => {
-    const sync = () => { setTab(tabFromUrl()); setOpenId(openFromUrl()); };
+    const sync = () => { setTab(tabFromUrl() ?? defaultTab()); setOpenId(openFromUrl()); };
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
   const go = (next: Tab, id: string | null = null) => {
-    const params = new URLSearchParams();
-    if (TAB_PARAM[next]) params.set("muc", TAB_PARAM[next]);
-    if (id) params.set("phieu", id);
-    window.history.pushState(null, "", `/bao-cao-hang-thang${params.size ? `?${params}` : ""}`);
+    const params = new URLSearchParams(window.location.search);
+    params.set("muc", "bao-cao-thang");
+    if (TAB_PARAM[next]) params.set("phan", TAB_PARAM[next]); else params.delete("phan");
+    if (id) params.set("phieu", id); else params.delete("phieu");
+    window.history.pushState(null, "", `${window.location.pathname}?${params}`);
     setTab(next); setOpenId(id);
   };
   const live = getSupabaseClient() !== null;
-  const m = useMonthlyReport(props.projectStore, props.employees, setNotice, live);
+  const m = useMonthlyReport(props.projectStore, props.employees, setNotice, live, projectId);
   const { refresh } = m;
   const open = (next: Tab) => { if (next !== tab) refresh(); go(next); };
   return (
     <section className="pj-page">
-      {!openId && <div className="page-head">
-        <div><h1>Báo cáo hằng tháng</h1><p>Lập từng phần của báo cáo họp tháng ở mỗi tab (tab xanh là đã có); tab Báo cáo tháng tổng hợp, xác nhận và xuất PowerPoint.</p></div>
-        {(isDirector || props.actor.role === "admin") && <button type="button" className="button" onClick={() => setSettings((value) => !value)}><UserCheck className="ico" size={16} aria-hidden="true" /> Người lập báo cáo</button>}
+      {!openId && (isDirector || props.actor.role === "admin") && <div className="pj-toolbar">
+        <button type="button" className="button" onClick={() => setSettings((value) => !value)}><UserCheck className="ico" size={16} aria-hidden="true" /> Người lập báo cáo công trình</button>
       </div>}
       {settings && !openId && <InspectorSettings employees={props.employees} setNotice={setNotice} />}
-      {!openId && live && <MonthlyPicker m={m} showSave={INPUT_TABS.has(tab)} />}
+      {!openId && live && <MonthlyPicker m={m} showSave={INPUT_TABS.has(tab)} lockProject />}
       {!openId && <nav aria-label="Phần báo cáo"><ol className="op-track op-nav mr-nav">
         {STEPS.map(({ key, label, sub }, index) => {
           const Icon = TAB_ICON[key];
@@ -159,8 +188,8 @@ export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectS
         })}
       </ol></nav>}
       {!live ? <p className="muted">Báo cáo hằng tháng cần đăng nhập (chế độ thật).</p>
-        : tab === "site" ? (viewer ? <SiteInspections viewer={viewer} openId={openId} onOpen={(id) => go("site", id)} setNotice={setNotice} /> : <SkeletonTable rows={4} />)
-          : tab === "tools" ? <ToolReports setNotice={setNotice} />
+        : tab === "site" ? (viewer ? <SiteInspections viewer={viewer} projectId={projectId} openId={openId} onOpen={(id) => go("site", id)} setNotice={setNotice} /> : <SkeletonTable rows={4} />)
+          : tab === "tools" ? props.toolsSlot ?? <ToolReports setNotice={setNotice} />
             : tab === "manpower" ? (m.projectId ? <ManpowerCharts projectStore={props.projectStore} setNotice={setNotice} selection={{ projectId: m.projectId, month: m.month, pickProject: m.pickProject, pickMonth: m.pickMonth, onSaved: refresh }} /> : <SkeletonTable rows={4} />)
               : tab === "monthly" ? <MonthlySummary m={m} viewerName={viewer?.name ?? ""} go={open} />
                 : <MonthlyPart m={m} part={tab} />}

@@ -40,7 +40,8 @@ export type Part = "site" | "tools" | "manpower" | InputPart | "monthly";
  * Tiến độ, Kế hoạch, Báo cáo tháng) để chuyển tab không mất phần đang sửa.
  * Tháng báo cáo M: Manpower, xe nâng, kế hoạch, IWP của tháng M; tiến độ, đo thiết bị, BGĐ kiểm tra, huấn luyện của tháng M-1.
  */
-export function useMonthlyReport(projectStore: ProjectStore, employees: EmployeeSource, setNotice: Notify, enabled: boolean) {
+/** fixedProjectId: mở trong một dự án (tab Reports → Monthly Report), không chọn dự án khác. */
+export function useMonthlyReport(projectStore: ProjectStore, employees: EmployeeSource, setNotice: Notify, enabled: boolean, fixedProjectId?: string) {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [projectId, setProjectId] = useState("");
   const [month, setMonth] = useState(() => today().slice(0, 7));
@@ -63,13 +64,19 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     void projectStore.listProjects().then((list) => {
       if (!active) return;
       const open = list.filter((item) => item.status !== "archived").sort((a, b) => Number(b.status === "active") - Number(a.status === "active") || a.code.localeCompare(b.code));
+      if (fixedProjectId) {
+        const own = list.find((item) => item.id === fixedProjectId);
+        setProjects(own ? [own] : []);
+        setProjectId(own ? own.id : "");
+        return;
+      }
       let last = "";
       try { last = window.localStorage.getItem(LAST_PROJECT) ?? ""; } catch { /* bỏ qua */ }
       setProjects(open);
       setProjectId(open.some((item) => item.id === last) ? last : open[0]?.id ?? "");
     }, (error: unknown) => { if (active) { setProjects([]); setNotice(message(error, "Không tải được dự án."), "error"); } });
     return () => { active = false; };
-  }, [projectStore, setNotice, enabled]);
+  }, [projectStore, setNotice, enabled, fixedProjectId]);
 
   const load = useCallback(async (target: Project, value: string) => {
     const now = `${target.id}|${value}`;

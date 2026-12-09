@@ -6,7 +6,7 @@ import type { PageView } from "./shared";
  * Thanh bên gọn (phương án A): mỗi mục là một "phần", có thể gồm nhiều màn hình hiện thành tab ở đầu trang.
  * Người xem chỉ thấy phần có ít nhất một màn hình họ mở được; bấm phần là mở màn hình đầu tiên họ được vào.
  */
-export type NavSectionKey = "inbox" | "people" | "certs" | "projects" | "timesheet" | "monthly" | "purchases" | "docs" | "settings";
+export type NavSectionKey = "inbox" | "people" | "certs" | "projects" | "timesheet" | "purchases" | "docs" | "settings";
 export type NavSection = { key: NavSectionKey; label: string; group: string; views: readonly PageView[] };
 export const NAV_SECTIONS: readonly NavSection[] = [
   { key: "inbox", label: "Việc của tôi", group: "", views: ["approvals"] },
@@ -16,7 +16,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   { key: "certs", label: "Chứng chỉ hết hạn", group: "Nhân sự", views: ["alerts"] },
   { key: "projects", label: "Dự án", group: "Dự án", views: ["projects"] },
   { key: "timesheet", label: "Chấm công", group: "Dự án", views: ["timesheet"] },
-  { key: "monthly", label: "Báo cáo hằng tháng", group: "Dự án", views: ["monthlyReports"] },
   { key: "docs", label: "Tài liệu", group: "Khác", views: ["reports", "skills", "tools"] },
   { key: "settings", label: "Cài đặt", group: "Khác", views: ["accounts", "approvalSettings", "certTypes", "settings", "laborRates", "audit", "bugReports"] },
 ];
@@ -32,10 +31,10 @@ export const TAB_LABELS: Partial<Record<PageView, string>> = {
 /** Người có chức danh kỹ thuật, kế toán, kho… làm việc theo dự án: nhóm Dự án lên trước nhóm Nhân sự (Nhân sự, Sếp và người không chức danh giữ thứ tự cũ). */
 const PROJECT_FIRST = new Set(["technical", "accounting", "intake", "warehouse", "sales", "commander"]);
 /**
- * Người chỉ giữ chức danh Kho: menu gọn đúng việc kho (Việc của tôi, Mua hàng, Dự án). Bỏ Chấm công, Báo cáo hằng tháng, Tài liệu
+ * Người chỉ giữ chức danh Kho: menu gọn đúng việc kho (Việc của tôi, Mua hàng, Dự án). Bỏ Chấm công, Tài liệu
  * vì không phải việc của Kho; giữ chức danh khác kèm theo thì thấy đủ như trước. Chỉ ẩn ở menu, quyền không đổi.
  */
-const WAREHOUSE_HIDDEN = new Set<NavSectionKey>(["timesheet", "monthly", "docs"]);
+const WAREHOUSE_HIDDEN = new Set<NavSectionKey>(["timesheet", "docs"]);
 export function sectionsFor(positions: readonly string[], role?: Actor["role"]): readonly NavSection[] {
   const warehouseOnly = role !== "admin" && positions.length > 0 && positions.every((key) => key === "warehouse");
   const base = warehouseOnly ? NAV_SECTIONS.filter((section) => !WAREHOUSE_HIDDEN.has(section.key)) : NAV_SECTIONS;

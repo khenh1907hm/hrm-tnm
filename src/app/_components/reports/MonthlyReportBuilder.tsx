@@ -83,17 +83,18 @@ function EquipmentGrid(props: { month: string; rows: EquipmentRow[]; canEdit: bo
 }
 
 /** Các tab của trang Báo cáo hằng tháng theo thứ tự lập báo cáo họp tháng; tab cuối tổng hợp, xác nhận, xuất PowerPoint. */
+/** Theo đúng thứ tự trong file PowerPoint: bìa + I. Tổng quan → III. Nhân sự → IV.1–7 → V. Tiến độ → VI–VII. Kế hoạch → xác nhận, xuất. */
 export const STEPS: readonly { key: Part; label: string; sub: string }[] = [
-  { key: "site", label: "Báo cáo công trình", sub: "BGĐ kiểm tra · IV.7" },
-  { key: "tools", label: "Báo cáo thiết bị", sub: "Đo thiết bị điện · IV.3–4" },
+  { key: "profile", label: "Thông tin bìa, dự án", sub: "Bìa, tổng quan · I–II" },
   { key: "manpower", label: "Manpower Chart", sub: "Nhân lực · III" },
-  { key: "profile", label: "Thông tin dự án", sub: "Bìa, tổng quan · I" },
   { key: "equipment", label: "Xe nâng, giàn giáo", sub: "Theo ngày · IV.1–2" },
+  { key: "tools", label: "Báo cáo thiết bị", sub: "Đo thiết bị điện · IV.3–4" },
   { key: "battery", label: "Thiết bị pin", sub: `Tỷ lệ pin ≥ ${BATTERY_TARGET}% · IV.5` },
   { key: "training", label: "Huấn luyện", sub: "Kèm ảnh · IV.6" },
+  { key: "site", label: "Báo cáo công trình", sub: "BGĐ kiểm tra · IV.7" },
   { key: "progress", label: "Tiến độ", sub: "Tháng trước · V" },
   { key: "plan", label: "Kế hoạch, IWP", sub: "Tháng này · VI–VII" },
-  { key: "monthly", label: "Báo cáo tháng", sub: "Tổng hợp, xác nhận, xuất" },
+  { key: "monthly", label: "Báo cáo tháng", sub: "Xác nhận, xuất PowerPoint" },
 ];
 
 function Panel(props: { title: string; hint?: string; children: React.ReactNode }) {
@@ -107,15 +108,15 @@ function Panel(props: { title: string; hint?: string; children: React.ReactNode 
 }
 
 /** Chọn dự án + tháng báo cáo, dùng chung cho mọi tab; nút Lưu khi đang ở tab nhập của báo cáo tháng. */
-export function MonthlyPicker(props: { m: MonthlyState; showSave: boolean }) {
+export function MonthlyPicker(props: { m: MonthlyState; showSave: boolean; /** Trong một dự án: không chọn dự án khác. */ lockProject?: boolean }) {
   const { m } = props;
   if (m.projects === null) return <SkeletonTable rows={1} />;
   if (!m.projects.length) return <p className="muted">Chưa có dự án nào bạn xem được.</p>;
   const step = (delta: number) => m.pickMonth(addMonths(`${m.month}-01`, delta).slice(0, 7));
   return (
     <div className="pj-toolbar mr-picker">
-      <span className="muted">Báo cáo tháng của</span>
-      <select aria-label="Dự án" value={m.projectId} onChange={(event) => m.pickProject(event.target.value)}>{m.projects.map((item) => <option key={item.id} value={item.id}>{item.code} {item.name}</option>)}</select>
+      <span className="muted">{props.lockProject ? "Tháng báo cáo" : "Báo cáo tháng của"}</span>
+      {!props.lockProject && <select aria-label="Dự án" value={m.projectId} onChange={(event) => m.pickProject(event.target.value)}>{m.projects.map((item) => <option key={item.id} value={item.id}>{item.code} {item.name}</option>)}</select>}
       <span className="mp-month">
         <button type="button" className="button" aria-label="Tháng trước" onClick={() => step(-1)}><ChevronLeft size={15} aria-hidden="true" /></button>
         <input type="month" aria-label="Tháng báo cáo" value={m.month} onChange={(event) => m.pickMonth(event.target.value)} />

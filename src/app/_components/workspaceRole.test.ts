@@ -31,7 +31,8 @@ describe("workspaceRole", () => {
 
   it("khung giới hạn chỉ có các màn hình được phép", () => {
     for (const info of Object.values(LIMITED_ROLE_INFO)) {
-      expect([...info.nav].sort()).toEqual([...EMPLOYEE_VIEWS].sort());
+      // Báo cáo hằng tháng nằm trong dự án; đường dẫn cũ vẫn mở được (chuyển vào dự án) nhưng không còn trên menu
+      expect([...info.nav].sort()).toEqual(EMPLOYEE_VIEWS.filter((view) => view !== "monthlyReports").sort());
       expect(EMPLOYEE_VIEWS).toContain(info.home);
     }
   });

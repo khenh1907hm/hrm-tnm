@@ -18,6 +18,6 @@ export function isLimitedRole(role: ProfileRole): role is LimitedRole {
 
 /** Nhãn, trang mở đầu và thứ tự menu của khung giới hạn theo vai trò. */
 export const LIMITED_ROLE_INFO: Record<LimitedRole, { label: string; home: PageView; nav: readonly PageView[] }> = {
-  engineer: { label: "Kỹ sư", home: "approvals", nav: ["approvals", "purchases", "projectPurchases", "projects", "timesheet", "monthlyReports", "tools", "skills"] },
-  employee: { label: "Nhân viên", home: "approvals", nav: ["approvals", "purchases", "projectPurchases", "timesheet", "projects", "monthlyReports", "tools", "skills"] },
+  engineer: { label: "Kỹ sư", home: "approvals", nav: ["approvals", "purchases", "projectPurchases", "projects", "timesheet", "tools", "skills"] },
+  employee: { label: "Nhân viên", home: "approvals", nav: ["approvals", "purchases", "projectPurchases", "timesheet", "projects", "tools", "skills"] },
 };
