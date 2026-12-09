@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyDetails, type ManpowerDetail } from "../../../modules/projects/manpowerDetail";
 import type { ManpowerChart, ManpowerSetup } from "../../../modules/projects/manpowerChart";
 import {
-  emptyReport, monthNo, newToolsIn, partsDone, planFromManpower, previousMonth, progressFromManpower, reportFromPrevious, reportWarnings,
+  emptyReport, monthNo, projectPeriod, newToolsIn, partsDone, planFromManpower, previousMonth, progressFromManpower, reportFromPrevious, reportWarnings,
   type InputPart, type MonthlyProfile, type MonthlyReport,
 } from "../../../modules/projects/monthlyReport";
 import type { Inspection } from "../../../modules/inspections/types";
@@ -200,7 +200,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       setBusy("Đang tạo file PowerPoint…");
       const { buildMonthlyDeck, monthlyDeckFileName } = await import("../../../modules/projects/monthlyDeck");
       const bytes = await buildMonthlyDeck({
-        project: { code: project.code, name: project.name, customerName: project.customerName, pmName: ready.pmName },
+        project: { code: project.code, name: project.name, customerName: project.customerName, pmName: ready.pmName, ...projectPeriod(project) },
         profile, report, manpower: ready.manpower ? { chart: ready.manpower, actual: ready.actual } : null, orgChart,
         toolChecks: ready.toolChecks, inspections: ready.inspections, images, logos: { left, right }, today: today(),
       });

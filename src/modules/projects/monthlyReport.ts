@@ -13,9 +13,6 @@ export type MonthlyProfile = {
   coverSubtitle: string;
   /** Tên viết tắt nhà thầu chính dùng trong câu chữ (vd TVE). */
   clientShort: string;
-  /** Thời gian công trình, vd "10/2026" → "4/2027". */
-  startText: string;
-  endText: string;
   scope: string[];
   /** Ảnh mặt bằng tổng quan (đường dẫn trong kho monthly-report-photos). */
   sitePlan: string | null;
@@ -59,8 +56,18 @@ export const monthNo = (month: string) => Number(month.slice(5, 7));
 export const previousMonth = (month: string) => addMonths(`${month}-01`, -1).slice(0, 7);
 export const nextMonth = (month: string) => addMonths(`${month}-01`, 1).slice(0, 7);
 
+/** "2026-10-05" → "10/2026" (như mẫu báo cáo). */
+export const monthYear = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}/.test(iso) ? `${Number(iso.slice(5, 7))}/${iso.slice(0, 4)}` : "");
+/**
+ * Thời gian công trình lấy từ dữ liệu dự án (không nhập tay): bắt đầu = ngày bắt đầu thực tế (chưa có thì ngày dự kiến),
+ * kết thúc = ngày kết thúc thực tế (chưa có thì ngày dự kiến kết thúc).
+ */
+export function projectPeriod(project: { plannedStart: string; plannedEnd: string; actualStart: string | null; actualEnd: string | null }) {
+  return { start: monthYear(project.actualStart || project.plannedStart), end: monthYear(project.actualEnd || project.plannedEnd) };
+}
+
 export function emptyProfile(project: { name: string; customerName: string }): MonthlyProfile {
-  return { coverTitle: "SAFETY COMMITTEE", coverSubtitle: `${project.name.toUpperCase()} PROJECT`, clientShort: "TVE", startText: "", endText: "", scope: [], sitePlan: null };
+  return { coverTitle: "SAFETY COMMITTEE", coverSubtitle: `${project.name.toUpperCase()} PROJECT`, clientShort: "TVE", scope: [], sitePlan: null };
 }
 
 export function emptyReport(month: string, newId: () => string): MonthlyReport {
@@ -97,7 +104,6 @@ export function parseProfile(value: unknown, project: { name: string; customerNa
     coverTitle: text(raw.coverTitle, 200) || base.coverTitle,
     coverSubtitle: text(raw.coverSubtitle, 200) || base.coverSubtitle,
     clientShort: text(raw.clientShort, 40) || base.clientShort,
-    startText: text(raw.startText, 40), endText: text(raw.endText, 40),
     scope: Array.isArray(raw.scope) ? raw.scope.map((line) => text(line, 300)).filter((line) => line.trim()).slice(0, 30) : [],
     sitePlan: typeof raw.sitePlan === "string" && raw.sitePlan ? raw.sitePlan : null,
   };
@@ -135,7 +141,7 @@ function confirmedOf(value: unknown): MonthlyReport["confirmed"] {
 export type InputPart = "profile" | "equipment" | "battery" | "training" | "progress" | "plan";
 export function partsDone(report: MonthlyReport | null, profile: MonthlyProfile | null, profileSaved: boolean): Record<InputPart, boolean> {
   return {
-    profile: Boolean(profile && profileSaved && profile.scope.length && profile.startText),
+    profile: Boolean(profile && profileSaved && profile.scope.length),
     equipment: Boolean(report?.equipment.some((row) => row.count > 0 || Object.values(row.days).some((n) => n > 0))),
     battery: Boolean(report && batteryRatio(report.battery) !== null),
     training: Boolean(report?.trainings.some((item) => item.topic.trim())),

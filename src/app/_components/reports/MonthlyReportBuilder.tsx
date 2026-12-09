@@ -4,7 +4,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Copy, ImagePlus, 
 import { addMonths } from "../../../lib/dates";
 import { monthDays } from "../../../modules/projects/manpowerChart";
 import {
-  BATTERY_TARGET, EQUIPMENT_LABEL, MAX_PHOTOS, batteryRatio, equipmentOn, percentText, progressFromManpower, planFromManpower, rowRatio,
+  BATTERY_TARGET, EQUIPMENT_LABEL, MAX_PHOTOS, batteryRatio, equipmentOn, percentText, progressFromManpower, planFromManpower, projectPeriod, rowRatio,
   type EquipmentKind, type EquipmentRow, type InputPart,
 } from "../../../modules/projects/monthlyReport";
 import { SkeletonTable } from "../Skeleton";
@@ -151,14 +151,16 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart }) {
   const { ready, profile, report, canEdit, urls, upload, edit, editProfile, mNo, pNo, P, month } = m;
   if (!ready || !profile) return <section className="panel pj-section"><SkeletonTable rows={5} /></section>;
 
+  const period = m.project ? projectPeriod(m.project) : { start: "", end: "" };
   if (part === "profile") return (
-    <Panel title="I. Thông tin chung của dự án" hint="Khai một lần, dùng cho mọi tháng: bìa, I. Tổng quan dự án, thời gian công trình.">
+    <Panel title="I. Thông tin chung của dự án" hint="Khai một lần, dùng cho mọi tháng: bìa, I. Tổng quan dự án. Thời gian công trình tự lấy từ ngày của dự án.">
       <div className="mr-grid">
         <label className="field"><span>Tiêu đề bìa</span><input value={profile.coverTitle} maxLength={120} readOnly={!canEdit} onChange={(event) => editProfile({ coverTitle: event.target.value })} /></label>
         <label className="field"><span>Dòng dưới tiêu đề</span><input value={profile.coverSubtitle} maxLength={120} readOnly={!canEdit} onChange={(event) => editProfile({ coverSubtitle: event.target.value })} /></label>
         <label className="field"><span>Tên viết tắt nhà thầu chính</span><input value={profile.clientShort} maxLength={30} placeholder="TVE" readOnly={!canEdit} onChange={(event) => editProfile({ clientShort: event.target.value })} /></label>
-        <label className="field"><span>Công trình bắt đầu từ</span><input value={profile.startText} maxLength={30} placeholder="10/2026" readOnly={!canEdit} onChange={(event) => editProfile({ startText: event.target.value })} /></label>
-        <label className="field"><span>Dự kiến kết thúc</span><input value={profile.endText} maxLength={30} placeholder="4/2027" readOnly={!canEdit} onChange={(event) => editProfile({ endText: event.target.value })} /></label>
+        <div className="field"><span>Thời gian công trình (lấy từ dự án)</span>
+          <p className="mr-period">{period.start || "—"} → {period.end || "—"} <small className="muted">Sửa ngày bắt đầu / kết thúc ở thông tin dự án.</small></p>
+        </div>
       </div>
       <label className="field"><span>Phạm vi công việc của TNM (mỗi dòng một mục)</span>
         <textarea rows={4} value={profile.scope.join("\n")} readOnly={!canEdit} onChange={(event) => editProfile({ scope: event.target.value.split("\n").slice(0, 30) })} onBlur={() => editProfile({ scope: profile.scope.map((line) => line.trim()).filter(Boolean) })} />
@@ -278,7 +280,7 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
   if (!ready || !profile || !done) return <section className="panel pj-section"><SkeletonTable rows={6} /></section>;
   const ratio = report ? batteryRatio(report.battery) : null;
   const rows: { section: string; part: Part | null; ok: boolean; detail: string }[] = [
-    { section: "I. Tổng quan dự án", part: "profile", ok: done.profile, detail: done.profile ? `${profile.scope.length} mục phạm vi${profile.sitePlan ? ", có ảnh mặt bằng" : ", chưa có ảnh mặt bằng"}` : "Chưa khai thời gian công trình / phạm vi công việc" },
+    { section: "I. Tổng quan dự án", part: "profile", ok: done.profile, detail: done.profile ? `${profile.scope.length} mục phạm vi${profile.sitePlan ? ", có ảnh mặt bằng" : ", chưa có ảnh mặt bằng"}` : "Chưa khai phạm vi công việc" },
     { section: "II. Sơ đồ tổ chức", part: null, ok: Boolean(ready.orgChart), detail: ready.orgChart ? "Lấy từ dự án (kèm chữ ký, mộc)" : "Chưa lưu: mục Sơ đồ & thành viên của dự án" },
     { section: `III. Manpower Chart tháng ${mNo}`, part: "manpower", ok: done.manpower, detail: ready.manpower?.areas.length ? `${ready.manpower.areas.length} khu vực` : "Chưa lập" },
     { section: `IV.1–2 Xe nâng, giàn giáo tháng ${mNo}`, part: "equipment", ok: done.equipment, detail: report ? report.equipment.filter((row) => row.count > 0 || Object.keys(row.days).length).map((row) => `${row.label} ${row.count}`).join(", ") || "Chưa nhập số lượng" : "Chưa lập báo cáo" },

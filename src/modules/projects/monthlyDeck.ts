@@ -16,7 +16,8 @@ import { ITEM_KEYS, type ToolCheck } from "./toolCheck";
 /** Ảnh đã tải: data URL và kích thước (để giữ tỷ lệ). */
 export type DeckImage = { data: string; width: number; height: number };
 export type DeckInput = {
-  project: { code: string; name: string; customerName: string; pmName: string };
+  /** start / end: thời gian công trình "10/2026" lấy từ ngày của dự án (projectPeriod). */
+  project: { code: string; name: string; customerName: string; pmName: string; start: string; end: string };
   profile: MonthlyProfile;
   report: MonthlyReport;
   /** Manpower Chart tháng báo cáo (đã gộp detail) và số người thực tế theo Báo cáo ngày. */
@@ -130,7 +131,7 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
 
   // ── II. Sơ đồ tổ chức ──
   {
-    const period = profile.startText || profile.endText ? `(Công trình bắt đầu từ: ${profile.startText || "…"} dự kiến đến ${profile.endText || "…"} là kết thúc công trình).` : "";
+    const period = input.project.start || input.project.end ? `(Công trình bắt đầu từ: ${input.project.start || "…"} dự kiến đến ${input.project.end || "…"} là kết thúc công trình).` : "";
     const s = slide("II. SƠ ĐỒ TỔ CHỨC", period);
     if (input.orgChart) s.addImage({ data: raw(input.orgChart), ...fit(input.orgChart, { x: 0.3, y: 0.5, w: W - 0.6, h: H - 0.7 }) });
     else para(s, "Chưa có sơ đồ tổ chức đã lưu của dự án (mục Sơ đồ & thành viên).", { x: 0.6, y: 1, w: 8.8, h: 1 }, 14, "7F7F7F");

@@ -5,7 +5,7 @@ import { newArea, type ManpowerChart } from "./manpowerChart";
 import { buildMonthlyDeck, monthlyDeckFileName, type DeckImage } from "./monthlyDeck";
 import {
   batteryRatio, emptyProfile, emptyReport, equipmentOn, newToolsIn, nextMonth, parseProfile, parseReport, percentText,
-  planFromManpower, previousMonth, progressFromManpower, reportFromPrevious, reportWarnings, partsDone,
+  planFromManpower, previousMonth, progressFromManpower, projectPeriod, reportFromPrevious, reportWarnings, partsDone,
 } from "./monthlyReport";
 import type { ToolCheck } from "./toolCheck";
 
@@ -82,7 +82,7 @@ describe("báo cáo họp tháng", () => {
   it("trạng thái từng tab và xác nhận", () => {
     const report = emptyReport("2026-11", () => "x");
     expect(partsDone(null, null, false)).toEqual({ profile: false, equipment: false, battery: false, training: false, progress: false, plan: false });
-    const profile = { ...emptyProfile({ name: "Mega", customerName: "TVE" }), scope: ["BMS"], startText: "10/2026" };
+    const profile = { ...emptyProfile({ name: "Mega", customerName: "TVE" }), scope: ["BMS"] };
     const filled = { ...report, equipment: report.equipment.map((row, index) => (index ? row : { ...row, count: 2 })), battery: [{ id: "b", name: "Khoan", electric: 1, battery: 4 }], trainings: [{ id: "t", date: "2026-10-05", topic: "An toàn điện", attendees: 10, photos: [] }] };
     expect(partsDone(filled, profile, true)).toEqual({ profile: true, equipment: true, battery: true, training: true, progress: false, plan: false });
     expect(partsDone(filled, profile, false).profile).toBe(false);
@@ -101,7 +101,7 @@ describe("báo cáo họp tháng", () => {
     report.battery[0] = { ...report.battery[0]!, electric: 2, battery: 10 };
     const inspection = { checkDate: "2026-11-15", reporterName: "Nguyễn Gia Luân", items: [{ beforePhoto: "i/1.jpg", afterPhoto: null }] } as unknown as Inspection;
     const bytes = await buildMonthlyDeck({
-      project: { code: "MEGA", name: "MEGA BMS", customerName: "Taikisha", pmName: "Minh" },
+      project: { code: "MEGA", name: "MEGA BMS", customerName: "Taikisha", pmName: "Minh", ...projectPeriod({ plannedStart: "2026-10-01", plannedEnd: "2027-04-30", actualStart: null, actualEnd: null }) },
       profile: { ...emptyProfile(project), scope: ["Lắp đặt hệ thống BMS"], sitePlan: "m/site.jpg" },
       report,
       manpower: { chart, actual: { 1: 5, 2: 6 } },
@@ -117,8 +117,16 @@ describe("báo cáo họp tháng", () => {
     // bìa, I, II, III (bảng + biểu đồ chung hoặc 2 trang), IV, IV.1, IV.2, IV.3, IV.4 (bảng + ảnh), IV.5, IV.6, IV.7, V, VI, VI.2, VII
     expect(slides.length).toBeGreaterThanOrEqual(17);
     const all = (await Promise.all(slides.map((name) => zip.file(name)!.async("string")))).join("\n");
-    for (const text of ["TỔNG QUAN DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", "KẾ HOẠCH NHÂN SỰ THÁNG 12", "IV.5", "83.33%", "TIẾN ĐỘ CÔNG VIỆC THÁNG 11", "LÀM IWP THÁNG 12", "Nguyễn Gia Luân"]) expect(all).toContain(text);
+    for (const text of ["TỔNG QUAN DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", "KẾ HOẠCH NHÂN SỰ THÁNG 12", "IV.5", "83.33%", "TIẾN ĐỘ CÔNG VIỆC THÁNG 11", "LÀM IWP THÁNG 12", "Nguyễn Gia Luân", "bắt đầu từ: 10/2026 dự kiến đến 4/2027"]) expect(all).toContain(text);
     expect(Object.keys(zip.files).some((name) => name.startsWith("ppt/charts/"))).toBe(true);
     expect(monthlyDeckFileName("2026-12", "MEGA", "x")).toBe("20261201 - MEGA - Báo cáo họp tháng Thiên Nhật Minh (T 12)");
+  });
+});
+
+describe("thời gian công trình lấy từ dự án", () => {
+  it("ưu tiên ngày thực tế, chưa có thì ngày dự kiến", () => {
+    expect(projectPeriod({ plannedStart: "2026-10-01", plannedEnd: "2027-04-30", actualStart: null, actualEnd: null })).toEqual({ start: "10/2026", end: "4/2027" });
+    expect(projectPeriod({ plannedStart: "2026-10-01", plannedEnd: "2027-04-30", actualStart: "2026-11-03", actualEnd: "2027-05-20" })).toEqual({ start: "11/2026", end: "5/2027" });
+    expect(projectPeriod({ plannedStart: "", plannedEnd: "", actualStart: null, actualEnd: null })).toEqual({ start: "", end: "" });
   });
 });
