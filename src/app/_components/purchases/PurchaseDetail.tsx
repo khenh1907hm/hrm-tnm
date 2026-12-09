@@ -1,6 +1,6 @@
 "use client";
 import { SkeletonPage } from "../Skeleton";
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AsideSlotContext } from "../projects/asideSlot";
 import { ArrowLeft, CalendarClock, Check, FileSignature, FolderCheck, PackageCheck, Pencil, Printer, Send, Truck, Warehouse, X } from "lucide-react";
@@ -20,7 +20,8 @@ import { errorMessage, moneyInput, parseMoney, projectText } from "../projects/p
 import { PurchaseFormModal } from "./PurchaseFormModal";
 import { ApprovalChain } from "./ApprovalChain";
 import { FormExportButtons, PoBundleButton } from "./FormExport";
-import { listAttachments } from "./purchaseFiles";
+import { listAttachments, purchaseFiles, type Attachment } from "./purchaseFiles";
+import { SavedAttachments } from "./AttachmentsField";
 import { deliveryText } from "../../../modules/purchases/delivery";
 import { MaterialRequestsPanel } from "../projects/MaterialsTab";
 import { AmendmentHistory, printAmendment, ScheduleTable, TermsEditor } from "./PaymentTerms";
@@ -29,7 +30,7 @@ import { AMENDMENT_REASON_LABELS, installmentRows, nextInstallment, scheduleText
 export const STATUS_TONE: Record<PurchaseOrder["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad", ordered: "warn", received: "ok", completed: "ok", cancelled: "" };
 /** Tiêu đề khung thao tác đang mở ở cuối đơn. */
 const PANEL_TITLES = { order: "Đặt hàng", payment: "Đề nghị thanh toán", track: "Cập nhật theo dõi giao hàng", receive: "Nhận hàng, kiểm đếm", issuePo: "Phát hành PO",
-  stockIn: "Nhập kho", reschedule: "Đổi hạn / chia đợt thanh toán", amend: "Phụ lục PO: đổi thanh toán" } as const;
+  stockIn: "Nhập kho", docs: "Đã thu đủ chứng từ", reschedule: "Đổi hạn / chia đợt thanh toán", amend: "Phụ lục PO: đổi thanh toán" } as const;
 const PAY_TONE: Record<PurchasePayment["status"], string> = { requested: "warn", approved: "warn", paid: "ok", rejected: "bad" };
 const dateTime = (iso: string) => new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const dmy = (date: string | null) => date ? date.split("-").reverse().join("/") : "—";
@@ -41,7 +42,7 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
   const [payments, setPayments] = useState<PurchasePayment[]>([]);
   const [events, setEvents] = useState<PurchaseEvent[]>([]);
   const [editing, setEditing] = useState(false);
-  const [panel, setPanel] = useState<"order" | "payment" | "track" | "receive" | "issuePo" | "stockIn" | "reschedule" | "amend" | null>(null);
+  const [panel, setPanel] = useState<"order" | "payment" | "track" | "receive" | "issuePo" | "stockIn" | "docs" | "reschedule" | "amend" | null>(null);
   const [amendments, setAmendments] = useState<PurchaseAmendment[]>([]);
   /** Khoản chi đang mở khung Thực hiện chi / Từ chối (thay hộp hỏi của trình duyệt). */
   const [payDecision, setPayDecision] = useState<{ paymentId: string; mode: "pay" | "reject" } | null>(null);
@@ -298,8 +299,9 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
           {panel === "payment" && <PaymentPanel kinds={requestKinds} order={order} payments={payments} remaining={Math.max(0, summary.remaining - summary.pending)} onCancel={() => setPanel(null)}
             onSubmit={(input) => act(async () => { await store.requestPayment(order.id, input); setChainKey((value) => value + 1); }, `Đã gửi đề nghị ${PAYMENT_KIND_LABELS[input.kind].toLowerCase()} ${order.usesChain ? "đi ký duyệt" : "cho sếp duyệt"}.`)} />}
           {panel === "track" && <TrackPanel expected={order.expectedDelivery} onCancel={() => setPanel(null)} onSubmit={(note, expected) => act(() => store.track(order.id, note, expected), "Đã cập nhật theo dõi.")} />}
-          {panel === "receive" && <ReceivePanel order={order} onCancel={() => setPanel(null)} onSubmit={(lines, note, record) => act(() => store.receive(order.id, lines, note, record), "Đã ghi nhận hàng và kết quả kiểm tra.")} />}
-          {panel === "stockIn" && <StockInPanel order={order} onCancel={() => setPanel(null)} onSubmit={(receiptNo, location, note) => act(() => store.stockIn(order.id, receiptNo, location, note), order.docsCollectedAt ? "Đã nhập kho." : "Đã nhập kho. Tiếp theo: thu thập chứng từ để thanh toán.")} />}
+          {panel === "receive" && <ReceivePanel order={order} setNotice={setNotice} onCancel={() => setPanel(null)} onSubmit={(lines, note, record) => act(() => store.receive(order.id, lines, note, record), "Đã ghi nhận hàng và kết quả kiểm tra.")} />}
+          {panel === "stockIn" && <StockInPanel order={order} setNotice={setNotice} onCancel={() => setPanel(null)} onSubmit={(receiptNo, location, note) => act(() => store.stockIn(order.id, receiptNo, location, note), order.docsCollectedAt ? "Đã nhập kho." : "Đã nhập kho. Tiếp theo: thu thập chứng từ để thanh toán.")} />}
+          {panel === "docs" && <DocsPanel order={order} setNotice={setNotice} onCancel={() => setPanel(null)} onSubmit={(note) => act(() => store.collectDocs(order.id, note), "Đã ghi nhận đủ chứng từ. Đề nghị thanh toán phần còn lại (nếu còn).")} />}
           </div>}
           <div className="po-actionbar" role="toolbar" aria-label="Thao tác với đơn hàng">
             {actions.has("track") && dueDays !== null && dueDays <= 3 && <button type="button" className="button" onClick={() => { const note = window.prompt("Đã nhắc NCC. Ghi chú (NCC hẹn giao ngày nào, người liên hệ…):", ""); if (note !== null) void act(() => store.track(order.id, `Đã nhắc NCC giao hàng${note.trim() ? `: ${note.trim()}` : ""}`, null), "Đã ghi lại việc nhắc NCC."); }}>Đã nhắc NCC</button>}
@@ -313,7 +315,7 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
             {requestKinds.length > 0 && <button type="button" className="button" onClick={() => openPanel("payment")}>Đề nghị {requestKinds.map((kind) => PAYMENT_KIND_LABELS[kind].toLowerCase()).join(" / ")}</button>}
             {actions.has("receive") && order.status !== "received" && <button type="button" className="button primary" onClick={() => openPanel("receive")}><PackageCheck className="ico" size={16} aria-hidden="true" /> Nhận hàng, kiểm đếm</button>}
             {actions.has("stockIn") && <button type="button" className="button primary" onClick={() => openPanel("stockIn")}><Warehouse className="ico" size={16} aria-hidden="true" /> Nhập kho</button>}
-            {actions.has("collectDocs") && <button type="button" className={`button ${order.stockedAt ? "primary" : ""}`} title={order.stockedAt ? undefined : "NCC gửi chứng từ trước thì ghi nhận luôn, không cần chờ nhập kho"} onClick={() => { const note = window.prompt("Đã thu đủ chứng từ. Ghi chú (vd: HĐ GTGT số…, BBGN, phiếu nhập kho, CO/CQ):", ""); if (note !== null) void act(() => store.collectDocs(order.id, note), "Đã ghi nhận đủ chứng từ. Đề nghị thanh toán phần còn lại (nếu còn)."); }}><FolderCheck className="ico" size={16} aria-hidden="true" /> Đã thu đủ chứng từ{order.stockedAt ? "" : " (trước)"}</button>}
+            {actions.has("collectDocs") && <button type="button" className={`button ${order.stockedAt ? "primary" : ""}`} title={order.stockedAt ? undefined : "NCC gửi chứng từ trước thì ghi nhận luôn, không cần chờ nhập kho"} onClick={() => openPanel("docs")}><FolderCheck className="ico" size={16} aria-hidden="true" /> Đã thu đủ chứng từ{order.stockedAt ? "" : " (trước)"}</button>}
             {actions.has("complete") && <button type="button" className="button primary" onClick={() => void act(() => store.complete(order.id, ""), order.kind === "project" ? "Đã hoàn tất. Tiền thực nhận đã ghi vào chi phí vật tư của dự án." : "Đã hoàn tất đơn hàng.")}><Check className="ico" size={16} aria-hidden="true" /> Hoàn tất đơn (Thành công)</button>}
             {hasMore && (
               <details className="po-more" onClick={(event) => { if ((event.target as HTMLElement).closest(".po-more-menu button")) event.currentTarget.removeAttribute("open"); }}>
@@ -431,7 +433,20 @@ function IssuePoPanel(props: { order: PurchaseOrder; onCancel: () => void; onSub
   );
 }
 
-function ReceivePanel(props: { order: PurchaseOrder; onCancel: () => void; onSubmit: (lines: { id: string; receivedQty: number; acceptedQty: number; note: string }[], note: string, record: ReceiptRecord) => Promise<void> }) {
+/**
+ * Tệp bằng chứng bắt buộc của một bước (nhận hàng, nhập kho, thu chứng từ): tải lên thẳng vào đơn, báo số tệp đã có
+ * để khóa nút xác nhận khi chưa có tệp. Máy chủ cũng chặn (PO_RECEIVE / STOCK / DOCS_PROOF_REQUIRED).
+ */
+function ProofFiles(props: { orderId: string; kind: "delivery" | "stock" | "docs"; label: string; setNotice: Notify; onCount: (count: number) => void }) {
+  const { kind, label, onCount } = props;
+  const kinds = useMemo(() => [{ kind, label, required: true }], [kind, label]);
+  const changed = useCallback((items: Attachment[]) => onCount(items.filter((item) => item.kind === kind).length), [kind, onCount]);
+  return <SavedAttachments parentId={props.orderId} api={purchaseFiles} kinds={kinds} editable requireSigned onlyKinds setNotice={props.setNotice} onChanged={changed}
+    missingText="Chưa có tệp: chụp ảnh hoặc tải lên ít nhất một tệp" />;
+}
+
+function ReceivePanel(props: { order: PurchaseOrder; setNotice: Notify; onCancel: () => void; onSubmit: (lines: { id: string; receivedQty: number; acceptedQty: number; note: string }[], note: string, record: ReceiptRecord) => Promise<void> }) {
+  const [proofs, setProofs] = useState(0);
   const [recordNo, setRecordNo] = useState("");
   const [signedByBoth, setSignedByBoth] = useState(false);
   const needsRecord = props.order.usesChain;
@@ -460,13 +475,15 @@ function ReceivePanel(props: { order: PurchaseOrder; onCancel: () => void; onSub
         <label className="field"><span>Số biên bản giao nhận{needsRecord ? " *" : ""}</span><input value={recordNo} placeholder="vd: BBGN-0012" onChange={(event) => setRecordNo(event.target.value)} /></label>
         <label className="po-term"><input type="checkbox" checked={signedByBoth} onChange={(event) => setSignedByBoth(event.target.checked)} /><span><b>Biên bản đã có chữ ký của cả hai bên</b><small>Rủi ro hàng hóa chỉ chuyển sang bên mua khi có xác nhận bằng văn bản của cả hai bên (điều khoản PO).</small></span></label>
       </div>
-      <div className="button-row"><button type="button" className="button" onClick={props.onCancel}>Hủy</button><button type="button" className="button primary" disabled={needsRecord && (!recordNo.trim() || !signedByBoth)} onClick={() => void props.onSubmit(lines, note, { recordNo, signedByBoth })}>Lưu kết quả nhận hàng</button></div>
+      <ProofFiles orderId={props.order.id} kind="delivery" label="Bằng chứng nhận hàng: biên bản giao nhận, ảnh hàng nhận" setNotice={props.setNotice} onCount={setProofs} />
+      <div className="button-row"><button type="button" className="button" onClick={props.onCancel}>Hủy</button><button type="button" className="button primary" disabled={!proofs || (needsRecord && (!recordNo.trim() || !signedByBoth))} title={proofs ? undefined : "Cần ít nhất một tệp bằng chứng"} onClick={() => void props.onSubmit(lines, note, { recordNo, signedByBoth })}>Lưu kết quả nhận hàng</button></div>
     </div>
   );
 }
 
 /** Nhập kho sau khi nhận hàng, kiểm đếm: số phiếu nhập kho (để trống thì tự cấp), vị trí kho; số lượng nhập = số đạt. */
-function StockInPanel(props: { order: PurchaseOrder; onCancel: () => void; onSubmit: (receiptNo: string, location: string, note: string) => Promise<void> }) {
+function StockInPanel(props: { order: PurchaseOrder; setNotice: Notify; onCancel: () => void; onSubmit: (receiptNo: string, location: string, note: string) => Promise<void> }) {
+  const [proofs, setProofs] = useState(0);
   const [receiptNo, setReceiptNo] = useState("");
   const [location, setLocation] = useState("");
   const [note, setNote] = useState("");
@@ -499,7 +516,23 @@ function StockInPanel(props: { order: PurchaseOrder; onCancel: () => void; onSub
         <label className="field"><span>Ghi chú</span><input value={note} placeholder="vd: Người giao, người nhận kho" onChange={(event) => setNote(event.target.value)} /></label>
       </div>
       <small className="muted">Số lượng nhập kho lấy theo số đạt ở bước Nhận hàng, kiểm đếm. Sai số lượng thì sửa Nhận hàng trước, nhập kho xong không sửa được.</small>
-      <div className="button-row"><button type="button" className="button" onClick={props.onCancel}>Hủy</button><button type="button" className="button primary" disabled={busy} onClick={() => { setBusy(true); void props.onSubmit(receiptNo, location, note).finally(() => setBusy(false)); }}>Xác nhận nhập kho</button></div>
+      <ProofFiles orderId={props.order.id} kind="stock" label="Bằng chứng nhập kho: phiếu nhập kho, ảnh hàng trong kho" setNotice={props.setNotice} onCount={setProofs} />
+      <div className="button-row"><button type="button" className="button" onClick={props.onCancel}>Hủy</button><button type="button" className="button primary" disabled={busy || !proofs} title={proofs ? undefined : "Cần ít nhất một tệp bằng chứng"} onClick={() => { setBusy(true); void props.onSubmit(receiptNo, location, note).finally(() => setBusy(false)); }}>Xác nhận nhập kho</button></div>
+    </div>
+  );
+}
+
+/** Đã thu đủ chứng từ: bắt buộc có ít nhất một tệp hóa đơn / chứng từ; ghi chú số hóa đơn, BBGN… */
+function DocsPanel(props: { order: PurchaseOrder; setNotice: Notify; onCancel: () => void; onSubmit: (note: string) => Promise<void> }) {
+  const [proofs, setProofs] = useState(0);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="pj-page">
+      <ProofFiles orderId={props.order.id} kind="docs" label="Hóa đơn GTGT, chứng từ giao hàng" setNotice={props.setNotice} onCount={setProofs} />
+      <label className="field"><span>Ghi chú</span><input value={note} placeholder="vd: HĐ GTGT số…, BBGN, phiếu nhập kho, CO/CQ" onChange={(event) => setNote(event.target.value)} /></label>
+      {!props.order.stockedAt && <small className="muted">NCC gửi chứng từ trước thì ghi nhận luôn, không cần chờ nhập kho.</small>}
+      <div className="button-row"><button type="button" className="button" onClick={props.onCancel}>Hủy</button><button type="button" className="button primary" disabled={busy || !proofs} title={proofs ? undefined : "Cần ít nhất một tệp chứng từ"} onClick={() => { setBusy(true); void props.onSubmit(note).finally(() => setBusy(false)); }}>Xác nhận đã thu đủ chứng từ</button></div>
     </div>
   );
 }

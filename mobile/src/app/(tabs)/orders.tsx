@@ -40,19 +40,14 @@ function Check({ on, label, onPress }: { on: boolean; label: string; onPress: ()
   );
 }
 
-function DocsForm({ order, canCollect, run }: { order: TaskOrder; canCollect: boolean; run: Run }) {
+/** Chụp ảnh / chọn ảnh, PDF rồi tải lên một loại tệp của đơn (dùng chung cho chứng từ, nhận hàng, nhập kho). */
+function useUploader(orderId: string, kind: string, onDone: () => void) {
   const toast = useToast();
-  const [kind, setKind] = useState<string>("quality");
-  const [files, setFiles] = useState<OrderFile[] | null>(null);
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const reload = useCallback(() => { void loadFiles(order.id).then(setFiles, () => setFiles([])); }, [order.id]);
-  useEffect(reload, [reload]);
-  const countOf = (key: string) => files?.filter((f) => f.kind === key).length ?? 0;
   const send = async (work: () => Promise<number>) => {
     try {
       const count = await work();
-      if (count) { toast(`Đã tải lên ${count} tệp.`, "ok"); reload(); }
+      if (count) { toast(`Đã tải lên ${count} tệp.`, "ok"); onDone(); }
     } catch (error) { toast(errorText(error), "err"); } finally { setBusy(null); }
   };
   const photos = (source: "camera" | "library") => send(async () => {
@@ -64,7 +59,7 @@ function DocsForm({ order, canCollect, run }: { order: TaskOrder; canCollect: bo
     if (result.canceled) return 0;
     for (const [index, asset] of result.assets.entries()) {
       setBusy(`Đang tải ${index + 1}/${result.assets.length}…`);
-      await uploadPhoto(order.id, kind, asset, index);
+      await uploadPhoto(orderId, kind, asset, index);
     }
     return result.assets.length;
   });
@@ -72,10 +67,55 @@ function DocsForm({ order, canCollect, run }: { order: TaskOrder; canCollect: bo
     const picked = await pickFiles();
     for (const [index, file] of picked.entries()) {
       setBusy(`Đang tải ${index + 1}/${picked.length}…`);
-      await uploadFile(order.id, kind, file);
+      await uploadFile(orderId, kind, file);
     }
     return picked.length;
   });
+  return { busy, photos, documents };
+}
+
+function UploadButtons({ busy, photos, documents }: ReturnType<typeof useUploader>) {
+  return busy ? <Text style={styles.note}>{busy}</Text> : (
+    <View style={styles.row}>
+      <View style={{ flex: 1 }}><SecondaryButton label="Chụp ảnh" onPress={() => void photos("camera")} /></View>
+      <View style={{ flex: 1 }}><SecondaryButton label={canPickFiles ? "Ảnh / PDF" : "Chọn ảnh"} onPress={() => void (canPickFiles ? documents() : photos("library"))} /></View>
+    </View>
+  );
+}
+
+function FileLinks({ files }: { files: readonly OrderFile[] }) {
+  return <>{files.map((f) => (
+    <Pressable key={f.id} onPress={() => { if (f.url) void Linking.openURL(f.url); }} accessibilityRole="link"><Text style={styles.file} numberOfLines={1}>📄 {f.name}</Text></Pressable>
+  ))}</>;
+}
+
+/** Tệp bằng chứng bắt buộc của một bước (nhận hàng: delivery, nhập kho: stock): chụp hoặc tải lên, báo số tệp đã có. */
+function ProofFiles({ orderId, kind, label, onCount }: { orderId: string; kind: string; label: string; onCount: (count: number) => void }) {
+  const [files, setFiles] = useState<OrderFile[] | null>(null);
+  const reload = useCallback(() => { void loadFiles(orderId, [kind]).then(setFiles, () => setFiles([])); }, [orderId, kind]);
+  useEffect(reload, [reload]);
+  useEffect(() => { onCount(files?.length ?? 0); }, [files, onCount]);
+  const uploader = useUploader(orderId, kind, reload);
+  return (
+    <View style={styles.proof}>
+      <Text style={styles.itemName}>{label} <Text style={styles.required}>(bắt buộc)</Text></Text>
+      {files === null ? <Text style={styles.note}>Đang tải tệp…</Text>
+        : files.length ? <FileLinks files={files} />
+          : <Text style={[styles.note, { color: colors.warn }]}>Chưa có tệp: chụp ảnh hoặc tải lên ít nhất một tệp.</Text>}
+      <UploadButtons {...uploader} />
+    </View>
+  );
+}
+
+function DocsForm({ order, canCollect, run }: { order: TaskOrder; canCollect: boolean; run: Run }) {
+  const toast = useToast();
+  const [kind, setKind] = useState<string>("docs");
+  const [files, setFiles] = useState<OrderFile[] | null>(null);
+  const [note, setNote] = useState("");
+  const reload = useCallback(() => { void loadFiles(order.id).then(setFiles, () => setFiles([])); }, [order.id]);
+  useEffect(reload, [reload]);
+  const countOf = (key: string) => files?.filter((f) => f.kind === key).length ?? 0;
+  const uploader = useUploader(order.id, kind, reload);
   return (
     <View style={styles.form}>
       <View style={styles.chips}>{FILE_KINDS.map((item) => (
@@ -83,21 +123,18 @@ function DocsForm({ order, canCollect, run }: { order: TaskOrder; canCollect: bo
           <Text style={[styles.chipText, kind === item.kind && styles.chipTextOn]}>{item.label} ({countOf(item.kind)})</Text>
         </Pressable>
       ))}</View>
-      {files?.filter((f) => f.kind === kind).map((f) => (
-        <Pressable key={f.id} onPress={() => { if (f.url) void Linking.openURL(f.url); }} accessibilityRole="link"><Text style={styles.file} numberOfLines={1}>📄 {f.name}</Text></Pressable>
-      ))}
-      {busy ? <Text style={styles.note}>{busy}</Text> : (
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}><SecondaryButton label="Chụp ảnh" onPress={() => void photos("camera")} /></View>
-          <View style={{ flex: 1 }}><SecondaryButton label={canPickFiles ? "Ảnh / PDF" : "Chọn ảnh"} onPress={() => void (canPickFiles ? documents() : photos("library"))} /></View>
-        </View>
-      )}
+      <FileLinks files={files?.filter((f) => f.kind === kind) ?? []} />
+      <UploadButtons {...uploader} />
       {canCollect ? <>
         <TextField label="Ghi chú chứng từ" value={note} onChange={setNote} placeholder="vd: HĐ GTGT số…, CO/CQ, BBGN" />
-        <GradientButton label="Đã thu đủ chứng từ" onPress={() => run({
-          title: "Đã thu đủ chứng từ?", confirm: "Xác nhận đủ", done: "Đã ghi nhận đủ chứng từ.", work: () => collectDocs(order.id, note),
-          lines: [{ label: "Đơn", value: order.code }, { label: "CO/CQ, QA/QC", value: `${countOf("quality")} tệp` }, { label: "Hóa đơn, chứng từ", value: `${countOf("docs")} tệp` }],
-        })} />
+        {!countOf("docs") && <Text style={[styles.note, { color: colors.warn }]}>Bắt buộc: chụp hoặc tải lên ít nhất một tệp ở mục “Hóa đơn, chứng từ”.</Text>}
+        <GradientButton label="Đã thu đủ chứng từ" onPress={() => {
+          if (!countOf("docs")) { toast("Chụp hoặc tải lên ít nhất một hóa đơn / chứng từ trước.", "err"); return; }
+          run({
+            title: "Đã thu đủ chứng từ?", confirm: "Xác nhận đủ", done: "Đã ghi nhận đủ chứng từ.", work: () => collectDocs(order.id, note),
+            lines: [{ label: "Đơn", value: order.code }, { label: "CO/CQ, QA/QC", value: `${countOf("quality")} tệp` }, { label: "Hóa đơn, chứng từ", value: `${countOf("docs")} tệp` }],
+          });
+        }} />
       </> : <Text style={styles.note}>{order.docsDone ? "Đơn đã thu đủ chứng từ." : "Tải tệp NCC gửi; người lập đơn sẽ bấm “Đã thu đủ chứng từ”."}</Text>}
     </View>
   );
@@ -109,7 +146,9 @@ function ReceiveForm({ order, run }: { order: TaskOrder; run: Run }) {
   const [recordNo, setRecordNo] = useState("");
   const [signed, setSigned] = useState(false);
   const [note, setNote] = useState("");
+  const [proofs, setProofs] = useState(0);
   const submit = () => {
+    if (!proofs) { toast("Chụp hoặc tải lên ít nhất một ảnh biên bản giao nhận / hàng nhận trước.", "err"); return; }
     if (order.usesChain && (!recordNo.trim() || !signed)) { toast("Nhập số biên bản giao nhận và tick hai bên đã ký.", "err"); return; }
     const lines = order.items.map((i) => ({ id: i.id, qty: qty[i.id]?.got ?? 0, accepted: Math.min(qty[i.id]?.ok ?? 0, qty[i.id]?.got ?? 0) }));
     const off = order.items.filter((i, index) => lines[index]!.accepted !== i.quantity).length;
@@ -134,12 +173,15 @@ function ReceiveForm({ order, run }: { order: TaskOrder; run: Run }) {
       <TextField label={`Số biên bản giao nhận${order.usesChain ? " (bắt buộc)" : ""}`} value={recordNo} onChange={setRecordNo} placeholder="vd: BBGN-01" />
       <Check on={signed} label="Biên bản đã có chữ ký hai bên" onPress={() => setSigned(!signed)} />
       <TextField label="Ghi chú" value={note} onChange={setNote} placeholder="vd: thiếu 2 cái, móp 1 cái" />
+      <ProofFiles orderId={order.id} kind="delivery" label="Ảnh biên bản giao nhận, hàng nhận" onCount={setProofs} />
       <GradientButton label="Nhận hàng, kiểm đếm" onPress={submit} />
     </View>
   );
 }
 
 function StockForm({ order, run }: { order: TaskOrder; run: Run }) {
+  const toast = useToast();
+  const [proofs, setProofs] = useState(0);
   const [receiptNo, setReceiptNo] = useState("");
   const [place, setPlace] = useState("");
   const [note, setNote] = useState("");
@@ -151,10 +193,14 @@ function StockForm({ order, run }: { order: TaskOrder; run: Run }) {
       <TextField label="Số phiếu nhập kho" value={receiptNo} onChange={setReceiptNo} placeholder="Để trống: tự đánh số" />
       <TextField label="Kho / vị trí" value={place} onChange={setPlace} placeholder="vd: Kho công trường, kệ A2" />
       <TextField label="Ghi chú" value={note} onChange={setNote} />
-      <GradientButton label="Nhập kho" onPress={() => run({
-        title: "Nhập kho đơn này?", confirm: "Nhập kho", done: "Đã nhập kho.", work: () => stockIn(order.id, receiptNo, place, note),
-        lines: [{ label: "Đơn", value: order.code }, { label: "CO/CQ, QA/QC", value: `${order.qualityFiles} tệp` }, ...(place.trim() ? [{ label: "Vị trí", value: place.trim() }] : [])],
-      })} />
+      <ProofFiles orderId={order.id} kind="stock" label="Ảnh phiếu nhập kho, hàng trong kho" onCount={setProofs} />
+      <GradientButton label="Nhập kho" onPress={() => {
+        if (!proofs) { toast("Chụp hoặc tải lên ít nhất một ảnh phiếu nhập kho / hàng trong kho trước.", "err"); return; }
+        run({
+          title: "Nhập kho đơn này?", confirm: "Nhập kho", done: "Đã nhập kho.", work: () => stockIn(order.id, receiptNo, place, note),
+          lines: [{ label: "Đơn", value: order.code }, { label: "Bằng chứng", value: `${proofs} tệp` }, { label: "CO/CQ, QA/QC", value: `${order.qualityFiles} tệp` }, ...(place.trim() ? [{ label: "Vị trí", value: place.trim() }] : [])],
+        });
+      }} />
     </View>
   );
 }
@@ -333,6 +379,8 @@ const styles = StyleSheet.create({
   note: { fontFamily: fonts.medium, fontSize: text.caption, lineHeight: 18, color: colors.muted },
   form: { gap: space.sm, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space.sm },
   item: { gap: space.xs, padding: space.sm, borderRadius: radius.control, backgroundColor: colors.bg },
+  proof: { gap: space.xs, padding: space.sm, borderRadius: radius.control, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.warnBg },
+  required: { fontFamily: fonts.semibold, fontSize: text.caption, color: colors.warn },
   itemName: { fontFamily: fonts.bold, fontSize: text.small, lineHeight: 20, color: colors.navy },
   money: { fontFamily: fonts.black, fontSize: text.title, color: colors.navy },
   file: { fontFamily: fonts.semibold, fontSize: text.small, lineHeight: 24, color: colors.skyDeep },

@@ -1,6 +1,9 @@
 /** Mã lỗi từ máy chủ (giống web: src/messages.vi.ts) → câu tiếng Việt cho người dùng. */
 const MESSAGES: Record<string, string> = {
   FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
+  PO_RECEIVE_PROOF_REQUIRED: "Chụp hoặc tải lên ít nhất một ảnh / tệp biên bản giao nhận, ảnh hàng nhận rồi mới lưu.",
+  PO_STOCK_PROOF_REQUIRED: "Chụp hoặc tải lên ít nhất một ảnh / tệp phiếu nhập kho, ảnh hàng trong kho rồi mới nhập kho.",
+  PO_DOCS_PROOF_REQUIRED: "Chụp hoặc tải lên ít nhất một hóa đơn / chứng từ rồi mới xác nhận đủ chứng từ.",
   CHECKIN_NO_EMPLOYEE: "Tài khoản chưa được liên kết với hồ sơ nhân sự. Nhờ Admin liên kết ở mục Tài khoản.",
   CHECKIN_NO_SITE: "Dự án chưa đặt vị trí công trường nên chưa tự chấm công được. Nhờ PM hoặc Admin nhập tọa độ công trường.",
   CHECKIN_NO_GPS: "Không lấy được vị trí: hãy bật định vị (GPS) và cho phép app truy cập vị trí.",

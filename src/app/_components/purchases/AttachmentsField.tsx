@@ -19,6 +19,7 @@ export function AttachmentsField(props: {
   parentId?: string; api?: AttachmentApi; kinds?: readonly AttachmentKindInfo[];
   editable: boolean; requireSigned: boolean; onChanged?: () => void; setNotice: Notify;
   /** Chỉ hiện các loại trong kinds (không kèm loại khác đã đính kèm). */ onlyKinds?: boolean;
+  /** Câu báo khi mục bắt buộc chưa có tệp. */ missingText?: string;
 }) {
   const api = props.api ?? purchaseFiles;
   const kinds = props.kinds ?? ATTACHMENT_KINDS;
@@ -66,7 +67,7 @@ export function AttachmentsField(props: {
                   <button type="button" className="icon-link" aria-label={`Bỏ ${item.file.name}`} onClick={() => props.onPendingChange?.((props.pending ?? []).filter((other) => other.key !== item.key))}><Trash2 size={13} aria-hidden="true" /></button>
                 </li>
               ))}
-              {!saved.length && !waiting.length && <li><small className={missing ? "warn-text" : "muted"}>{missing ? "Chưa có tệp (cần trước khi gửi duyệt)" : "Chưa có tệp"}</small></li>}
+              {!saved.length && !waiting.length && <li><small className={missing ? "warn-text" : "muted"}>{missing ? props.missingText ?? "Chưa có tệp (cần trước khi gửi duyệt)" : "Chưa có tệp"}</small></li>}
             </ul>
             {props.editable && !legacy && (
               <label className="button po-file-add">
@@ -83,7 +84,7 @@ export function AttachmentsField(props: {
 }
 
 /** Mục tệp đính kèm của một phiếu đã có: tải danh sách, thêm, xóa. */
-export function SavedAttachments(props: { parentId: string; api: AttachmentApi; kinds: readonly AttachmentKindInfo[]; editable: boolean; requireSigned: boolean; setNotice: Notify; onChanged?: (items: Attachment[], parentId: string) => void; onlyKinds?: boolean }) {
+export function SavedAttachments(props: { parentId: string; api: AttachmentApi; kinds: readonly AttachmentKindInfo[]; editable: boolean; requireSigned: boolean; setNotice: Notify; onChanged?: (items: Attachment[], parentId: string) => void; onlyKinds?: boolean; missingText?: string }) {
   const [items, setItems] = useState<Attachment[] | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { parentId, api, onChanged } = props;
@@ -93,7 +94,7 @@ export function SavedAttachments(props: { parentId: string; api: AttachmentApi; 
     return () => { active = false; };
   }, [parentId, api, attempt, onChanged]);
   if (!items) return <SkeletonLines label="Đang tải tệp…" />;
-  return <AttachmentsField existing={items} parentId={parentId} api={api} kinds={props.kinds} editable={props.editable} requireSigned={props.requireSigned} onChanged={() => setAttempt((value) => value + 1)} setNotice={props.setNotice} onlyKinds={props.onlyKinds === true} />;
+  return <AttachmentsField existing={items} parentId={parentId} api={api} kinds={props.kinds} editable={props.editable} requireSigned={props.requireSigned} onChanged={() => setAttempt((value) => value + 1)} setNotice={props.setNotice} onlyKinds={props.onlyKinds === true} {...(props.missingText ? { missingText: props.missingText } : {})} />;
 }
 
 /** Mục tệp đính kèm trong chi tiết đơn hàng. */
