@@ -30,7 +30,7 @@ export const TAB_LABELS: Partial<Record<PageView, string>> = {
 };
 
 /** Người có chức danh kỹ thuật, kế toán, kho… làm việc theo dự án: nhóm Dự án lên trước nhóm Nhân sự (Nhân sự, Sếp và người không chức danh giữ thứ tự cũ). */
-const PROJECT_FIRST = new Set(["technical", "accounting", "intake", "warehouse", "sales"]);
+const PROJECT_FIRST = new Set(["technical", "accounting", "intake", "warehouse", "sales", "commander"]);
 /**
  * Người chỉ giữ chức danh Kho: menu gọn đúng việc kho (Việc của tôi, Mua hàng, Dự án). Bỏ Chấm công, Báo cáo hằng tháng, Tài liệu
  * vì không phải việc của Kho; giữ chức danh khác kèm theo thì thấy đủ như trước. Chỉ ẩn ở menu, quyền không đổi.

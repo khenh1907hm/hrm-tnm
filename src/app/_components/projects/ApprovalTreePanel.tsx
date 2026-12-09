@@ -7,7 +7,7 @@ import { approvalTrees, companyApprovalSettings, directorPeople, saveApprovalTre
 import type { Notify } from "../Toast";
 import { participantsOf, type Participant } from "./ProjectApproversPanel";
 import { errorMessage } from "./projectShared";
-import { COMPANY_ROLES, COMPANY_ROLE_LABELS, roleToken, tokenRole } from "../../../modules/purchases/companyRoles";
+import { COMPANY_ROLE_LABELS, SIGNING_ROLES, roleToken, tokenRole } from "../../../modules/purchases/companyRoles";
 
 const DRAG_TYPE = "application/x-tnm-block-person";
 const LEADER_NAME = "Lãnh đạo";
@@ -124,7 +124,7 @@ export function ApprovalTreePanel(props: { projectId: string; docType: TreeDocTy
   const blockCard = (block: ApprovalBlock, index: number) => {
     const isLeader = index === leaderAt;
     const choices = participants.filter((person) => !block.people.includes(person.id) && !(isLeader && directorIds.has(person.id)));
-    const roleChoices = COMPANY_ROLES.map((role) => roleToken(role.key)).filter((token) => !block.people.includes(token));
+    const roleChoices = SIGNING_ROLES.map((role) => roleToken(role.key)).filter((token) => !block.people.includes(token));
     return (
       <div key={index} className={`tb-block${isLeader ? " leader" : ""}${over === index ? " over" : ""}`}
         onDragOver={(event) => { if (!readOnly) { event.preventDefault(); setOver(index); } }}

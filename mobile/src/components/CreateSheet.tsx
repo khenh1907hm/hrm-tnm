@@ -26,7 +26,7 @@ const SOON = ["Đơn xin nghỉ phép", "Đăng ký tăng ca", "Đề nghị t�
 const GROUP_LABEL: Record<Group, string> = { buy: "Mua hàng", site: "Công trường", report: "Báo cáo" };
 /** Nhóm hay dùng nhất lên đầu theo chức danh: Sếp, Nhân sự xem số liệu trước; người không chức danh (công trường) làm báo cáo trước; còn lại mua hàng trước. */
 function groupOrder(positions: readonly string[]): Group[] {
-  if (!positions.length) return ["site", "buy", "report"];
+  if (!positions.length || positions.every((key) => key === "commander")) return ["site", "buy", "report"];
   if (positions.some((key) => key === "accounting" || key === "warehouse" || key === "intake" || key === "technical")) return ["buy", "site", "report"];
   return ["report", "buy", "site"];
 }

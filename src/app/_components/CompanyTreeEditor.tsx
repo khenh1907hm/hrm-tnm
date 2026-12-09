@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Crown, Plus, Send, Trash2, Users } from "lucide-react";
-import { COMPANY_ROLES, COMPANY_ROLE_LABELS, roleToken, tokenRole } from "../../modules/purchases/companyRoles";
+import { COMPANY_ROLE_LABELS, SIGNING_ROLES, roleToken, tokenRole } from "../../modules/purchases/companyRoles";
 import { saveCompanyTree, type ApprovalBlock, type TreeDocType } from "./accountApi";
 import { EmployeePicker } from "./projects/ProjectsPage";
 import { ModePicker, OrderedPeople } from "./projects/ProjectApproversPanel";
@@ -72,7 +72,7 @@ export function CompanyTreeEditor(props: { docType: TreeDocType; title: string; 
             {!readOnly && <div className="ct-add">
               <select aria-label="Thêm chức danh" value="" onChange={(event) => { if (event.target.value) add(index, event.target.value); }}>
                 <option value="">+ Thêm chức danh…</option>
-                {COMPANY_ROLES.filter((role) => !roleTokens.has(roleToken(role.key))).map((role) => <option key={role.key} value={roleToken(role.key)}>{role.label}</option>)}
+                {SIGNING_ROLES.filter((role) => !roleTokens.has(roleToken(role.key))).map((role) => <option key={role.key} value={roleToken(role.key)}>{role.label}</option>)}
               </select>
               <EmployeePicker key={`${index}-${pickerKey}`} label="" source={props.employees} exclude={new Set(block.people)} onPick={(option) => {
                 if (!option) return;

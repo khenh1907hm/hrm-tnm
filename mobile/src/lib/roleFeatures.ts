@@ -10,7 +10,7 @@ export type MyFeatures = { positions: string[]; features: FeatureKey[] };
 const FALLBACK: MyFeatures = { positions: [], features: ["daily", "monthly", "inspection", "tool_check"] };
 
 export const POSITION_LABEL: Record<string, string> = {
-  leader: "Sếp (Giám đốc)", technical: "Trưởng phòng Kỹ thuật", accounting: "Kế toán", intake: "Kiểm soát đầu vào", sales: "Kinh doanh", warehouse: "Kho", hr: "Nhân sự",
+  leader: "Sếp (Giám đốc)", technical: "Trưởng phòng Kỹ thuật", accounting: "Kế toán", intake: "Kiểm soát đầu vào", sales: "Kinh doanh", warehouse: "Kho", hr: "Nhân sự", commander: "Chỉ huy trưởng",
 };
 export const positionsText = (positions: readonly string[]) => positions.map((key) => POSITION_LABEL[key] ?? key).join(" + ");
 
