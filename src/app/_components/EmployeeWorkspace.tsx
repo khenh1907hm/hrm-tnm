@@ -2,6 +2,7 @@ import { SkeletonPage } from "./Skeleton";
 import { SectionTabs } from "./SectionTabs";
 import { TopBarActions } from "./TopBarActions";
 import { ApprovalBoardPage } from "./ApprovalBoardPage";
+import { SiteWorkPanel, useSiteTasks } from "./SiteWorkPanel";
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -28,6 +29,12 @@ import { OrgChartTool } from "./projects/OrgChartTab";
 import { useProjectStore } from "./projects/useProjectStore";
 import { useToast } from "./Toast";
 import { MonthlyReportsPage } from "./reports/MonthlyReportsPage";
+
+/** Công trường của tôi (PM / Chỉ huy trưởng) ở đầu trang Việc của tôi. */
+function SiteWork(props: { live: boolean }) {
+  const tasks = useSiteTasks(props.live);
+  return tasks ? <SiteWorkPanel tasks={tasks} /> : null;
+}
 
 const NAV_META: Partial<Record<PageView, readonly [string, LucideIcon]>> = {
   skills: ["Kho Skill AI", Sparkles],
@@ -184,7 +191,7 @@ export function EmployeeWorkspace(props: { role?: Exclude<ActorRole, "admin">; c
       <main className="main-content emp-main" onClick={() => setMenuOpen(false)}>
         {props.mode === "live" && <div className="emp-desktop-only"><TopBarActions email={props.email} onSignOut={props.onSignOut} onNotice={(message) => setNotice(message, "success")} /></div>}
         {view === "skills" && <SkillsClient embedded />}
-        {view === "approvals" && <><ApprovalBoardPage live={props.mode === "live"} setNotice={setNotice} />
+        {view === "approvals" && <><SiteWork live={props.mode === "live"} /><ApprovalBoardPage live={props.mode === "live"} setNotice={setNotice} />
           <MyOrdersBoard store={getPurchaseStore(props.mode)} projectStore={projectStore.ready ? projectStore.store : null} onOpenOrder={(orderId) => window.history.pushState(null, "", purchasePath(orderId))} /></>}
         {view === "monthlyReports" && props.actor && <MonthlyReportsPage actor={props.actor} projectStore={projectStore.store} employees={null} setNotice={setNotice} />}
         {view === "tools" && <ToolsPage orgChart={props.actor ? { store: projectStore.store, ready: projectStore.ready, actor: props.actor, employees: null, setNotice } : undefined} />}

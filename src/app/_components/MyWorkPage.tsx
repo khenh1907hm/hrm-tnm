@@ -7,6 +7,7 @@ import type { PurchaseStore } from "../../modules/purchases/store";
 import { ApprovalBoardPage } from "./ApprovalBoardPage";
 import { MyOrdersBoard } from "./purchases/MyOrdersBoard";
 import { SkeletonTiles } from "./Skeleton";
+import { openCount, SiteWorkPanel, useSiteTasks } from "./SiteWorkPanel";
 import { canOpenView } from "./routes";
 import type { PageView } from "./shared";
 import type { Notify } from "./Toast";
@@ -22,7 +23,8 @@ type Tile = { key: string; label: string; hint: string; count: number; icon: Luc
 
 /**
  * "Việc của tôi": trang mở đầu của mọi người, 3 tab:
- *  - Việc tôi cần làm: ô tóm tắt việc đang chờ (chứng chỉ, khoản chờ chi, PO cần phát hành, hàng chờ nhập kho) + bảng phiếu cần duyệt;
+ *  - Việc tôi cần làm: ô tóm tắt việc đang chờ (chứng chỉ, khoản chờ chi, PO cần phát hành, hàng chờ nhập kho), Công trường của tôi
+ *    (PM / Chỉ huy trưởng: báo cáo ngày, chấm công, lỗi cần khắc phục, báo cáo tháng) + bảng phiếu cần duyệt;
  *  - Việc tôi đã giao: đơn, phiếu tôi lập (bảng tình trạng);
  *  - Công việc cần theo dõi: đơn của các dự án tôi được CC (người xem được mọi đơn chọn thêm "Tất cả").
  */
@@ -30,6 +32,7 @@ export function MyWorkPage(props: { live: boolean; actor: Actor; store: Purchase
   const { store } = props;
   const [tab, setTab] = useState<WorkTab>("todo");
   const [work, setWork] = useState<{ pay: number; po: number; stock: number; firstStock: string | null } | null>(null);
+  const siteTasks = useSiteTasks(props.live);
   useEffect(() => {
     let active = true;
     void Promise.all([store.myRoles(), store.listOrders(), store.listPendingPayments(), store.myUserId()]).then(([roles, orders, pending, me]) => {
@@ -63,7 +66,7 @@ export function MyWorkPage(props: { live: boolean; actor: Actor; store: Purchase
       <div className="pc-tabs" role="tablist" aria-label="Việc của tôi">
         {WORK_TABS.map((item) => {
           const Icon = item.icon;
-          const count = item.key === "todo" && work ? shown.reduce((sum, tile) => sum + (tile.key === "certs" ? 0 : tile.count), 0) : 0;
+          const count = item.key === "todo" && work ? shown.reduce((sum, tile) => sum + (tile.key === "certs" ? 0 : tile.count), 0) + (siteTasks ?? []).reduce((sum, task) => sum + openCount(task), 0) : 0;
           return (
             <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={tab === item.key ? "is-on" : undefined} title={item.hint} onClick={() => setTab(item.key)}>
               <Icon size={16} aria-hidden="true" /><span>{item.label}</span>{count > 0 && <b className="pc-count">{count}</b>}
@@ -87,6 +90,7 @@ export function MyWorkPage(props: { live: boolean; actor: Actor; store: Purchase
             })}
           </div>
         )}
+        {siteTasks && <SiteWorkPanel tasks={siteTasks} />}
         <ApprovalBoardPage live={props.live} setNotice={props.setNotice} />
       </>}
       {tab === "assigned" && <MyOrdersBoard key="mine" store={store} projectStore={props.projectStore} mode="mine" onOpenOrder={props.onOpenOrder} />}
