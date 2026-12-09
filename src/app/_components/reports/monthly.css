@@ -17,11 +17,11 @@
 .mr-body > * { min-width: 0; }
 .mr-body .mp-scroll { overflow-x: auto; max-width: 100%; }
 .mr-body .field textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: var(--surface); font: inherit; resize: vertical; }
-.mr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 14px; }
-.mr-item { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
-.mr-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
-.mr-row .field { margin: 0; }
-.mr-row .field input[type="number"] { width: 90px; }
+.mrb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 14px; }
+.mrb-item { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.mrb-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.mrb-row .field { margin: 0; }
+.mrb-row .field input[type="number"] { width: 90px; }
 .mr-grow { flex: 1; min-width: 220px; }
 .mr-no { align-self: center; color: var(--brand); width: 20px; text-align: center; }
 .mr-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
@@ -56,3 +56,24 @@
 .mr-confirm p { margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
 .mr-confirm.is-ok { background: var(--ok-bg); }
 .mr-confirm.is-ok p { color: var(--ok); font-weight: 600; }
+.mr-period { margin: 4px 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-weight: 600; }
+.mr-period small { font-weight: 400; }
+
+/* Màn hẹp (điện thoại): một cột, không tràn ngang; bảng rộng cuộn trong khung của nó. */
+@media (max-width: 700px) {
+  .mrb-grid { grid-template-columns: 1fr; }
+  .mrb-item { padding: 10px; }
+  .mrb-row { align-items: stretch; }
+  .mrb-row .field { flex: 1 1 100%; min-width: 0; }
+  .mrb-row .field input[type="number"], .mrb-row .field input[type="date"] { width: 100%; }
+  .mr-grow { min-width: 0; }
+  .mrb-row .mp-actions { align-self: flex-end; }
+  .mr-photo { width: calc(50% - 4px); height: 110px; }
+  .mr-eq .mr-eq-name { min-width: 150px; }
+  .mr-remark { width: 110px; }
+  .mr-picker > * { flex: 1 1 100%; min-width: 0; }
+  .mr-picker select, .mr-picker input { width: 100%; }
+  .mr-nav .op-step { flex-basis: 128px; }
+  .mr-summary td:first-child { white-space: normal; }
+  .mr-confirm p { align-items: flex-start; }
+}

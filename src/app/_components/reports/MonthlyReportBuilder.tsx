@@ -154,7 +154,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart }) {
   const period = m.project ? projectPeriod(m.project) : { start: "", end: "" };
   if (part === "profile") return (
     <Panel title="I. Thông tin chung của dự án" hint="Khai một lần, dùng cho mọi tháng: bìa, I. Tổng quan dự án. Thời gian công trình tự lấy từ ngày của dự án.">
-      <div className="mr-grid">
+      <div className="mrb-grid">
         <label className="field"><span>Tiêu đề bìa</span><input value={profile.coverTitle} maxLength={120} readOnly={!canEdit} onChange={(event) => editProfile({ coverTitle: event.target.value })} /></label>
         <label className="field"><span>Dòng dưới tiêu đề</span><input value={profile.coverSubtitle} maxLength={120} readOnly={!canEdit} onChange={(event) => editProfile({ coverSubtitle: event.target.value })} /></label>
         <label className="field"><span>Tên viết tắt nhà thầu chính</span><input value={profile.clientShort} maxLength={30} placeholder="TVE" readOnly={!canEdit} onChange={(event) => editProfile({ clientShort: event.target.value })} /></label>
@@ -211,8 +211,8 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart }) {
     <Panel title={`IV.6 Huấn luyện tháng ${pNo}`} hint="Mỗi buổi: ngày, nội dung, số người tham gia, ảnh.">
       {report.trainings.map((item) => {
         const set = (patch: Partial<typeof item>) => edit({ trainings: report.trainings.map((row) => (row.id === item.id ? { ...row, ...patch } : row)) });
-        return <div key={item.id} className="mr-item">
-          <div className="mr-row">
+        return <div key={item.id} className="mrb-item">
+          <div className="mrb-row">
             <label className="field"><span>Ngày</span><input type="date" value={item.date} readOnly={!canEdit} onChange={(event) => set({ date: event.target.value })} /></label>
             <label className="field mr-grow"><span>Nội dung</span><input value={item.topic} maxLength={500} readOnly={!canEdit} onChange={(event) => set({ topic: event.target.value })} /></label>
             <label className="field"><span>Số người</span><input type="number" min={0} value={item.attendees || ""} readOnly={!canEdit} onChange={(event) => set({ attendees: whole(event.target.value) })} /></label>
@@ -231,8 +231,8 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart }) {
       {canEdit && ready.manpowerPrev?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={() => { if (!report.progress.length || window.confirm("Thay danh sách tiến độ bằng Manpower Chart tháng trước?")) edit({ progress: progressFromManpower(ready.manpowerPrev!, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy từ Manpower Chart tháng {pNo}</button></div> : null}
       {report.progress.map((item) => {
         const set = (patch: Partial<typeof item>) => edit({ progress: report.progress.map((row) => (row.id === item.id ? { ...row, ...patch } : row)) });
-        return <div key={item.id} className="mr-item">
-          <div className="mr-row">
+        return <div key={item.id} className="mrb-item">
+          <div className="mrb-row">
             <label className="field mr-grow"><span>Khu vực</span><input value={item.area} maxLength={200} readOnly={!canEdit} onChange={(event) => set({ area: event.target.value })} /></label>
             {canEdit && <span className="mp-actions"><button type="button" aria-label={`Xóa ${item.area}`} onClick={() => edit({ progress: report.progress.filter((row) => row.id !== item.id) })}><Trash2 size={14} aria-hidden="true" /></button></span>}
           </div>
@@ -250,8 +250,8 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart }) {
         {canEdit && ready.manpower?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={() => { if (!report.plan.length || window.confirm("Thay kế hoạch bằng Manpower Chart tháng này? Ảnh bản vẽ đã thêm sẽ bỏ.")) edit({ plan: planFromManpower(ready.manpower!, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy từ Manpower Chart tháng {mNo}</button></div> : null}
         {report.plan.map((item, index) => {
           const set = (patch: Partial<typeof item>) => edit({ plan: report.plan.map((row) => (row.id === item.id ? { ...row, ...patch } : row)) });
-          return <div key={item.id} className="mr-item">
-            <div className="mr-row">
+          return <div key={item.id} className="mrb-item">
+            <div className="mrb-row">
               <b className="mr-no">{index + 1}</b>
               <label className="field mr-grow"><span>Khu vực / công việc</span><input value={item.area} maxLength={200} readOnly={!canEdit} onChange={(event) => set({ area: event.target.value })} /></label>
               <label className="field"><span>Nhân lực</span><input type="number" min={0} value={item.workers || ""} readOnly={!canEdit} onChange={(event) => set({ workers: whole(event.target.value) })} /></label>
