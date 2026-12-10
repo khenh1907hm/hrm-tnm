@@ -23,6 +23,8 @@ import {
 import { itemSpans, newId, suggestDescription, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenanceProject } from "@/lib/maintenance/types";
 
 const LAST_PROJECT = "tnm.lastMaintenanceProject";
+/** Mức thu phóng bảng kiểm tra; mức 0 = tự co vừa màn hình (tính theo bề ngang). */
+const ZOOMS = [0, 0.75, 1, 1.25] as const;
 const NEW_REPORT = "__new__";
 /**
  * Luồng chụp (như Báo cáo thiết bị):
@@ -64,6 +66,10 @@ export default function MaintenanceScreen() {
   const [askDelete, setAskDelete] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  // Bảng kiểm tra: mức thu phóng (0 = vừa màn hình) và dòng đang mở để sửa
+  const [zoomLevel, setZoomLevel] = useState(0);
+  const [formWidth, setFormWidth] = useState(0);
+  const [editing, setEditing] = useState<{ groupId: string; rowId: string } | null>(null);
 
   const loadBase = useCallback(async () => {
     try {
@@ -283,6 +289,10 @@ export default function MaintenanceScreen() {
   const viewGroup = viewer ? photoGroups.find((g) => g.id === viewer.groupId) ?? null : null;
   const viewPhoto = viewer && viewGroup ? viewGroup.refPhotos[viewer.index] : undefined;
   const highlight = showMissing && missing.length > 0;
+  const allRows = checklist.parts.flatMap((p) => p.groups.flatMap((g) => g.rows.map((r) => ({ groupId: g.id, rowId: r.id }))));
+  const editIndex = editing ? allRows.findIndex((x) => x.rowId === editing.rowId) : -1;
+  const editGroup = editing ? checklist.parts.flatMap((p) => p.groups).find((g) => g.id === editing.groupId) ?? null : null;
+  const editRow = editGroup?.rows.find((r) => r.id === editing?.rowId) ?? null;
 
   return (
     <Screen wide title="Bảo trì M&E" subtitle="Kiểm tra định kỳ · M&E inspection & maintenance" onBack={() => router.back()}>
@@ -331,16 +341,19 @@ export default function MaintenanceScreen() {
           </Card>
 
           <SectionTitle right={<Text style={styles.muted}>{checklist.parts.reduce((n, p) => n + p.groups.reduce((m, g) => m + g.rows.filter((r) => r.checked).length, 0), 0)} mục đã kiểm</Text>}>Bảng kiểm tra</SectionTitle>
-          <Text style={styles.hint}>Bấm <Text style={styles.bold}>ô Check</Text> để đánh dấu ✓, sửa thẳng Result / Proposal / Remark. Bấm <Text style={styles.bold}>máy ảnh ở tên hệ thống</Text> để chụp ảnh cho hệ thống đó. Vuốt ngang để xem hết bảng.</Text>
-          {checklist.parts.map((part) => (
-            <View key={part.id} style={styles.partBox}>
-              <Text style={styles.partTitle}>{part.title}</Text>
-              <CheckTable groups={part.groups} photoGroups={photoGroups} highlight={highlight}
-                onRow={patchRow} onShoot={shootForCheckGroup}
-                onAddRow={(groupId) => mapGroup(groupId, (g) => ({ ...g, rows: [...g.rows, { id: newId(), item: "", work: "", checked: false, result: "", proposal: "", remark: "" }] }))}
-                onRemoveRow={(groupId, rowId) => mapGroup(groupId, (g) => ({ ...g, rows: g.rows.filter((r) => r.id !== rowId) }))} />
-            </View>
-          ))}
+          <View style={styles.zoomBar}>
+            <Text style={[styles.hint, styles.flex]}>Bấm <Text style={styles.bold}>một dòng</Text> để mở to ra sửa; bấm <Text style={styles.bold}>máy ảnh</Text> ở tên hệ thống để chụp.</Text>
+            <Pressable onPress={() => setZoomLevel((n) => Math.max(0, n - 1))} style={[styles.dayBtn, zoomLevel === 0 && styles.dim]} accessibilityLabel="Thu nhỏ bảng"><Text style={styles.dayArrow}>−</Text></Pressable>
+            <Text style={styles.zoomText}>{zoomLevel === 0 ? "Vừa màn" : `${Math.round(ZOOMS[zoomLevel]! * 100)}%`}</Text>
+            <Pressable onPress={() => setZoomLevel((n) => Math.min(ZOOMS.length - 1, n + 1))} style={[styles.dayBtn, zoomLevel === ZOOMS.length - 1 && styles.dim]} accessibilityLabel="Phóng to bảng"><Text style={styles.dayArrow}>+</Text></Pressable>
+          </View>
+          <View style={styles.partBox} onLayout={(event) => setFormWidth(event.nativeEvent.layout.width)}>
+            {formWidth > 0 && checklist.parts.map((part) => (
+              <CheckTable key={part.id} title={part.title} groups={part.groups} photoGroups={photoGroups} highlight={highlight}
+                zoom={zoomLevel === 0 ? Math.min(1, (formWidth - 2) / FORM_WIDTH) : ZOOMS[zoomLevel]!} selected={editing?.rowId ?? null}
+                onOpen={(groupId, rowId) => setEditing({ groupId, rowId })} onShoot={shootForCheckGroup} />
+            ))}
+          </View>
 
           <SectionTitle right={<Text style={styles.muted}>{photoCount} ảnh{unsent ? ` · ${unsent} chưa tải` : ""}</Text>}>Ảnh báo cáo (Photo report)</SectionTitle>
           {missing.length > 0 && (
@@ -404,6 +417,19 @@ export default function MaintenanceScreen() {
       <PickerSheet visible={pickingReport} title="Báo cáo bảo trì" placeholder="Tìm lần, ngày" items={reportItems} selectedId={reportId} emptyText="Chưa có báo cáo"
         onSelect={(item) => { if (item.id === NEW_REPORT) void newReport(); else { setPickingReport(false); setReportId(item.id); } }} onClose={() => setPickingReport(false)} />
 
+      <RowEditor group={editGroup} row={editRow} position={editIndex + 1} total={allRows.length}
+        onChange={(patch) => editing && patchRow(editing.groupId, editing.rowId, patch)}
+        onPrev={() => { const prev = allRows[editIndex - 1]; if (prev) setEditing(prev); }}
+        onNext={() => { const next = allRows[editIndex + 1]; if (next) setEditing(next); else setEditing(null); }}
+        onAddBelow={() => {
+          if (!editing) return;
+          const id = newId();
+          mapGroup(editing.groupId, (g) => { const at = g.rows.findIndex((r) => r.id === editing.rowId); const rows = [...g.rows]; rows.splice(at + 1, 0, { id, item: "", work: "", checked: false, result: "", proposal: "", remark: "" }); return { ...g, rows }; });
+          setEditing({ groupId: editing.groupId, rowId: id });
+        }}
+        onRemove={() => { if (editing) mapGroup(editing.groupId, (g) => ({ ...g, rows: g.rows.filter((r) => r.id !== editing.rowId) })); setEditing(null); }}
+        onClose={() => setEditing(null)} />
+
       <Sheet visible={menu !== null} onClose={() => setMenu(null)} title={menuGroup ? `${firstLine(menuGroup.description)} · ảnh ${(menu?.index ?? 0) + 1}` : ""}>
         {menuPhoto ? <Image source={{ uri: srcOf(menuPhoto, urls) }} style={styles.menuImg} contentFit="contain" /> : null}
         <GradientButton label="Chụp lại" onPress={() => menu && void single(menu.groupId, "camera", menu.index)} />
@@ -451,25 +477,30 @@ export default function MaintenanceScreen() {
   );
 }
 
+/** Độ rộng cột theo đúng tỉ lệ bảng SUMMARY trong mẫu Word (đơn vị px ở 100%). */
+const COLS = { item: 129, work: 165, check: 59, result: 177, proposal: 100, remark: 90 } as const;
+export const FORM_WIDTH = Object.values(COLS).reduce((a, b) => a + b, 0) + 2;
+
 /**
- * Bảng kiểm tra như mẫu Word: hàng tên hệ thống (kèm máy ảnh), rồi các dòng Item | Specific works | Check | Result | Proposal | Remark.
- * Item trống = dòng nối tiếp của dòng trên (gộp ô khi in).
+ * Bảng kiểm tra trông như form trên máy tính (bảng SUMMARY của mẫu Word), thu nhỏ / phóng to theo zoom.
+ * Ô chỉ để xem; bấm một dòng để mở dòng đó to ra mà sửa. Bấm máy ảnh ở hàng tên hệ thống để chụp cho hệ thống đó.
+ * Item trống = dòng nối tiếp của dòng trên (gộp ô như khi in).
  */
-function CheckTable({ groups, photoGroups, highlight, onRow, onShoot, onAddRow, onRemoveRow }: {
-  groups: ChecklistGroup[]; photoGroups: AppPhotoGroup[]; highlight: boolean;
-  onRow: (groupId: string, rowId: string, patch: Partial<ChecklistRow>) => void; onShoot: (group: ChecklistGroup) => void;
-  onAddRow: (groupId: string) => void; onRemoveRow: (groupId: string, rowId: string) => void;
+function CheckTable({ title, groups, photoGroups, highlight, zoom, selected, onOpen, onShoot }: {
+  title: string; groups: ChecklistGroup[]; photoGroups: AppPhotoGroup[]; highlight: boolean; zoom: number; selected: string | null;
+  onOpen: (groupId: string, rowId: string) => void; onShoot: (group: ChecklistGroup) => void;
 }) {
+  const z = (n: number) => Math.round(n * zoom * 10) / 10;
+  const font = Math.max(6, z(11));
+  const cell = { fontSize: font, lineHeight: Math.round(font * 1.3), paddingHorizontal: z(4), paddingVertical: z(3) };
+  const w = (key: keyof typeof COLS) => ({ width: z(COLS[key]) });
+  const head = [["item", "Item"], ["work", "Specific works"], ["check", "Check"], ["result", "Result"], ["proposal", "Proposal"], ["remark", "Remark"]] as const;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.tableWrap} keyboardShouldPersistTaps="handled">
-      <View>
-        <View style={[styles.tr, styles.thRow]}>
-          <Text style={[styles.th, styles.colItem]}>Item</Text>
-          <Text style={[styles.th, styles.colWork]}>Specific works</Text>
-          <Text style={[styles.th, styles.colCheck]}>Check</Text>
-          <Text style={[styles.th, styles.colResult]}>Result</Text>
-          <Text style={[styles.th, styles.colNote]}>Proposal</Text>
-          <Text style={[styles.th, styles.colNote]}>Remark</Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={zoom > 0.99} contentContainerStyle={styles.formWrap}>
+      <View style={{ width: z(FORM_WIDTH) }}>
+        <Text style={[styles.formPart, cell, { fontSize: Math.max(6, z(12)) }]}>{title}</Text>
+        <View style={[styles.fRow, styles.fHead]}>
+          {head.map(([key, labelText]) => <Text key={key} style={[styles.fCell, styles.fTh, cell, w(key)]}>{labelText}</Text>)}
         </View>
         {groups.map((group) => {
           const linked = photoGroups.find((g) => g.sourceGroupId === group.id);
@@ -478,37 +509,63 @@ function CheckTable({ groups, photoGroups, highlight, onRow, onShoot, onAddRow, 
           const spans = itemSpans(group.rows);
           return (
             <View key={group.id}>
-              <View style={[styles.tr, styles.groupRow, need && styles.trMissing]}>
-                <Text style={styles.groupTitle} numberOfLines={2}>{group.title}</Text>
-                <Pressable onPress={() => onShoot(group)} hitSlop={6} style={[styles.groupBtn, need && styles.groupBtnNeed]} accessibilityRole="button" accessibilityLabel={`Chụp ảnh ${group.title}`}>
-                  <Glyph name="camera" size={16} color={need ? "#fff" : colors.orange} fillOpacity={0.2} />
-                  <Text style={[styles.groupBtnText, need && styles.needText]}>{shot ? `${shot} ảnh` : linked?.refPhotos.length ? "Chụp lại" : "Chụp"}</Text>
+              <View style={[styles.fRow, styles.fGroup, need && styles.trMissing]}>
+                <Pressable onPress={() => onShoot(group)} hitSlop={8} style={[styles.fShoot, need && styles.groupBtnNeed]} accessibilityRole="button" accessibilityLabel={`Chụp ảnh ${group.title}`}>
+                  <Glyph name="camera" size={Math.max(12, z(14))} color={need ? "#fff" : colors.orange} fillOpacity={0.2} />
+                  <Text style={[styles.fShootText, { fontSize: Math.max(8, z(10)) }, need && styles.needText]}>{shot ? `${shot} ảnh` : linked?.refPhotos.length ? "Chụp lại" : "Chụp"}</Text>
                 </Pressable>
-                <Pressable onPress={() => onAddRow(group.id)} hitSlop={6} style={styles.groupBtn} accessibilityRole="button" accessibilityLabel={`Thêm dòng vào ${group.title}`}>
-                  <Glyph name="add" size={16} color={colors.skyDeep} fillOpacity={0} />
-                  <Text style={styles.groupBtnText}>Dòng</Text>
-                </Pressable>
+                <Text style={[styles.fGroupTitle, cell]} numberOfLines={1}>{group.title}</Text>
               </View>
               {group.rows.map((row, index) => (
-                <View key={row.id} style={[styles.tr, index % 2 ? styles.trAlt : undefined]}>
-                  <View style={[styles.tdBox, styles.colItem, spans[index] === 0 && styles.tdCont]}>
-                    <TextInput style={styles.tdInput} value={row.item} onChangeText={(item) => onRow(group.id, row.id, { item })} placeholder={index ? "(nối dòng trên)" : "Item"} multiline />
-                    <Pressable onPress={() => onRemoveRow(group.id, row.id)} hitSlop={6} style={styles.rowDel} accessibilityRole="button" accessibilityLabel="Bỏ dòng"><Glyph name="trash" size={14} color={colors.rose} fillOpacity={0.12} /></Pressable>
-                  </View>
-                  <View style={[styles.tdBox, styles.colWork]}><TextInput style={[styles.tdInput, styles.tdPlain]} value={row.work} onChangeText={(work) => onRow(group.id, row.id, { work })} placeholder="Specific works" multiline /></View>
-                  <Pressable onPress={() => onRow(group.id, row.id, { checked: !row.checked })} style={[styles.tdBox, styles.colCheck]} accessibilityRole="checkbox" accessibilityState={{ checked: row.checked }} accessibilityLabel="Đã kiểm tra">
-                    <Text style={[styles.checkPill, row.checked ? styles.checkOn : styles.checkOff]}>{row.checked ? "✓" : ""}</Text>
-                  </Pressable>
-                  <View style={[styles.tdBox, styles.colResult]}><TextInput style={[styles.tdInput, styles.tdPlain]} value={row.result} onChangeText={(result) => onRow(group.id, row.id, { result })} placeholder="Result" multiline /></View>
-                  <View style={[styles.tdBox, styles.colNote]}><TextInput style={[styles.tdInput, styles.tdPlain]} value={row.proposal} onChangeText={(proposal) => onRow(group.id, row.id, { proposal })} placeholder="—" multiline /></View>
-                  <View style={[styles.tdBox, styles.colNote]}><TextInput style={[styles.tdInput, styles.tdPlain]} value={row.remark} onChangeText={(remark) => onRow(group.id, row.id, { remark })} placeholder="—" multiline /></View>
-                </View>
+                <Pressable key={row.id} onPress={() => onOpen(group.id, row.id)} style={({ pressed }) => [styles.fRow, (pressed || selected === row.id) && styles.fSelected]} accessibilityRole="button" accessibilityLabel={`Sửa dòng ${row.item || row.work || index + 1}`}>
+                  <Text style={[styles.fCell, styles.fItem, cell, w("item"), spans[index] === 0 && styles.fCont]}>{spans[index] === 0 ? "" : row.item}</Text>
+                  <Text style={[styles.fCell, cell, w("work")]}>{row.work}</Text>
+                  <Text style={[styles.fCell, styles.fCheck, cell, w("check"), { fontSize: Math.max(8, z(14)) }]}>{row.checked ? "✓" : ""}</Text>
+                  <Text style={[styles.fCell, cell, w("result")]}>{row.result}</Text>
+                  <Text style={[styles.fCell, cell, w("proposal")]}>{row.proposal}</Text>
+                  <Text style={[styles.fCell, cell, w("remark"), styles.fLast]}>{row.remark}</Text>
+                </Pressable>
               ))}
             </View>
           );
         })}
       </View>
     </ScrollView>
+  );
+}
+
+/** Một dòng mở to để sửa: Check, Result, Proposal, Remark (và Item / Specific works); Trước / Sau để đi lần lượt. */
+function RowEditor({ group, row, position, total, onChange, onPrev, onNext, onAddBelow, onRemove, onClose }: {
+  group: ChecklistGroup | null; row: ChecklistRow | null; position: number; total: number;
+  onChange: (patch: Partial<ChecklistRow>) => void; onPrev: () => void; onNext: () => void; onAddBelow: () => void; onRemove: () => void; onClose: () => void;
+}) {
+  return (
+    <Sheet visible={row !== null} onClose={onClose} title={group ? `${group.title} · dòng ${position}/${total}` : ""}>
+      {row ? (
+        <>
+          <Pressable onPress={() => onChange({ checked: !row.checked })} style={[styles.bigCheck, row.checked && styles.bigCheckOn]} accessibilityRole="checkbox" accessibilityState={{ checked: row.checked }}>
+            <Text style={[styles.bigCheckBox, row.checked && styles.bigCheckBoxOn]}>{row.checked ? "✓" : ""}</Text>
+            <Text style={styles.bigCheckText}>{row.checked ? "Đã kiểm tra (Check ✓)" : "Chưa kiểm tra · bấm để đánh ✓"}</Text>
+          </Pressable>
+          <Text style={styles.label}>Item</Text>
+          <TextInput style={[styles.input, styles.areaInput]} value={row.item} onChangeText={(item) => onChange({ item })} placeholder="Để trống = nối dòng trên" multiline />
+          <Text style={styles.label}>Specific works</Text>
+          <TextInput style={[styles.input, styles.areaInput]} value={row.work} onChangeText={(work) => onChange({ work })} multiline />
+          <Text style={styles.label}>Result (kết quả)</Text>
+          <TextInput style={[styles.input, styles.areaInput, styles.resultInput]} value={row.result} onChangeText={(result) => onChange({ result })} placeholder="vd The system is operating normally" multiline />
+          <Text style={styles.label}>Proposal (đề xuất)</Text>
+          <TextInput style={[styles.input, styles.areaInput]} value={row.proposal} onChangeText={(proposal) => onChange({ proposal })} multiline />
+          <Text style={styles.label}>Remark (ghi chú, vd việc đã xử lý)</Text>
+          <TextInput style={[styles.input, styles.areaInput]} value={row.remark} onChangeText={(remark) => onChange({ remark })} multiline />
+          <View style={styles.navRow}>
+            <View style={styles.flex}><SecondaryButton label="‹ Dòng trước" onPress={onPrev} /></View>
+            <View style={styles.flex}><GradientButton label="Dòng sau ›" onPress={onNext} /></View>
+          </View>
+          <SecondaryButton label="Thêm dòng bên dưới" icon={<Glyph name="add" size={18} color={colors.skyDeep} fillOpacity={0} />} onPress={onAddBelow} />
+          <SecondaryButton danger label="Bỏ dòng này" onPress={onRemove} />
+        </>
+      ) : null}
+    </Sheet>
   );
 }
 
@@ -607,31 +664,8 @@ const styles = StyleSheet.create({
   dayArrow: { fontSize: 18, lineHeight: 22, fontFamily: fonts.bold, color: colors.skyDeep },
   dayText: { fontSize: text.body, fontFamily: fonts.bold, color: colors.navy, minWidth: 96, textAlign: "center" },
   partBox: { gap: space.xs },
-  partTitle: { fontSize: text.small, fontFamily: fonts.black, color: colors.navy },
-  tableWrap: { borderRadius: radius.control, borderWidth: 1, borderColor: colors.line, backgroundColor: "#fff", overflow: "hidden" },
-  tr: { flexDirection: "row", alignItems: "stretch", borderBottomWidth: 1, borderColor: colors.line },
-  thRow: { backgroundColor: "#D9E1F2" },
-  trAlt: { backgroundColor: "#F7FAFE" },
   trMissing: { backgroundColor: "#FFE3E3" },
-  th: { fontSize: 11, lineHeight: 14, fontFamily: fonts.bold, color: colors.navy, textAlign: "center", textAlignVertical: "center", paddingVertical: 6, paddingHorizontal: 4, borderRightWidth: 1, borderColor: colors.line },
-  groupRow: { backgroundColor: "#F2F2F2", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 6 },
-  groupTitle: { width: 170, fontSize: text.small, fontFamily: fonts.black, color: colors.navy },
-  groupBtn: { flexDirection: "row", alignItems: "center", gap: 4, height: 30, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: "#fff", borderWidth: 1, borderColor: colors.line },
   groupBtnNeed: { backgroundColor: "#D7263D", borderColor: "#B3001B" },
-  groupBtnText: { fontSize: 12, fontFamily: fonts.bold, color: colors.navy },
-  tdBox: { justifyContent: "center", padding: 4, borderRightWidth: 1, borderColor: colors.line },
-  tdCont: { backgroundColor: "#FAFBFD" },
-  tdInput: { minHeight: 36, borderRadius: 8, borderWidth: 1, borderColor: colors.fieldLine, backgroundColor: "#fff", paddingHorizontal: 6, paddingVertical: 4, fontSize: text.caption, lineHeight: 16, fontFamily: fonts.bold, color: colors.navy },
-  tdPlain: { fontFamily: fonts.regular, color: colors.ink },
-  rowDel: { position: "absolute", right: 2, bottom: 2, width: 22, height: 22, alignItems: "center", justifyContent: "center" },
-  checkPill: { alignSelf: "center", width: 34, height: 34, borderRadius: 8, textAlign: "center", lineHeight: 34, fontSize: 18, fontFamily: fonts.bold, overflow: "hidden" },
-  checkOn: { backgroundColor: "#0E9F6E", color: "#fff" },
-  checkOff: { backgroundColor: colors.field, borderWidth: 1.5, borderColor: colors.fieldLine, color: colors.faint },
-  colItem: { width: 140 },
-  colWork: { width: 170 },
-  colCheck: { width: 56 },
-  colResult: { width: 200 },
-  colNote: { width: 140 },
   refBox: { gap: space.xs, borderRadius: radius.control, borderWidth: 1, borderColor: "#F5C26B", backgroundColor: "#FFF7E6", padding: space.sm },
   refText: { fontSize: text.small, lineHeight: 20, fontFamily: fonts.bold, color: colors.warn },
   missingBox: { borderColor: colors.badLine, backgroundColor: colors.badBg },
@@ -673,4 +707,29 @@ const styles = StyleSheet.create({
   flowSmallTitle: { fontSize: text.small, fontFamily: fonts.bold, color: "#fff" },
   flowImg: { flex: 1, width: "100%", borderRadius: radius.control },
   flowActions: { gap: space.xs },
+  zoomBar: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  zoomText: { minWidth: 64, textAlign: "center", fontSize: text.small, fontFamily: fonts.bold, color: colors.navy },
+  formWrap: { backgroundColor: "#fff", borderRadius: 4, marginBottom: space.sm },
+  formPart: { fontFamily: fonts.black, color: colors.navy, borderWidth: 1, borderBottomWidth: 0, borderColor: "#000", backgroundColor: "#F2F2F2" },
+  fRow: { flexDirection: "row", alignItems: "stretch", borderLeftWidth: 1, borderBottomWidth: 1, borderColor: "#000", backgroundColor: "#fff" },
+  fHead: { borderTopWidth: 1, borderBottomWidth: 3, borderBottomColor: "#000" },
+  fCell: { borderRightWidth: 1, borderColor: "#000", fontFamily: fonts.regular, color: "#000" },
+  fTh: { fontFamily: fonts.bold, textAlign: "center", textAlignVertical: "center", backgroundColor: "#fff" },
+  fItem: { fontFamily: fonts.semibold },
+  fCont: { borderTopWidth: 0 },
+  fCheck: { textAlign: "center", textAlignVertical: "center", fontFamily: fonts.bold, color: "#0E7A4F" },
+  fLast: {},
+  fGroup: { alignItems: "center", borderRightWidth: 1, backgroundColor: "#fff" },
+  fGroupTitle: { flexShrink: 1, fontFamily: fonts.bold, color: "#000" },
+  fShoot: { flexDirection: "row", alignItems: "center", gap: 3, marginRight: 2, marginLeft: 4, marginVertical: 2, paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, backgroundColor: "#FFF7EF" },
+  fShootText: { fontFamily: fonts.bold, color: colors.navy },
+  fSelected: { backgroundColor: "#FFF3C4" },
+  bigCheck: { flexDirection: "row", alignItems: "center", gap: space.sm, borderRadius: radius.control, borderWidth: 1.5, borderColor: colors.fieldLine, backgroundColor: colors.field, padding: space.sm },
+  bigCheckOn: { borderColor: "#0E9F6E", backgroundColor: "#E3F7EE" },
+  bigCheckBox: { width: 36, height: 36, borderRadius: 8, borderWidth: 1.5, borderColor: colors.fieldLine, backgroundColor: "#fff", textAlign: "center", lineHeight: 34, fontSize: 20, fontFamily: fonts.bold, color: "#fff", overflow: "hidden" },
+  bigCheckBoxOn: { backgroundColor: "#0E9F6E", borderColor: "#0E9F6E" },
+  bigCheckText: { flex: 1, fontSize: text.body, fontFamily: fonts.bold, color: colors.navy },
+  areaInput: { minHeight: 48, paddingVertical: 10, textAlignVertical: "top" },
+  resultInput: { minHeight: 72 },
+  navRow: { flexDirection: "row", gap: space.xs },
 });
