@@ -1,0 +1,217 @@
+// Chép từ web src/modules/maintenance/types.ts (sửa ở đây thì sửa cả bên web cho giống).
+/**
+ * Báo cáo bảo trì M&E theo mẫu khách hàng (vd "OVC M&E Maintenance"):
+ * trang 1 "SUMMARY OF RESULT OF M&E INSPECTION AND MAINTENANCE WORK" = bảng kiểm tra theo phần (I. Cơ, II. Điện)
+ * → nhóm hệ thống (HVAC, PCCC…) → dòng (Item, Specific works, Check, Result, Proposal, Remark);
+ * các trang sau "PHOTO REPORT" = mỗi nhóm ảnh một mô tả + ảnh xếp 2 cột.
+ */
+export type ChecklistRow = { id: string; item: string; work: string; checked: boolean; result: string; proposal: string; remark: string };
+export type ChecklistGroup = { id: string; title: string; rows: ChecklistRow[] };
+export type ChecklistPart = { id: string; title: string; groups: ChecklistGroup[] };
+export type Checklist = { parts: ChecklistPart[] };
+export type MaintenancePhoto = { path: string; w: number; h: number };
+/**
+ * sourceGroupId: nhóm ảnh chụp từ một nhóm kiểm tra (nút "Chụp ảnh" trong nhóm đó).
+ * refPhotos: ảnh kỳ trước của cùng mục, chỉ để người chụp xem lại vị trí / góc chụp; không in vào Word.
+ */
+export type PhotoGroup = { id: string; description: string; sourceGroupId: string | null; photos: MaintenancePhoto[]; refPhotos: MaintenancePhoto[] };
+
+export type MaintenanceReport = {
+  id: string; projectId: string; inspectionNo: number; reportDate: string;
+  checklist: Checklist; photoGroups: PhotoGroup[];
+  createdByName: string; updatedByName: string; createdAt: string; updatedAt: string;
+};
+export type MaintenanceProject = { projectId: string; code: string; name: string; customerName: string; status: string };
+
+export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+const str = (value: unknown, max = 2000) => (typeof value === "string" ? value.slice(0, max) : "");
+const arr = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const rec = (value: unknown) => (value && typeof value === "object" ? value as Record<string, unknown> : {});
+const id = (value: unknown) => (typeof value === "string" && value ? value.slice(0, 40) : newId());
+
+export function parseChecklist(raw: unknown): Checklist {
+  return {
+    parts: arr(rec(raw).parts).slice(0, 10).map((p) => {
+      const part = rec(p);
+      return {
+        id: id(part.id), title: str(part.title, 200),
+        groups: arr(part.groups).slice(0, 60).map((g) => {
+          const group = rec(g);
+          return {
+            id: id(group.id), title: str(group.title, 200),
+            rows: arr(group.rows).slice(0, 80).map((r) => {
+              const row = rec(r);
+              return { id: id(row.id), item: str(row.item, 300), work: str(row.work, 600), checked: row.checked === true, result: str(row.result), proposal: str(row.proposal, 1000), remark: str(row.remark, 1000) };
+            }),
+          };
+        }),
+      };
+    }),
+  };
+}
+export function parsePhotoGroups(raw: unknown): PhotoGroup[] {
+  const photos = (raw: unknown) => arr(raw).slice(0, 60).flatMap((p) => {
+    const photo = rec(p);
+    const w = Number(photo.w), h = Number(photo.h);
+    return typeof photo.path === "string" && photo.path ? [{ path: photo.path, w: w > 0 ? w : 4, h: h > 0 ? h : 3 }] : [];
+  });
+  return arr(raw).slice(0, 100).map((g) => {
+    const group = rec(g);
+    return {
+      id: id(group.id), description: str(group.description), sourceGroupId: typeof group.sourceGroupId === "string" ? group.sourceGroupId : null,
+      photos: photos(group.photos), refPhotos: photos(group.refPhotos),
+    };
+  });
+}
+
+const row = (item: string, work: string, result: string, remark = ""): ChecklistRow => ({ id: newId(), item, work, checked: true, result, proposal: "", remark });
+const blank = (): ChecklistRow => ({ id: newId(), item: "", work: "", checked: false, result: "", proposal: "", remark: "" });
+const group = (title: string, rows: ChecklistRow[]): ChecklistGroup => ({ id: newId(), title, rows });
+const VISUAL = "Visual check of condition";
+const LEAK = "Visual check for water leakage in exposed piping only";
+
+/** Danh mục mặc định: chép từ mẫu OVC M&E Maintenance (lần đầu của dự án; kỳ sau chép từ báo cáo trước). */
+export function defaultChecklist(): Checklist {
+  return {
+    parts: [
+      {
+        id: newId(), title: "I. MECHANICAL INSPECTION - CHECKLIST",
+        groups: [
+          group("HVAC SYSTEM", [
+            row("Supply, return grilles", VISUAL, "Air grill is clean, working normally"),
+            row("Ventilation fan", VISUAL, "The system is operating normally"),
+            row("Chilled water piping", "Visual check for water leakage at FCU position only", "Chilled water piping is normally, no leak"),
+            row("Drain Pan", VISUAL, "Drain pan is clean"),
+            row("Air conditioners at server room", VISUAL, "Filter is dirty", "Cleaned filter"),
+          ]),
+          group("FIRE FIGHTING SYSTEM", [
+            row("Sprinkler heads", VISUAL, "Sprinkler heads are normal, no leak"),
+            row("Fire hydrant box", VISUAL, "Fire hydrant box is working normally"),
+            row("Fire extinguisher", VISUAL, "Fire extinguisher is working normally"),
+            row("GAS NOVEC 1230 at server room", VISUAL, "The system is operating normally"),
+          ]),
+          group("SMOKE EXHAUST SYSTEM", [row("Exhaust Grilles", VISUAL, "Air grill is clean, working normally")]),
+          group("PLUMBING SYSTEM", [
+            row("Pipe union (In pantry and canteen only)", LEAK, "Pipe union is working normally, no leak"),
+            row("Water supply pipe (in pantry and canteen only)", LEAK, "Water supply pipe working normally, no leak"),
+            row("Water discharge pipe (in pantry and canteen only)", LEAK, "Water discharge pipe working normally, no leak"),
+            row("Pantry drain pump, grease trap", VISUAL, "Drain pump is working normally\nGrease trap is dirty", "Grease traps were cleaned"),
+          ]),
+          group("OTHERs", [blank()]),
+        ],
+      },
+      {
+        id: newId(), title: "II. ELECTRICAL INSPECTION - CHECKLIST",
+        groups: [
+          group("ELECTRICAL SYSTEM - GENERAL", [
+            row("Distribution panel", "Check cable terminal, color change at breaker location and tighten if necessary", "The connection points are still tight, no signs of abnormality."),
+            row("", "Check if CB & other electrical component", "CB and other electrical components in the control panel are normal"),
+            row("", "Check voltage (220V/380V) of circuit breakers", "Check the voltage of the circuit breaker, still within the allowable range"),
+          ]),
+          group("LIGHTING SYSTEM", [
+            row("Lighting fittings and bulbs", VISUAL, "Lighting fittings and bulbs is working normally"),
+            row("Emergency and Exit", VISUAL, "Emergency and Exit is working normally"),
+            row("Lighting circuits", VISUAL, "Lighting circuits are working normally, according to design drawings"),
+          ]),
+          group("SOCKET OUTLET SYSTEM", [
+            row("Socket outlets", VISUAL, "Socket outlets are working normally"),
+            row("Socket outlets circuits", "Voltage checks", "Socket circuits are working normally, according to design drawings"),
+          ]),
+          group("FIRE ALARM SYSTEM", [row("Smoke detector", "Clean all smoke detectors and re-check with technician staff", "Fire alarm system is working normally")]),
+          group("PUBLIC ADDRESS SYSTEM", [row("Speakers", VISUAL, "Speakers are working normally")]),
+          group("OTHERs", [blank()]),
+        ],
+      },
+    ],
+  };
+}
+
+/** Kỳ sau: giữ danh mục và kết quả kỳ trước (thường giống nhau, chỉ sửa chỗ khác), đổi id, bỏ ảnh. */
+export function checklistFromPrevious(previous: Checklist | null | undefined): Checklist {
+  return nextFromPrevious(previous ? { checklist: previous, photoGroups: [] } : null).checklist;
+}
+/**
+ * Báo cáo kỳ sau: chép danh mục + kết quả, giữ các mục ảnh (mô tả) nhưng chưa có ảnh;
+ * ảnh kỳ trước thành ảnh tham chiếu (refPhotos) để người ra công trình chụp lại đúng vị trí.
+ */
+export function nextFromPrevious(previous: Pick<MaintenanceReport, "checklist" | "photoGroups"> | null | undefined): { checklist: Checklist; photoGroups: PhotoGroup[] } {
+  const source = previous && previous.checklist.parts.length ? previous.checklist : defaultChecklist();
+  const groupIds = new Map<string, string>();
+  const checklist = {
+    parts: source.parts.map((part) => ({
+      id: newId(), title: part.title,
+      groups: part.groups.map((g) => {
+        const next = newId();
+        groupIds.set(g.id, next);
+        return { id: next, title: g.title, rows: g.rows.map((r) => ({ ...r, id: newId() })) };
+      }),
+    })),
+  };
+  const photoGroups = (previous?.photoGroups ?? []).filter((g) => g.photos.length || g.refPhotos.length).map((g) => ({
+    id: newId(), description: g.description, sourceGroupId: g.sourceGroupId ? groupIds.get(g.sourceGroupId) ?? null : null,
+    photos: [], refPhotos: g.photos.length ? g.photos : g.refPhotos,
+  }));
+  return { checklist, photoGroups };
+}
+/** Mục ảnh được in: chỉ mục đã có ảnh mới, hoặc có mô tả mà không phải mục chép từ kỳ trước còn trống. */
+export const printedPhotoGroups = (groups: readonly PhotoGroup[]) => groups.filter((g) => g.photos.length > 0 || (g.refPhotos.length === 0 && g.description.trim().length > 0));
+
+/** 1 → "1st", 2 → "2nd", 3 → "3rd", 11 → "11th". */
+export function ordinal(n: number): string {
+  const tail = n % 100;
+  if (tail >= 11 && tail <= 13) return `${n}th`;
+  return `${n}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
+}
+/** "2026-10-17" → "17-10-2026". */
+export const dmyDash = (iso: string) => (iso ? iso.slice(0, 10).split("-").reverse().join("-") : "");
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export type ReportHeading = { left: string; right: string; timeLine: string; numberLine: string; dateLine: string };
+export function reportHeading(report: Pick<MaintenanceReport, "inspectionNo" | "reportDate">, project: Pick<MaintenanceProject, "name" | "customerName"> | null | undefined): ReportHeading {
+  const year = report.reportDate.slice(0, 4);
+  const projectName = (project?.name ?? "").trim().toUpperCase();
+  return {
+    left: (project?.customerName ?? "").trim().toUpperCase(),
+    right: projectName && !/PROJECT$/.test(projectName) ? `${projectName} PROJECT` : projectName,
+    timeLine: `(${ordinal(report.inspectionNo)} Time of The Year ${year})`,
+    numberLine: `Inspection No.${report.inspectionNo}/${year}`,
+    dateLine: `Date : ${dmyDash(report.reportDate)}`,
+  };
+}
+/** Tên tệp Word: "<mã dự án> M&E Maintenance in Oct 2026.docx". */
+export function reportFileName(report: Pick<MaintenanceReport, "reportDate">, project: Pick<MaintenanceProject, "code"> | null | undefined): string {
+  const month = MONTHS[Number(report.reportDate.slice(5, 7)) - 1] ?? "";
+  const base = `${project?.code ?? ""} M&E Maintenance in ${month} ${report.reportDate.slice(0, 4)}`.trim();
+  return `${base.replace(/[\\/:*?"<>|]+/g, "-")}.docx`;
+}
+
+/** Dòng nối tiếp (Item trống) gộp ô Item với dòng trên, như "Distribution panel" trong mẫu: trả về số dòng gộp cho từng dòng (0 = bị gộp). */
+export function itemSpans(rows: readonly Pick<ChecklistRow, "item">[]): number[] {
+  const spans = rows.map(() => 1);
+  let head = -1;
+  rows.forEach((r, index) => {
+    if (!r.item.trim() && head >= 0) { spans[head]! += 1; spans[index] = 0; }
+    else head = r.item.trim() ? index : -1;
+  });
+  return spans;
+}
+
+const ACRONYMS = new Set(["HVAC", "CCTV", "PA", "MDB", "ATS", "UPS", "BMS", "LAN", "MEP", "M&E"]);
+/** Mô tả gợi ý cho nhóm ảnh chụp từ một nhóm kiểm tra: "Visually check for HVAC system" + các kết quả khác bình thường. */
+export function suggestDescription(g: ChecklistGroup): string {
+  const name = g.title.replace(/\s+SYSTEM\b.*$/i, "").trim();
+  const words = name.split(/\s+/).filter(Boolean).map((word) => (ACRONYMS.has(word.toUpperCase()) ? word.toUpperCase() : `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}`));
+  const system = words.length ? `${words.join(" ")} system` : "the system";
+  // Dòng có Đề xuất / Ghi chú là dòng có việc phải xử lý (vd "Filter is dirty" → "Cleaned filter")
+  const notes = g.rows.filter((r) => r.result.trim() && (r.remark.trim() || r.proposal.trim()))
+    .map((r) => `- ${r.result.trim().split(/\n+/).filter((line) => !/normal/i.test(line)).join(" - ") || r.result.trim()} -> ${(r.remark.trim() || r.proposal.trim())}`);
+  return [`Visually check for ${system}`, "-> The system is working normally", ...notes].join("\n");
+}
+
+/** Số ảnh mỗi nhóm luôn xếp 2 cột; trả về các cặp ảnh theo hàng. */
+export function photoRows<T>(photos: readonly T[]): [T, T | null][] {
+  const out: [T, T | null][] = [];
+  for (let i = 0; i < photos.length; i += 2) out.push([photos[i]!, photos[i + 1] ?? null]);
+  return out;
+}
