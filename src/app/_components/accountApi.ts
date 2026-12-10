@@ -140,6 +140,21 @@ export async function approvalSettings(): Promise<ApprovalSettings> {
 export async function saveApprovalSettings(departments: Record<string, string[]>, modes: ApprovalModes) {
   await rpc("approval_settings_save", { p_departments: departments, p_modes: modes });
 }
+/** Thành viên từng phòng ban, chức năng của Trưởng phòng / Thành viên, người được đặt mua mọi dự án (Admin, Giám đốc). */
+export type DepartmentSettings = {
+  members: Record<string, string[]>;
+  features: Record<string, { head?: string[]; member?: string[] }>;
+  /** Mã hồ sơ, hoặc "user:<id tài khoản>" cho tài khoản chưa liên kết hồ sơ. */
+  buyers: string[];
+  names: Record<string, string>;
+};
+export async function departmentSettings(): Promise<DepartmentSettings> {
+  const value = (await rpc("department_settings")) as Partial<DepartmentSettings> | null;
+  return { members: value?.members ?? {}, features: value?.features ?? {}, buyers: value?.buyers ?? [], names: value?.names ?? {} };
+}
+export async function saveDepartmentSettings(value: Pick<DepartmentSettings, "members" | "features" | "buyers">) {
+  await rpc("department_settings_save", { p_members: value.members, p_features: value.features, p_buyers: value.buyers });
+}
 /** Chức năng, báo cáo trên app điện thoại của từng chức danh (Admin, Giám đốc chỉnh). */
 export async function mobileFeaturesConfig(): Promise<Record<string, string[]>> {
   return ((await rpc("mobile_features_config")) ?? {}) as Record<string, string[]>;

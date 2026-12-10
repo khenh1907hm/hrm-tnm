@@ -188,7 +188,8 @@ function PurchaseAccessPanel(props: { store: ProjectStore; projectId: string; em
   const [list, setList] = useState<PurchaseAccess[] | null>(null);
   const [mine, setMine] = useState<MyProjectAccess | null>(null);
   const [picked, setPicked] = useState<EmployeeOption | null>(null);
-  const [draft, setDraft] = useState<Record<Flag, boolean>>({ canView: true, canBuy: false, cc: false });
+  // Mặc định khi thêm người: Xem + Đặt mua (Đặt mua chỉ có hiệu lực với người kỹ thuật thuộc dự án)
+  const [draft, setDraft] = useState<Record<Flag, boolean>>({ canView: true, canBuy: true, cc: false });
   const [pickerKey, setPickerKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => Promise.all([store.listPurchaseAccess(projectId), store.myProjectAccess(projectId)]).then(([rows, access]) => { setList(rows); setMine(access); }), [store, projectId]);
@@ -204,13 +205,13 @@ function PurchaseAccessPanel(props: { store: ProjectStore; projectId: string; em
     if (!picked) return;
     if (!draft.canView && !draft.canBuy && !draft.cc) { setNotice("Chọn ít nhất một quyền.", "error"); return; }
     await save({ employeeId: picked.id, displayName: picked.name, employeeCode: picked.code, ...draft }, `Đã cấp quyền cho ${picked.name}.`);
-    setPicked(null); setDraft({ canView: true, canBuy: false, cc: false }); setPickerKey((value) => value + 1);
+    setPicked(null); setDraft({ canView: true, canBuy: true, cc: false }); setPickerKey((value) => value + 1);
   };
 
   return (
     <section className="panel pj-section" aria-labelledby="ps-access-title">
       <div className="pj-section-head"><h2 id="ps-access-title"><KeyRound className="ico" size={18} aria-hidden="true" /> Quyền mua hàng</h2></div>
-      <p className="muted">Ai được <b>xem</b> quy trình mua, ai được <b>đặt mua</b> (lập YCVT / PO mới), ai được <b>CC</b> theo dõi và nhận thông báo. PM của dự án, Admin và Giám đốc luôn đủ quyền{canManage ? "" : "; chỉ họ mới thêm / bỏ quyền được"}.</p>
+      <p className="muted">Ai được <b>xem</b> quy trình mua, ai được <b>đặt mua</b> (lập YCVT / PO mới), ai được <b>CC</b> theo dõi và nhận thông báo. PM của dự án, Admin và Giám đốc luôn đủ quyền{canManage ? "" : "; chỉ họ mới thêm / bỏ quyền được"}. <b>Đặt mua</b> chỉ có hiệu lực với người kỹ thuật thuộc dự án (vai trò Kỹ sư, hoặc thuộc P. Kỹ thuật) và người được đặt mua mọi dự án (cài ở Quy trình duyệt → Phòng ban). Thêm người vào dự án thì tự có Xem; Kỹ sư có thêm Đặt mua.</p>
       {!list ? <p className="muted">Đang tải…</p> : (
         <div className="table-scroll">
           <table className="pj-table">

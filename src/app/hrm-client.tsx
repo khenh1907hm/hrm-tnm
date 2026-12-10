@@ -34,6 +34,7 @@ import { useProjectStore } from "./_components/projects/useProjectStore";
 import { projectsByEmployee, type EmployeeProject } from "../modules/projects/employeeProjects";
 import { systemClock, todayVN } from "../lib/clock";
 import type { EmployeeSource } from "./_components/projects/projectShared";
+import { peoplePickerSource } from "./_components/peoplePicker";
 
 import dynamic from "next/dynamic";
 
@@ -180,7 +181,7 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
         return found.length;
       },
     } : {}),
-  } : null, [app, actor]);
+  } : backend.mode === "live" ? peoplePickerSource() : null, [app, actor, backend.mode]);
   const projectStore = useProjectStore(backend.mode, employeeSource);
   const purchaseStore = getPurchaseStore(backend.mode);
   // Cột "Dự án" ở danh sách nhân sự: dự án mỗi người đang tham gia (một lượt cho cả trang)

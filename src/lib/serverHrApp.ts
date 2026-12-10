@@ -34,8 +34,9 @@ export function serverHrApp() {
     },
     lookupPermissions: async (userId: string) => {
       if (!admin) return null;
-      const { data } = await admin.from("profiles").select("role, permissions, positions").eq("id", userId).maybeSingle();
-      return data ? effectiveAccess(data.role as string, data.permissions, data.positions as string[] | null) : null;
+      const { data } = await admin.from("profiles").select("*").eq("id", userId).maybeSingle();
+      const row = data as Record<string, unknown> | null;
+      return row ? effectiveAccess(row.role as string, row.permissions, row.positions as string[] | null, Array.isArray(row.dept_access) ? row.dept_access as string[] : null) : null;
     },
   };
 }

@@ -85,13 +85,22 @@ export const POSITION_ACCESS: Record<string, readonly AccessKey[]> = {
 /** Các mục có sẵn nhờ chức danh (không bỏ tick được ở tài khoản, muốn bỏ thì gỡ chức danh). */
 export const positionAccess = (positions: readonly string[] | null | undefined): AccessKey[] => normalizeAccess((positions ?? []).flatMap((position) => POSITION_ACCESS[position] ?? []));
 
-/** Quyền thực tế: Admin luôn đủ, Chờ cấp quyền không có gì, còn lại = (mục đã tick hoặc mặc định của vai trò) cộng quyền của các chức danh đang giữ. */
-export function effectiveAccess(role: string, stored: unknown, positions?: readonly string[] | null): readonly AccessKey[] {
+/**
+ * Quyền thực tế: Admin luôn đủ, Chờ cấp quyền không có gì, còn lại = (mục đã tick hoặc mặc định của vai trò) cộng quyền nhờ phòng ban.
+ * deptAccess: quyền phòng ban máy chủ đã tính (Trưởng phòng / Thành viên theo chức năng cài cho từng phòng, khớp profiles.dept_access);
+ * không có (null) thì tính theo bảng mặc định của các chức danh đang giữ.
+ */
+export function effectiveAccess(role: string, stored: unknown, positions?: readonly string[] | null, deptAccess?: readonly string[] | null): readonly AccessKey[] {
   if (role === "admin") return ACCESS_KEYS;
   if (role !== "hr" && role !== "engineer" && role !== "employee") return NO_ACCESS;
   const base = Array.isArray(stored) ? normalizeAccess(stored) : defaultAccess(role);
-  return positions?.length ? normalizeAccess([...base, ...positionAccess(positions)]) : base;
+  const fromDepartments = deptAccess ? normalizeAccess(deptAccess) : positionAccess(positions);
+  return fromDepartments.length ? normalizeAccess([...base, ...fromDepartments]) : base;
 }
+
+/** Mặc định của Thành viên phòng ban khi chưa cài chức năng riêng (khớp private.member_default_access). */
+export const memberDefaultAccess = (department: string): AccessKey[] =>
+  ["leader", "technical", "accounting", "intake", "warehouse"].includes(department) ? ["tools", "projects.view", "purchases.view"] : ["tools"];
 
 /** Có mục nào ngoài Công cụ, Dự án, Mua hàng thì mới cần dựng app nhân sự; còn lại dùng khung giới hạn kèm các trang đó. */
 export const needsHrWorkspace = (access: readonly AccessKey[]) => access.some((key) => key !== "tools" && !key.startsWith("projects.") && !key.startsWith("purchases."));

@@ -85,10 +85,15 @@ export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
   supervisor: "Giám sát",
   engineer: "Kỹ sư",
   leader: "Tổ trưởng",
-  worker: "Tổ viên",
+  worker: "Công nhân",
   member: "Thành viên",
 };
 export const MEMBER_ROLES = Object.keys(MEMBER_ROLE_LABELS) as MemberRole[];
+/**
+ * Vai trò chọn khi thêm người vào dự án. Kỹ sư (kỹ thuật) mặc định được Xem + Đặt mua; Chỉ huy trưởng, Công nhân chỉ Xem
+ * (Công nhân chỉ thấy phần chấm công của mình). Máy chủ cấp quyền này khi lưu thành viên.
+ */
+export const ADD_MEMBER_ROLES: readonly MemberRole[] = ["engineer", "commander", "worker"];
 
 export type ProjectMember = {
   id: string;

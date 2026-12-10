@@ -37,15 +37,18 @@ export type Backend =
   };
 
 type Live = LiveBinding<App> & { cache: RepositoryCache };
-type Profile = { userId: string; role: ProfileRole; permissions: unknown; positions: string[] };
+/** deptAccess: quyền có được nhờ phòng ban (Trưởng phòng / Thành viên), máy chủ tính sẵn; null = máy chủ chưa có cột này. */
+type Profile = { userId: string; role: ProfileRole; permissions: unknown; positions: string[]; deptAccess: string[] | null };
 type SupabaseClientLike = NonNullable<ReturnType<typeof getSupabaseClient>>;
 
 /** Vai trò và các mục quyền của người dùng; không đọc được hoặc vai trò lạ → chờ cấp quyền. */
 async function fetchProfile(client: SupabaseClientLike, id: string): Promise<Profile> {
-  const { data } = await client.from("profiles").select("role, permissions, positions").eq("id", id).single();
-  return { userId: id, role: parseProfileRole(data?.role), permissions: data?.permissions ?? null, positions: Array.isArray(data?.positions) ? data.positions as string[] : [] };
+  // "*" để vẫn chạy khi máy chủ chưa có cột dept_access (khi đó quyền chức danh tính như cũ)
+  const { data } = await client.from("profiles").select("*").eq("id", id).single();
+  const row = (data ?? {}) as Record<string, unknown>;
+  return { userId: id, role: parseProfileRole(row.role), permissions: row.permissions ?? null, positions: Array.isArray(row.positions) ? row.positions as string[] : [], deptAccess: Array.isArray(row.dept_access) ? row.dept_access as string[] : null };
 }
-const sameProfile = (next: Profile) => (current: Profile | null): Profile | null => current?.userId === next.userId && current.role === next.role && JSON.stringify([current.permissions, current.positions]) === JSON.stringify([next.permissions, next.positions]) ? current : next;
+const sameProfile = (next: Profile) => (current: Profile | null): Profile | null => current?.userId === next.userId && current.role === next.role && JSON.stringify([current.permissions, current.positions, current.deptAccess]) === JSON.stringify([next.permissions, next.positions, next.deptAccess]) ? current : next;
 /** Khóa của app chế độ thật: đổi vai trò hay đổi mục quyền đều phải xóa bộ nhớ tạm và dựng lại. */
 const accessBindingKey = (role: string, access: readonly AccessKey[]) => `${role}:${access.join(",")}`;
 
@@ -65,7 +68,7 @@ export function useBackend(): Backend {
   const liveRef = useRef<Live | null>(null);
   const userId = session?.user.id ?? null;
   const ownProfile = profile && profile.userId === userId ? profile : null;
-  const access = ownProfile ? effectiveAccess(ownProfile.role, ownProfile.permissions, ownProfile.positions) : [];
+  const access = ownProfile ? effectiveAccess(ownProfile.role, ownProfile.permissions, ownProfile.positions, ownProfile.deptAccess) : [];
   const currentRole = ownProfile && needsHrWorkspace(access) ? accessBindingKey(ownProfile.role, access) : null;
   // Không còn mục nhân sự nào cũng phải xóa bộ nhớ tạm dữ liệu nhân sự như khi đăng xuất
   const revoked = ownProfile !== null && !needsHrWorkspace(access);

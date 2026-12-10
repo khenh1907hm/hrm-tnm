@@ -47,6 +47,15 @@ describe("quyền theo từng người", () => {
     expect(effectiveAccess("hr", null)).toEqual(ACCESS_KEYS.filter((key) => !["projects.manage", "projects.finance", "projects.rates", "purchases.approve"].includes(key)));
   });
 
+  it("quyền phòng ban máy chủ tính sẵn thay cho bảng mặc định của chức danh", () => {
+    // Trưởng phòng Kỹ thuật mà phòng đã bỏ tick "Sửa dự án": không còn quyền đó
+    expect(effectiveAccess("employee", null, ["technical"], ["tools", "projects.view"])).toEqual(["tools", "projects.view"]);
+    // Máy chủ chưa có cột dept_access: vẫn theo chức danh như cũ
+    expect(effectiveAccess("employee", null, ["technical"], null)).toContain("projects.manage");
+    // Thành viên phòng ban (không có chức danh) vẫn nhận quyền phòng
+    expect(effectiveAccess("employee", null, [], ["purchases.view"])).toEqual(expect.arrayContaining(["tools", "purchases.view"]));
+  });
+
   it("Chờ cấp quyền hay vai trò lạ không có gì, kể cả còn danh sách cũ", () => {
     expect(effectiveAccess("pending", ACCESS_KEYS)).toEqual([]);
     expect(actorFromProfile("u", "pending", ACCESS_KEYS)).toBeNull();

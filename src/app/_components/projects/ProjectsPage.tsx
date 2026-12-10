@@ -9,7 +9,7 @@ import type { Actor } from "../../../modules/auth/permissions";
 import { budgetSummary, formatPct } from "../../../modules/projects/budget";
 import { formatVnd } from "../../../modules/projects/cost";
 import type { ProjectStore } from "../../../modules/projects/store";
-import { DEFAULT_SITE_SETTINGS, SITE_RADIUS_M, MEMBER_ROLE_LABELS, PROJECT_STATUS_LABELS, type Project, type ProjectMember, type ProjectBudget, type ProjectInput, type ProjectStatus } from "../../../modules/projects/types";
+import { DEFAULT_SITE_SETTINGS, SITE_RADIUS_M, ADD_MEMBER_ROLES, MEMBER_ROLE_LABELS, PROJECT_STATUS_LABELS, type MemberRole, type Project, type ProjectMember, type ProjectBudget, type ProjectInput, type ProjectStatus } from "../../../modules/projects/types";
 import { isLink, mapsOpenUrl } from "../../../lib/mapsLink";
 import { CONTRACT_STATE_UI, projectContractStates, type ContractState } from "../accountApi";
 import type { Participant } from "./ProjectApproversPanel";
@@ -176,7 +176,7 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
   });
   const [pmName, setPmName] = useState("");
   // Khi tạo: thành viên tham gia (người duyệt cài ở tab Quy trình duyệt của dự án)
-  const [members, setMembers] = useState<Participant[]>([]);
+  const [members, setMembers] = useState<(Participant & { role: MemberRole })[]>([]);
   const [memberPicker, setMemberPicker] = useState(0);
   // Ngày vào dự án của người mới thêm (null = tự lấy: tạo mới thì ngày bắt đầu, sửa thì hôm nay hoặc ngày bắt đầu nếu dự án đã qua)
   const [joinDate, setJoinDate] = useState<string | null>(null);
@@ -221,10 +221,10 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
         if (saved.pmEmployeeId && pmName) {
           await props.store.saveMember({ projectId: saved.id, employeeId: saved.pmEmployeeId, displayName: pmName.split(" · ")[1] ?? pmName, employeeCode: pmName.split(" · ")[0] ?? "", role: "pm", parentId: null, team: "", subcontractId: null, joinedOn: saved.plannedStart, leftOn: null });
         }
-        // Thành viên tham gia: chỉ thêm người, không cần vai trò (xếp vai trò sau ở Sơ đồ & thành viên nếu cần)
+        // Thành viên tham gia với vai trò Kỹ sư / Chỉ huy trưởng / Công nhân; máy chủ cấp quyền mặc định (Xem, kỹ thuật có thêm Đặt mua)
         for (const member of members) {
           if (member.id === saved.pmEmployeeId) continue;
-          await props.store.saveMember({ projectId: saved.id, employeeId: member.id, displayName: member.name, employeeCode: member.code, role: "member", parentId: null, team: "", subcontractId: null, joinedOn: memberJoinedOn, leftOn: null });
+          await props.store.saveMember({ projectId: saved.id, employeeId: member.id, displayName: member.name, employeeCode: member.code, role: member.role, parentId: null, team: "", subcontractId: null, joinedOn: memberJoinedOn, leftOn: null });
         }
       } else if (existing) {
         await applyMemberChanges(saved);
@@ -267,7 +267,7 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
         // Người từng rời dự án được thêm lại thì chỉ xóa ngày rời
         const next = before
           ? await props.store.saveMember({ ...before, leftOn: null })
-          : await props.store.saveMember({ projectId: saved.id, employeeId: person.id, displayName: person.name, employeeCode: person.code, role: "member", parentId: pm?.id ?? null, team: "", subcontractId: null, joinedOn, leftOn: null });
+          : await props.store.saveMember({ projectId: saved.id, employeeId: person.id, displayName: person.name, employeeCode: person.code, role: person.role, parentId: pm?.id ?? null, team: "", subcontractId: null, joinedOn, leftOn: null });
         current = before ? current.map((member) => member.id === next.id ? next : member) : [...current, next];
         setMembers((list) => list.filter((item) => item.id !== person.id));
         sync();
@@ -316,12 +316,12 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
           <fieldset className="pj-create-block">
             <legend>Thành viên tham gia dự án</legend>
             <p className="muted"><small>{props.initial
-              ? "Thêm hoặc bỏ người tham gia, thay đổi áp dụng khi bấm Lưu dự án. Người mới vào với vai trò Thành viên, đứng dưới PM, từ ngày vào dự án chọn ở dưới; người đã có chấm công thì không xóa mà ghi ngày rời dự án là hôm nay (dự án đã kết thúc thì là ngày kết thúc). Đổi vai trò, tổ, quản lý trực tiếp ở mục Sơ đồ & thành viên."
-              : "Ai tham gia dự án (kỹ thuật, vật tư, kế toán…) thì thêm vào đây: họ xem được dự án và được chọn làm người duyệt ở tab Quy trình duyệt. Vai trò chấm công (Chỉ huy trưởng, Tổ trưởng…) xếp sau ở mục Sơ đồ & thành viên nếu cần."}</small></p>
+              ? "Thêm hoặc bỏ người tham gia, thay đổi áp dụng khi bấm Lưu dự án. Người mới đứng dưới PM, từ ngày vào dự án chọn ở dưới; người đã có chấm công thì không xóa mà ghi ngày rời dự án là hôm nay (dự án đã kết thúc thì là ngày kết thúc)."
+              : "Chọn vai trò cho từng người: Kỹ sư, Chỉ huy trưởng, Công nhân."} Mặc định khi thêm: <b>Xem</b> dự án; <b>Kỹ sư</b> (kỹ thuật) có thêm <b>Đặt mua</b>. PM chỉnh lại ở tab Settings → Quyền mua hàng.</small></p>
             {existing === null ? <p className="muted">Đang tải thành viên…</p> : <>
               <EmployeePicker key={memberPicker} label="Thêm người" source={props.employees}
                 exclude={new Set([...members.map((member) => member.id), ...(draft.pmEmployeeId && !props.initial ? [draft.pmEmployeeId] : []), ...(existing ?? []).filter((member) => dropped.has(member.id) || (isCurrent(member) && member.leftOn === null)).map((member) => member.employeeId)])}
-                onPick={(option) => { if (!option) return; setMembers((list) => [...list, { id: option.id, code: option.code, name: option.name }]); setMemberPicker((value) => value + 1); }} />
+                onPick={(option) => { if (!option) return; setMembers((list) => [...list, { id: option.id, code: option.code, name: option.name, role: "engineer" }]); setMemberPicker((value) => value + 1); }} />
               {(existing.some(isCurrent) || members.length > 0) && <ul className="pj-create-list">
                 {existing.filter(isCurrent).map((member) => {
                   const out = dropped.has(member.id);
@@ -338,7 +338,10 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
                 {members.length > 0 && <li><label className="field" style={{ margin: 0 }}><span>Ngày vào dự án của người mới thêm</span>
                   <input type="date" value={memberJoinedOn} min={draft.plannedStart} onChange={(event) => setJoinDate(event.target.value || null)} /></label></li>}
                 {members.map((member) => (
-                  <li key={member.id}><span className="pill">{props.initial ? "Mới" : "Thành viên"}</span> {member.code} · {member.name}
+                  <li key={member.id}>{props.initial && <span className="pill">Mới</span>} {member.code} · {member.name}
+                    <select aria-label={`Vai trò của ${member.name}`} value={member.role} onChange={(event) => { const role = event.target.value as MemberRole; setMembers((list) => list.map((other) => other.id === member.id ? { ...other, role } : other)); }}>
+                      {ADD_MEMBER_ROLES.map((role) => <option key={role} value={role}>{MEMBER_ROLE_LABELS[role]}</option>)}
+                    </select>
                     <button type="button" className="link-button" onClick={() => { setMembers((list) => list.filter((other) => other.id !== member.id)); }}>Bỏ</button></li>
                 ))}
               </ul>}

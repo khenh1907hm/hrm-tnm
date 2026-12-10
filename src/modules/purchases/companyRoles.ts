@@ -6,7 +6,7 @@ export type CompanyRole = "leader" | "technical" | "accounting" | "intake" | "sa
 /** max: số người tối đa của chức danh (Sếp chỉ 1 người). signs: false = không đứng trong cây duyệt (việc theo từng dự án). */
 export const COMPANY_ROLES: readonly { key: CompanyRole; label: string; hint: string; max?: number; signs?: false }[] = [
   { key: "leader", label: "Sếp (Giám đốc)", hint: "Chỉ 1 người. Duyệt cuối cùng mọi phiếu; mặc định có trong mọi dự án", max: 1 },
-  { key: "technical", label: "Trưởng phòng Kỹ thuật", hint: "Ký phần kỹ thuật, tạo và sửa dự án, lập YCVT / mua hàng cho mọi dự án" },
+  { key: "technical", label: "Trưởng phòng Kỹ thuật", hint: "Ký phần kỹ thuật, tạo và sửa dự án, lập YCVT / mua hàng cho dự án mình tham gia" },
   { key: "accounting", label: "Kế toán", hint: "Chi tiền khoản đã duyệt; mặc định có trong mọi dự án" },
   { key: "intake", label: "Kiểm soát đầu vào", hint: "Thuộc kế toán: kiểm soát chất lượng đầu vào (đơn nháp, RFP, hàng về); mặc định có trong mọi dự án" },
   { key: "sales", label: "Kinh doanh", hint: "Khách hàng, báo giá, Confirm Contract" },

@@ -6,6 +6,7 @@ import { COMPANY_ROLES, DEFAULT_PROJECT_ROLES, type CompanyRole } from "../../mo
 import type { AssignableStage } from "../../modules/purchases/flow";
 import { approvalSettings, companyApprovalSettings, saveApprovalSettings, saveStageDepartments, stageDepartmentsSettings, type ApprovalBlock, type ApprovalModes, type CompanyApprovalSettings, type TreeDocType } from "./accountApi";
 import { CompanyTreeEditor } from "./CompanyTreeEditor";
+import { DepartmentRolesEditor } from "./DepartmentRolesEditor";
 import { MobileFeaturesEditor } from "./MobileFeaturesEditor";
 import { EmployeePicker } from "./projects/ProjectsPage";
 import { ModePicker, OrderedPeople } from "./projects/ProjectApproversPanel";
@@ -139,6 +140,8 @@ export function ApprovalSettingsPage(props: { live: boolean; employees: Employee
           <div className="ap-editor-row"><div className="ap-editor-role"><b>Nhân viên</b><small className="muted">Mặc định</small></div><div className="ap-editor-people"><small className="muted">Mọi người còn lại (không có chức danh ở trên).</small></div></div>
         </div>
       </section>
+
+      <DepartmentRolesEditor heads={roles} headNames={names} employees={props.employees} setNotice={props.setNotice} />
 
       <StageDepartmentsEditor canEdit load={loadStages} save={saveStageDepartments} setNotice={props.setNotice}
         tree={(stage) => { const item = STAGE_TREE[stage]; return item ? { title: item.title, render: () => treeEditor(item.docType, item.title) } : null; }} />
