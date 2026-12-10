@@ -6,18 +6,21 @@ import { colors, fonts, radius, space, text, type Tone } from "@/lib/theme";
 import { AppIcon, type IconName } from "./AppIcon";
 import { useFeatures, type FeatureKey } from "@/lib/roleFeatures";
 import { MODAL_ORIENTATIONS } from "@/lib/layout";
+import { MAINTENANCE_TOOL_PATH, openWebTool } from "@/lib/webTool";
 
 /**
  * Mục "Tạo mới" của nút + giữa thanh menu, chia nhóm. Thêm loại đơn / phiếu mới: thêm một dòng, có `href` là mở được,
  * chưa có `href` thì nằm ở nhóm "Sắp có". `features`: chỉ hiện khi chức danh được bật một trong các mục này (không ghi thì ai cũng thấy).
  */
 type Group = "buy" | "site" | "report";
-type Action = { group: Group; icon: IconName; tone: Tone; title: string; sub: string; href?: Href; features?: FeatureKey[] };
+/** web: công cụ chỉ có trên web (mở trang web, cùng phiên đăng nhập ở bản trình duyệt). */
+type Action = { group: Group; icon: IconName; tone: Tone; title: string; sub: string; href?: Href; web?: string; features?: FeatureKey[] };
 const ACTIONS: Action[] = [
   { group: "buy", icon: "plus", tone: "orange", title: "Tạo đơn mua", sub: "Văn phòng hoặc dự án, kèm ảnh báo giá", href: "/order-new" as Href },
   { group: "buy", icon: "box", tone: "navy", title: "Việc mua hàng của tôi", sub: "Chứng từ QA/QC, nhận hàng, nhập kho, chi", href: "/orders" as Href, features: ["docs", "receive", "stock", "pay"] },
   { group: "site", icon: "report", tone: "rose", title: "Báo cáo ngày", sub: "Công việc, nhân lực, ảnh thi công", href: "/report", features: ["daily"] },
   { group: "site", icon: "camera", tone: "rose", title: "Báo cáo công trình", sub: "Chụp lỗi, khoanh, giao trưởng dự án sửa", href: "/inspection" as Href, features: ["inspection"] },
+  { group: "site", icon: "check", tone: "navy", title: "Báo cáo bảo trì M&E", sub: "Kiểm tra theo danh mục, chụp ảnh từng mục, xuất Word", web: MAINTENANCE_TOOL_PATH, features: ["daily", "inspection", "tool_check", "monthly"] },
   { group: "site", icon: "shield", tone: "sky", title: "Báo cáo thiết bị", sub: "Kiểm tra dụng cụ điện, ảnh từng máy, OK / NG", href: "/tool-check" as Href, features: ["tool_check"] },
   { group: "report", icon: "task", tone: "navy", title: "Báo cáo của tôi", sub: "Số liệu theo vai trò: mua hàng, thanh toán, kho, dự án, nhân sự", href: "/role-report" as Href, features: ["rep_purchase", "rep_payment", "rep_stock", "rep_project", "rep_people"] },
   { group: "report", icon: "task", tone: "orange", title: "Báo cáo hằng tháng", sub: "Báo cáo công trình, báo cáo thiết bị", href: "/monthly" as Href, features: ["monthly"] },
@@ -45,6 +48,7 @@ export function CreateSheet({ visible, onClose }: { visible: boolean; onClose: (
   }, [visible, slide]);
 
   const pick = (action: Action) => {
+    if (action.web) { onClose(); openWebTool(action.web); return; }
     if (!action.href) return;
     onClose();
     router.navigate(action.href);

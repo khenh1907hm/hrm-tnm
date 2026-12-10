@@ -141,6 +141,7 @@ export function mobileAppPath(pathname: string, search: string): string {
 /** Chỉ chuyển ở điện thoại (màn hẹp, cảm ứng), không chuyển trang công khai / trang tạm. */
 export function shouldUseMobileApp(input: { width: number; coarse: boolean; pathname: string; search: string; preferDesktop: boolean }): boolean {
   if (input.preferDesktop || new URLSearchParams(input.search).get("desktop") === "1") return false;
-  if (/^\/(app|chinh-sach-bao-mat|nhap-ho-so-tam|skills)(\/|$)/.test(input.pathname)) return false;
+  // Trang Công cụ (Báo cáo bảo trì M&E…) chưa có trong app: giữ web, đã làm giao diện điện thoại
+  if (/^\/(app|chinh-sach-bao-mat|nhap-ho-so-tam|skills|cong-cu)(\/|$)/.test(input.pathname)) return false;
   return input.coarse && input.width < 768;
 }

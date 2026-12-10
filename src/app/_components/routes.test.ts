@@ -57,5 +57,6 @@ describe("web trên điện thoại chuyển sang giao diện app", () => {
     expect(shouldUseMobileApp({ ...base, search: "?desktop=1" })).toBe(false);
     expect(shouldUseMobileApp({ ...base, preferDesktop: true })).toBe(false);
     expect(shouldUseMobileApp({ ...base, pathname: "/chinh-sach-bao-mat" })).toBe(false);
+    expect(shouldUseMobileApp({ ...base, pathname: "/cong-cu" })).toBe(false);
   });
 });
