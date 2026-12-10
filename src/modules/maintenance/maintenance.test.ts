@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import JSZip from "jszip";
+import { buildDocumentXml, buildMaintenanceDocx, fitPhoto, PHOTO_COLS, SUMMARY_COLS, xmlEscape } from "./docx";
+import { checklistFromPrevious, nextFromPrevious, printedPhotoGroups, defaultChecklist, itemSpans, ordinal, parseChecklist, parsePhotoGroups, photoRows, reportFileName, reportHeading, suggestDescription } from "./types";
+
+const project = { code: "OVC01", name: "MUFG Office Relocation", customerName: "Obayashi Viet Nam Corporation" };
+const report = (photos = 3) => ({
+  inspectionNo: 2, reportDate: "2026-10-17", checklist: defaultChecklist(),
+  photoGroups: [{ id: "g1", description: "Visually check for HVAC system\n-> The system is working normally", sourceGroupId: null, refPhotos: [], photos: Array.from({ length: photos }, (_, i) => ({ path: `r/u/${i}.jpg`, w: 1600, h: 1200 })) }],
+});
+
+describe("báo cáo bảo trì: dữ liệu", () => {
+  it("số thứ tự tiếng Anh", () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 101].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "101st"]);
+  });
+  it("tiêu đề lấy từ dự án, như mẫu", () => {
+    const h = reportHeading({ inspectionNo: 2, reportDate: "2026-10-17" }, project);
+    expect(h).toEqual({ left: "OBAYASHI VIET NAM CORPORATION", right: "MUFG OFFICE RELOCATION PROJECT", timeLine: "(2nd Time of The Year 2026)", numberLine: "Inspection No.2/2026", dateLine: "Date : 17-10-2026" });
+    expect(reportHeading({ inspectionNo: 1, reportDate: "2026-01-02" }, { name: "ABC Project", customerName: "" }).right).toBe("ABC PROJECT");
+  });
+  it("tên tệp", () => {
+    expect(reportFileName({ reportDate: "2026-10-17" }, project)).toBe("OVC01 M&E Maintenance in Oct 2026.docx");
+  });
+  it("mẫu mặc định có 2 phần như file OVC", () => {
+    const c = defaultChecklist();
+    expect(c.parts.map((p) => p.title)).toEqual(["I. MECHANICAL INSPECTION - CHECKLIST", "II. ELECTRICAL INSPECTION - CHECKLIST"]);
+    expect(c.parts[0]!.groups.map((g) => g.title)).toEqual(["HVAC SYSTEM", "FIRE FIGHTING SYSTEM", "SMOKE EXHAUST SYSTEM", "PLUMBING SYSTEM", "OTHERs"]);
+  });
+  it("chép kỳ trước: giữ nội dung, đổi id", () => {
+    const prev = defaultChecklist();
+    prev.parts[0]!.groups[0]!.rows[0]!.result = "Đã thay";
+    const next = checklistFromPrevious(prev);
+    expect(next.parts[0]!.groups[0]!.rows[0]!.result).toBe("Đã thay");
+    expect(next.parts[0]!.groups[0]!.rows[0]!.id).not.toBe(prev.parts[0]!.groups[0]!.rows[0]!.id);
+    expect(checklistFromPrevious(null).parts).toHaveLength(2);
+  });
+  it("đọc JSON lạ không vỡ", () => {
+    expect(parseChecklist(null)).toEqual({ parts: [] });
+    expect(parseChecklist({ parts: [{ title: 5, groups: [{ rows: [{ checked: "yes" }] }] }] }).parts[0]!.groups[0]!.rows[0]!.checked).toBe(false);
+    expect(parsePhotoGroups([{ photos: [{ path: "" }, { path: "a.jpg", w: -1 }] }])[0]!.photos).toEqual([{ path: "a.jpg", w: 4, h: 3 }]);
+  });
+  it("gộp ô Item cho dòng nối tiếp", () => {
+    expect(itemSpans([{ item: "A" }, { item: "" }, { item: "" }, { item: "B" }, { item: "" }])).toEqual([3, 0, 0, 2, 0]);
+    expect(itemSpans([{ item: "" }, { item: "" }])).toEqual([1, 1]);
+  });
+  it("ảnh xếp 2 cột", () => {
+    expect(photoRows([1, 2, 3])).toEqual([[1, 2], [3, null]]);
+    expect(photoRows([])).toEqual([]);
+  });
+  it("gợi ý mô tả ảnh", () => {
+    const g = defaultChecklist().parts[0]!.groups[0]!;
+    expect(suggestDescription(g)).toBe("Visually check for HVAC system\n-> The system is working normally\n- Filter is dirty -> Cleaned filter");
+    expect(suggestDescription({ id: "x", title: "FIRE FIGHTING SYSTEM", rows: [] })).toBe("Visually check for Fire Fighting system\n-> The system is working normally");
+  });
+});
+
+describe("báo cáo bảo trì: Word", () => {
+  it("cột bảng vừa khổ giấy", () => {
+    expect(SUMMARY_COLS.reduce((a, b) => a + b, 0)).toBe(PHOTO_COLS.reduce((a, b) => a + b, 0));
+  });
+  it("ảnh giữ tỉ lệ trong khung", () => {
+    expect(fitPhoto(1600, 1200, 400, 300)).toEqual({ cx: 400, cy: 300 });
+    expect(fitPhoto(1200, 1600, 400, 300)).toEqual({ cx: 225, cy: 300 });
+  });
+  it("thoát ký tự XML", () => {
+    expect(xmlEscape("M&E <a> \u0001")).toBe("M&amp;E &lt;a&gt; ");
+  });
+  it("nhúng ảnh có sẵn, ảnh trùng dùng chung, thiếu ảnh để trống", () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const r = report(3);
+    r.photoGroups.push({ id: "g2", description: "x", sourceGroupId: null, refPhotos: [], photos: [{ path: "r/u/0.jpg", w: 1, h: 1 }] });
+    const { xml, media } = buildDocumentXml({ report: r, project, images: { "r/u/0.jpg": { bytes, ext: "jpeg", w: 4, h: 3 }, "r/u/1.jpg": { bytes, ext: "png", w: 4, h: 3 } } });
+    expect(media.map((m) => m.file)).toEqual(["image1.jpeg", "image2.png"]);
+    expect(xml.match(/<w:drawing>/g)).toHaveLength(3);
+    expect(xml).toContain("PHOTO REPORT OF M&amp;E INSPECTION AND MAINTENANCE WORK");
+    expect(xml).toContain("Inspection No.2/2026");
+    expect(xml).toContain('<w:vMerge w:val="restart"/>');
+  });
+  it("không có nhóm ảnh thì không có trang ảnh", () => {
+    const { xml } = buildDocumentXml({ report: { ...report(0), photoGroups: [] }, project, images: {} });
+    expect(xml).not.toContain("PHOTO REPORT");
+  });
+  it("gói docx đủ phần", async () => {
+    const out = await buildMaintenanceDocx({ report: report(1), project, images: { "r/u/0.jpg": { bytes: new Uint8Array([9]), ext: "jpeg", w: 4, h: 3 } } });
+    const zip = await JSZip.loadAsync(out);
+    expect(Object.keys(zip.files).sort()).toEqual(["[Content_Types].xml", "_rels/.rels", "docProps/core.xml", "word/_rels/document.xml.rels", "word/document.xml", "word/media/image1.jpeg", "word/settings.xml", "word/styles.xml"]);
+  });
+});
+
+describe("báo cáo bảo trì: ảnh kỳ trước", () => {
+  it("kỳ sau giữ mục ảnh, ảnh cũ thành ảnh tham chiếu, nối đúng nhóm kiểm tra mới", () => {
+    const checklist = defaultChecklist();
+    const hvac = checklist.parts[0]!.groups[0]!;
+    const photo = { path: "old/u/1.jpg", w: 4, h: 3 };
+    const next = nextFromPrevious({ checklist, photoGroups: [
+      { id: "a", description: "HVAC", sourceGroupId: hvac.id, photos: [photo], refPhotos: [] },
+      { id: "b", description: "", sourceGroupId: null, photos: [], refPhotos: [] },
+    ] });
+    expect(next.photoGroups).toHaveLength(1);
+    expect(next.photoGroups[0]).toMatchObject({ description: "HVAC", photos: [], refPhotos: [photo] });
+    expect(next.photoGroups[0]!.sourceGroupId).toBe(next.checklist.parts[0]!.groups[0]!.id);
+    expect(next.photoGroups[0]!.sourceGroupId).not.toBe(hvac.id);
+  });
+  it("kỳ trước chưa chụp lại thì giữ ảnh tham chiếu cũ hơn", () => {
+    const ref = { path: "older/u/1.jpg", w: 4, h: 3 };
+    const next = nextFromPrevious({ checklist: defaultChecklist(), photoGroups: [{ id: "a", description: "x", sourceGroupId: null, photos: [], refPhotos: [ref] }] });
+    expect(next.photoGroups[0]!.refPhotos).toEqual([ref]);
+  });
+  it("không in mục chỉ có ảnh tham chiếu", () => {
+    const ref = { path: "o.jpg", w: 4, h: 3 };
+    const groups = [
+      { id: "1", description: "chép, chưa chụp", sourceGroupId: null, photos: [], refPhotos: [ref] },
+      { id: "2", description: "đã chụp", sourceGroupId: null, photos: [ref], refPhotos: [ref] },
+      { id: "3", description: "mục mới chỉ có chữ", sourceGroupId: null, photos: [], refPhotos: [] },
+      { id: "4", description: "", sourceGroupId: null, photos: [], refPhotos: [] },
+    ];
+    expect(printedPhotoGroups(groups).map((g) => g.id)).toEqual(["2", "3"]);
+    const { xml } = buildDocumentXml({ report: { inspectionNo: 1, reportDate: "2026-11-01", checklist: defaultChecklist(), photoGroups: [groups[0]!] }, project, images: {} });
+    expect(xml).not.toContain("PHOTO REPORT");
+  });
+});

@@ -17,6 +17,7 @@ import { getPurchaseStore } from "./purchases/usePurchaseStore";
 import { MyOrdersBoard } from "./purchases/MyOrdersBoard";
 import SkillsClient from "../skills/SkillsClient";
 import { BeforeAfterTool } from "./BeforeAfterTool";
+import { MaintenanceReportTool } from "./maintenance/MaintenanceReportTool";
 import { ToolFold } from "./ToolFold";
 import { ChangePasswordModal } from "./ChangePasswordModal";
 import { EMPLOYEE_VIEWS, parseRoute, projectPath, purchasePath, routePath, VIEW_TITLES } from "./routes";
@@ -85,6 +86,9 @@ export function ToolsPage(props: { orgChart?: Parameters<typeof OrgChartTool>[0]
           <OrgChartTool {...props.orgChart} inline />
         </ToolFold>
       )}
+      <ToolFold id="bao-tri" icon={<ClipboardCheck size={20} />} title="Báo cáo bảo trì M&E" summary="Nhập kết quả kiểm tra và chụp ảnh ngay ở công trình, xem trước báo cáo, xuất Word đúng mẫu.">
+        <MaintenanceReportTool />
+      </ToolFold>
       <ToolFold icon={<Camera size={20} />} title="Ảnh Trước / Sau công trình" summary="Chụp hiện trạng và sau thi công, lập bảng Before / After, xuất Word hoặc Excel.">
         <BeforeAfterTool />
       </ToolFold>

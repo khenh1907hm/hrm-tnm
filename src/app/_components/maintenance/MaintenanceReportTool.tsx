@@ -1,0 +1,459 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowLeft, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Eye, FileText, History, ImagePlus, ListChecks, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { systemClock, todayVN } from "../../../lib/clock";
+import { buildMaintenanceDocx, type DocxImage } from "../../../modules/maintenance/docx";
+import { newId, reportFileName, suggestDescription, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenancePhoto, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
+import { downloadBytes } from "../purchases/FormExport";
+import { useToast } from "../Toast";
+import * as api from "./maintenanceApi";
+import { MaintenancePreview } from "./MaintenancePreview";
+import "./maintenance.css";
+
+const LAST_PROJECT = "tnm.maintenance.project";
+const dmy = (iso: string) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
+const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+/** Mở chọn ảnh: camera = chụp ngay (điện thoại), còn lại chọn nhiều ảnh trong máy. */
+function pickImages(camera: boolean): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file"; input.accept = "image/*";
+    if (camera) input.setAttribute("capture", "environment"); else input.multiple = true;
+    input.onchange = () => resolve(Array.from(input.files ?? []));
+    input.click();
+  });
+}
+
+/** Ô chữ tự giãn chiều cao theo nội dung (dễ gõ trên điện thoại). */
+function AutoText(props: { value: string; onChange: (value: string) => void; placeholder?: string; label: string; className?: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${element.scrollHeight + 2}px`;
+  }, [props.value]);
+  return <textarea ref={ref} rows={1} aria-label={props.label} className={props.className} value={props.value} placeholder={props.placeholder} onChange={(event) => props.onChange(event.target.value)} />;
+}
+
+/** Công cụ "Báo cáo bảo trì M&E" trên trang Công cụ: chọn dự án → danh sách báo cáo → mở để nhập. */
+export function MaintenanceReportTool() {
+  const notify = useToast();
+  const [projects, setProjects] = useState<MaintenanceProject[] | null>(null);
+  const [projectId, setProjectId] = useState("");
+  const [reports, setReports] = useState<MaintenanceReport[] | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [date, setDate] = useState(() => todayVN(systemClock));
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.maintenanceProjects().then((list) => {
+      if (!active) return;
+      setProjects(list);
+      const last = window.localStorage.getItem(LAST_PROJECT);
+      setProjectId(list.find((p) => p.projectId === last)?.projectId ?? list[0]?.projectId ?? "");
+    }).catch((error: Error) => { if (active) { setProjects([]); notify(error.message, "error"); } });
+    return () => { active = false; };
+  }, [notify]);
+
+  const [reloadKey, setReloadKey] = useState(0);
+  useEffect(() => {
+    if (!projectId) return;
+    let active = true;
+    api.listReports(projectId).then((list) => { if (active) setReports(list); })
+      .catch((error: Error) => { if (active) { setReports([]); notify(error.message, "error"); } });
+    return () => { active = false; };
+  }, [projectId, reloadKey, notify]);
+
+  const project = projects?.find((p) => p.projectId === projectId) ?? null;
+  const create = async () => {
+    if (!projectId) return;
+    setBusy(true);
+    try {
+      const created = await api.createReport(projectId, date, reports?.[0] ?? null);
+      setReports((list) => [created, ...(list ?? [])]);
+      setOpenId(created.id);
+    } catch (error) { notify((error as Error).message, "error"); } finally { setBusy(false); }
+  };
+  const remove = async (report: MaintenanceReport) => {
+    if (!window.confirm(`Xóa báo cáo lần ${report.inspectionNo} ngày ${dmy(report.reportDate)} cùng ${report.photoGroups.reduce((n, g) => n + g.photos.length, 0)} ảnh?`)) return;
+    try {
+      await api.deleteReport(report.id);
+      await api.removePhotos(report.photoGroups.flatMap((g) => g.photos.map((p) => p.path))).catch(() => undefined);
+      setReports((list) => (list ?? []).filter((r) => r.id !== report.id));
+    } catch (error) { notify((error as Error).message, "error"); }
+  };
+
+  if (openId && project) {
+    return <ReportEditor id={openId} project={project} onClose={() => { setOpenId(null); setReports(null); setReloadKey((n) => n + 1); }} />;
+  }
+  return (
+    <div className="tool-fold-content mt-tool">
+      <p className="muted">Ra công trình mở trên điện thoại: nhập kết quả theo đúng danh mục kiểm tra, chụp ảnh thẳng vào từng nhóm, xem trước bản báo cáo rồi xuất Word đúng mẫu M&amp;E. Kỳ sau tự chép danh mục và kết quả kỳ trước, chỉ cần sửa chỗ khác.</p>
+      {projects === null ? <p className="muted">Đang tải dự án…</p> : projects.length === 0 ? <p className="muted">Bạn chưa thấy dự án nào. Cần là thành viên dự án (PM, chỉ huy, kỹ thuật…) để lập báo cáo bảo trì.</p> : (
+        <>
+          <div className="mt-row">
+            <label className="field mt-grow"><span>Dự án</span>
+              <select value={projectId} onChange={(event) => { setReports(null); setProjectId(event.target.value); window.localStorage.setItem(LAST_PROJECT, event.target.value); }}>
+                {projects.map((p) => <option key={p.projectId} value={p.projectId}>{p.code} · {p.name}</option>)}
+              </select>
+            </label>
+          </div>
+          {project && !project.customerName && <p className="mt-warn">Dự án chưa có tên khách hàng: dòng đầu báo cáo sẽ trống bên trái. Thêm khách hàng ở thông tin dự án.</p>}
+          <div className="mt-row mt-new">
+            <label className="field"><span>Ngày kiểm tra</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
+            <button type="button" className="button primary" disabled={busy || !date || reports === null} onClick={() => void create()}><Plus size={16} aria-hidden="true" /> Lập báo cáo mới</button>
+          </div>
+          {reports === null ? <p className="muted">Đang tải báo cáo…</p> : reports.length === 0 ? <p className="muted">Chưa có báo cáo nào cho dự án này. Báo cáo đầu tiên dùng danh mục M&amp;E mẫu (HVAC, PCCC, hút khói, cấp thoát nước, điện, chiếu sáng, ổ cắm, báo cháy, âm thanh).</p> : (
+            <ul className="mt-list">
+              {reports.map((r) => (
+                <li key={r.id}>
+                  <button type="button" className="mt-open" onClick={() => setOpenId(r.id)}>
+                    <b>Lần {r.inspectionNo}/{r.reportDate.slice(0, 4)} · {dmy(r.reportDate)}</b>
+                    <small>{r.photoGroups.reduce((n, g) => n + g.photos.length, 0)} ảnh · sửa bởi {r.updatedByName || r.createdByName || "—"}</small>
+                  </button>
+                  <button type="button" className="button danger" aria-label="Xóa báo cáo" onClick={() => void remove(r)}><Trash2 size={15} aria-hidden="true" /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+type Tab = "check" | "photos" | "preview";
+type SaveState = "saved" | "dirty" | "saving" | "conflict" | "error";
+
+/** Màn nhập liệu toàn màn hình: tab Kiểm tra / Ảnh / Xem trước (máy tính: xem trước luôn hiện bên phải). */
+function ReportEditor(props: { id: string; project: MaintenanceProject; onClose: () => void }) {
+  const notify = useToast();
+  const [report, setReport] = useState<MaintenanceReport | null>(null);
+  const [tab, setTab] = useState<Tab>("check");
+  const [editList, setEditList] = useState(false);
+  const [save, setSave] = useState<SaveState>("saved");
+  const [uploading, setUploading] = useState(0);
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [exporting, setExporting] = useState(false);
+  const [refView, setRefView] = useState<{ groupId: string; index: number } | null>(null);
+  const known = useRef("");
+  const pending = useRef<MaintenanceReport | null>(null);
+  const timer = useRef<number | null>(null);
+  const saving = useRef(false);
+
+  const [loadKey, setLoadKey] = useState(0);
+  const { id } = props;
+  const closeRef = useRef(props.onClose);
+  useEffect(() => { closeRef.current = props.onClose; });
+  useEffect(() => {
+    let active = true;
+    api.getReport(id).then((value) => {
+      if (!active) return;
+      if (!value) { notify("Không tìm thấy báo cáo (có thể đã bị xóa).", "error"); closeRef.current(); return; }
+      known.current = value.updatedAt;
+      pending.current = null;
+      setReport(value);
+      setSave("saved");
+    }).catch((error: Error) => { if (active) notify(error.message, "error"); });
+    return () => { active = false; };
+  }, [id, loadKey, notify]);
+
+  // Ghi lên máy chủ (gộp các thay đổi liên tiếp, ghi lần lượt)
+  const flush = async () => {
+    if (saving.current || !pending.current) return;
+    const next = pending.current;
+    pending.current = null;
+    saving.current = true;
+    setSave("saving");
+    try {
+      const saved = await api.saveReport(next.id, known.current, next);
+      if (!saved) { setSave("conflict"); return; }
+      known.current = saved.updatedAt;
+      setSave(pending.current ? "dirty" : "saved");
+    } catch (error) {
+      pending.current = pending.current ?? next;
+      setSave("error");
+      notify(`Chưa lưu được: ${(error as Error).message}`, "error");
+    } finally {
+      saving.current = false;
+      if (pending.current) timer.current = window.setTimeout(() => void flush(), 800);
+    }
+  };
+  const update = (change: (current: MaintenanceReport) => MaintenanceReport) => {
+    setReport((current) => {
+      if (!current) return current;
+      const next = change(current);
+      pending.current = next;
+      return next;
+    });
+    setSave((state) => (state === "conflict" ? state : "dirty"));
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void flush(), 1000);
+  };
+  // Rời trang khi chưa lưu xong: cảnh báo
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (pending.current || saving.current) event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+  const close = async () => {
+    if (timer.current) window.clearTimeout(timer.current);
+    await flush();
+    props.onClose();
+  };
+
+  // Link ảnh (ký hạn 1 giờ) cho ảnh chưa có link
+  const paths = useMemo(() => report?.photoGroups.flatMap((g) => [...g.photos, ...g.refPhotos].map((p) => p.path)) ?? [], [report]);
+  useEffect(() => {
+    const missing = paths.filter((path) => !urls[path]);
+    if (!missing.length) return;
+    let active = true;
+    api.photoUrls(missing).then((found) => { if (active) setUrls((current) => ({ ...current, ...found })); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [paths, urls]);
+
+  const setChecklist = (change: (checklist: Checklist) => Checklist) => update((current) => ({ ...current, checklist: change(current.checklist) }));
+  const setGroup = (groupId: string, change: (group: ChecklistGroup) => ChecklistGroup | null) => setChecklist((checklist) => ({
+    parts: checklist.parts.map((part) => ({ ...part, groups: part.groups.flatMap((g) => { if (g.id !== groupId) return [g]; const next = change(g); return next ? [next] : []; }) })),
+  }));
+  const setRow = (groupId: string, rowId: string, patch: Partial<ChecklistRow>) => setGroup(groupId, (g) => ({ ...g, rows: g.rows.map((r) => (r.id === rowId ? { ...r, ...patch } : r)) }));
+  const setPhotoGroups = (change: (groups: PhotoGroup[]) => PhotoGroup[]) => update((current) => ({ ...current, photoGroups: change(current.photoGroups) }));
+
+  /** Tải ảnh vào nhóm ảnh; nhóm chưa có thì tạo (khi chụp từ nhóm kiểm tra). */
+  const addPhotos = async (target: { photoGroupId: string } | { fromGroup: ChecklistGroup }, camera: boolean) => {
+    if (!report) return;
+    const files = await pickImages(camera);
+    if (!files.length) return;
+    let groupId = "photoGroupId" in target ? target.photoGroupId : report.photoGroups.find((g) => g.sourceGroupId === target.fromGroup.id)?.id;
+    if (!groupId) {
+      groupId = newId();
+      const created: PhotoGroup = { id: groupId, description: "fromGroup" in target ? suggestDescription(target.fromGroup) : "", sourceGroupId: "fromGroup" in target ? target.fromGroup.id : null, photos: [], refPhotos: [] };
+      setPhotoGroups((groups) => [...groups, created]);
+    }
+    const targetId = groupId;
+    setUploading((n) => n + files.length);
+    for (const file of files) {
+      try {
+        const photo = await api.uploadPhoto(report.id, file);
+        setUrls((current) => ({ ...current, [photo.path]: URL.createObjectURL(file) }));
+        setPhotoGroups((groups) => groups.map((g) => (g.id === targetId ? { ...g, photos: [...g.photos, photo] } : g)));
+      } catch (error) { notify((error as Error).message, "error"); } finally { setUploading((n) => n - 1); }
+    }
+  };
+  const removePhoto = (groupId: string, photo: MaintenancePhoto) => {
+    setPhotoGroups((groups) => groups.map((g) => (g.id === groupId ? { ...g, photos: g.photos.filter((p) => p.path !== photo.path) } : g)));
+    void api.removePhotos([photo.path]).catch(() => undefined);
+  };
+  const movePhoto = (groupId: string, index: number, delta: number) => setPhotoGroups((groups) => groups.map((g) => {
+    if (g.id !== groupId) return g;
+    const photos = [...g.photos];
+    const to = index + delta;
+    if (to < 0 || to >= photos.length) return g;
+    [photos[index], photos[to]] = [photos[to]!, photos[index]!];
+    return { ...g, photos };
+  }));
+  const moveGroup = <T,>(list: T[], index: number, delta: number) => {
+    const to = index + delta;
+    if (to < 0 || to >= list.length) return list;
+    const copy = [...list];
+    [copy[index], copy[to]] = [copy[to]!, copy[index]!];
+    return copy;
+  };
+
+  const exportWord = async () => {
+    if (!report) return;
+    setExporting(true);
+    try {
+      if (timer.current) window.clearTimeout(timer.current);
+      await flush();
+      const images: Record<string, DocxImage> = {};
+      const all = report.photoGroups.flatMap((g) => g.photos);
+      // Tải ảnh song song, 4 ảnh một lượt
+      for (let i = 0; i < all.length; i += 4) {
+        await Promise.all(all.slice(i, i + 4).map(async (photo) => {
+          try { images[photo.path] = { bytes: await api.photoBytes(photo.path), ext: "jpeg", w: photo.w, h: photo.h }; } catch { /* thiếu ảnh: để ô trống */ }
+        }));
+      }
+      const missing = all.length - Object.keys(images).length;
+      const bytes = await buildMaintenanceDocx({ report, project: props.project, images });
+      downloadBytes(bytes, reportFileName(report, props.project), DOCX);
+      notify(missing ? `Đã xuất Word, ${missing} ảnh không tải được nên để trống.` : "Đã xuất Word.", missing ? "warning" : "success");
+    } catch (error) { notify(`Chưa xuất được: ${(error as Error).message}`, "error"); } finally { setExporting(false); }
+  };
+
+  if (!report) return <div className="mt-editor"><p className="muted" style={{ padding: 16 }}>Đang mở báo cáo…</p></div>;
+  const photoCount = report.photoGroups.reduce((n, g) => n + g.photos.length, 0);
+  const saveLabel: Record<SaveState, string> = { saved: "Đã lưu", dirty: "Chưa lưu…", saving: "Đang lưu…", conflict: "Người khác vừa sửa", error: "Lỗi lưu" };
+
+  return (
+    <div className="mt-editor" role="dialog" aria-modal="true" aria-label="Báo cáo bảo trì">
+      <header className="mt-bar">
+        <button type="button" className="button" aria-label="Đóng" onClick={() => void close()}><ArrowLeft size={16} aria-hidden="true" /></button>
+        <div className="mt-bar-title"><b>{props.project.code} · Lần {report.inspectionNo}/{report.reportDate.slice(0, 4)}</b><small className={`mt-save mt-save-${save}`}>{uploading ? `Đang tải ${uploading} ảnh…` : saveLabel[save]}</small></div>
+        <button type="button" className="button primary" disabled={exporting || uploading > 0} onClick={() => void exportWord()}><FileText size={16} aria-hidden="true" /> {exporting ? "Đang xuất…" : "Xuất Word"}</button>
+      </header>
+      {save === "conflict" && (
+        <div className="mt-conflict">Người khác vừa sửa báo cáo này, thay đổi mới nhất của bạn chưa được lưu. <button type="button" className="button" onClick={() => setLoadKey((n) => n + 1)}><RefreshCw size={14} aria-hidden="true" /> Tải bản mới</button></div>
+      )}
+      <nav className="mt-tabs" aria-label="Phần báo cáo">
+        <button type="button" className={tab === "check" ? "on" : ""} onClick={() => setTab("check")}><ListChecks size={16} aria-hidden="true" /> Kiểm tra</button>
+        <button type="button" className={tab === "photos" ? "on" : ""} onClick={() => setTab("photos")}><Camera size={16} aria-hidden="true" /> Ảnh ({photoCount})</button>
+        <button type="button" className={`mt-tab-preview ${tab === "preview" ? "on" : ""}`} onClick={() => setTab("preview")}><Eye size={16} aria-hidden="true" /> Xem trước</button>
+      </nav>
+      <div className={`mt-body mt-show-${tab}`}>
+        <section className="mt-input">
+          {tab !== "photos" ? (
+            <div className="mt-check">
+              <div className="mt-row mt-meta">
+                <label className="field"><span>Ngày kiểm tra</span><input type="date" value={report.reportDate} onChange={(event) => event.target.value && update((r) => ({ ...r, reportDate: event.target.value }))} /></label>
+                <label className="field"><span>Lần thứ (trong năm)</span><input type="number" min={1} max={999} inputMode="numeric" value={report.inspectionNo} onChange={(event) => update((r) => ({ ...r, inspectionNo: Math.min(999, Math.max(1, Number(event.target.value) || 1)) }))} /></label>
+                <label className="mt-toggle"><input type="checkbox" checked={editList} onChange={(event) => setEditList(event.target.checked)} /> <Pencil size={14} aria-hidden="true" /> Sửa danh mục</label>
+              </div>
+              {report.checklist.parts.map((part, partIndex) => (
+                <div key={part.id} className="mt-part">
+                  {editList
+                    ? <input className="mt-part-title" aria-label="Tên phần" value={part.title} onChange={(event) => setChecklist((c) => ({ parts: c.parts.map((p) => (p.id === part.id ? { ...p, title: event.target.value } : p)) }))} />
+                    : <h3 className="mt-part-title">{part.title}</h3>}
+                  {part.groups.map((g, groupIndex) => {
+                    const linked = report.photoGroups.find((pg) => pg.sourceGroupId === g.id);
+                    const photos = linked?.photos.length ?? 0;
+                    return (
+                      <details key={g.id} className="mt-group" open>
+                        <summary>
+                          {editList ? <input aria-label="Tên nhóm" value={g.title} onClick={(event) => event.preventDefault()} onKeyDown={(event) => event.stopPropagation()} onChange={(event) => setGroup(g.id, (x) => ({ ...x, title: event.target.value }))} /> : <b>{g.title}</b>}
+                          <span className="mt-count">{g.rows.filter((r) => r.checked).length}/{g.rows.length}</span>
+                        </summary>
+                        {g.rows.map((r, rowIndex) => (
+                          <div key={r.id} className={`mt-item ${r.checked ? "is-checked" : ""}`}>
+                            <div className="mt-item-head">
+                              <button type="button" className={`mt-tick ${r.checked ? "on" : ""}`} aria-pressed={r.checked} aria-label={r.checked ? "Bỏ đánh dấu đã kiểm tra" : "Đánh dấu đã kiểm tra"} onClick={() => setRow(g.id, r.id, { checked: !r.checked })}><Check size={18} aria-hidden="true" /></button>
+                              {editList ? (
+                                <div className="mt-item-edit">
+                                  <input aria-label="Hạng mục" placeholder="Hạng mục (để trống = gộp với dòng trên)" value={r.item} onChange={(event) => setRow(g.id, r.id, { item: event.target.value })} />
+                                  <AutoText label="Công việc" placeholder="Công việc kiểm tra" value={r.work} onChange={(value) => setRow(g.id, r.id, { work: value })} />
+                                </div>
+                              ) : (
+                                <div className="mt-item-text"><b>{r.item || <i className="muted">(tiếp dòng trên)</i>}</b><small>{r.work}</small></div>
+                              )}
+                              {editList && (
+                                <div className="mt-item-tools">
+                                  <button type="button" className="button" aria-label="Lên" disabled={rowIndex === 0} onClick={() => setGroup(g.id, (x) => ({ ...x, rows: moveGroup(x.rows, rowIndex, -1) }))}><ArrowUp size={14} aria-hidden="true" /></button>
+                                  <button type="button" className="button" aria-label="Xuống" disabled={rowIndex === g.rows.length - 1} onClick={() => setGroup(g.id, (x) => ({ ...x, rows: moveGroup(x.rows, rowIndex, 1) }))}><ArrowDown size={14} aria-hidden="true" /></button>
+                                  <button type="button" className="button danger" aria-label="Xóa dòng" onClick={() => setGroup(g.id, (x) => ({ ...x, rows: x.rows.filter((y) => y.id !== r.id) }))}><Trash2 size={14} aria-hidden="true" /></button>
+                                </div>
+                              )}
+                            </div>
+                            <AutoText className="mt-result" label="Kết quả" placeholder="Kết quả kiểm tra (Result)" value={r.result} onChange={(value) => setRow(g.id, r.id, { result: value })} />
+                            <div className="mt-row mt-extra">
+                              <AutoText label="Đề xuất" placeholder="Đề xuất (Proposal)" value={r.proposal} onChange={(value) => setRow(g.id, r.id, { proposal: value })} />
+                              <AutoText label="Ghi chú" placeholder="Ghi chú (Remark), vd: Cleaned filter" value={r.remark} onChange={(value) => setRow(g.id, r.id, { remark: value })} />
+                            </div>
+                          </div>
+                        ))}
+                        <div className="mt-group-foot">
+                          <button type="button" className="button" onClick={() => void addPhotos({ fromGroup: g }, true)}><Camera size={15} aria-hidden="true" /> Chụp ảnh{photos ? ` (${photos})` : ""}</button>
+                          <button type="button" className="button" onClick={() => void addPhotos({ fromGroup: g }, false)}><ImagePlus size={15} aria-hidden="true" /> Chọn ảnh</button>
+                          {linked && linked.refPhotos.length > 0 && <button type="button" className="button mt-ref-btn" onClick={() => setRefView({ groupId: linked.id, index: 0 })}><History size={15} aria-hidden="true" /> Ảnh kỳ trước ({linked.refPhotos.length})</button>}
+                          {editList && <>
+                            <button type="button" className="button" onClick={() => setGroup(g.id, (x) => ({ ...x, rows: [...x.rows, { id: newId(), item: "", work: "Visual check of condition", checked: false, result: "", proposal: "", remark: "" }] }))}><Plus size={14} aria-hidden="true" /> Dòng</button>
+                            <button type="button" className="button" aria-label="Nhóm lên" disabled={groupIndex === 0} onClick={() => setChecklist((c) => ({ parts: c.parts.map((p) => (p.id === part.id ? { ...p, groups: moveGroup(p.groups, groupIndex, -1) } : p)) }))}><ArrowUp size={14} aria-hidden="true" /></button>
+                            <button type="button" className="button danger" onClick={() => { if (window.confirm(`Xóa nhóm ${g.title}?`)) setGroup(g.id, () => null); }}><Trash2 size={14} aria-hidden="true" /> Nhóm</button>
+                          </>}
+                        </div>
+                      </details>
+                    );
+                  })}
+                  {editList && (
+                    <div className="mt-row">
+                      <button type="button" className="button" onClick={() => setChecklist((c) => ({ parts: c.parts.map((p) => (p.id === part.id ? { ...p, groups: [...p.groups, { id: newId(), title: "NEW SYSTEM", rows: [{ id: newId(), item: "", work: "Visual check of condition", checked: false, result: "", proposal: "", remark: "" }] }] } : p)) }))}><Plus size={14} aria-hidden="true" /> Thêm nhóm vào phần {partIndex + 1}</button>
+                      <button type="button" className="button danger" onClick={() => { if (window.confirm(`Xóa cả phần ${part.title}?`)) setChecklist((c) => ({ parts: c.parts.filter((p) => p.id !== part.id) })); }}><Trash2 size={14} aria-hidden="true" /> Xóa phần</button>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {editList && <button type="button" className="button" onClick={() => setChecklist((c) => ({ parts: [...c.parts, { id: newId(), title: `${["I", "II", "III", "IV", "V", "VI"][c.parts.length] ?? c.parts.length + 1}. NEW INSPECTION - CHECKLIST`, groups: [] }] }))}><Plus size={14} aria-hidden="true" /> Thêm phần</button>}
+            </div>
+          ) : (
+            <div className="mt-photos">
+              <p className="muted">Mỗi nhóm là một mục trong PHOTO REPORT: mô tả bên trái, ảnh xếp 2 cột. Chụp trong tab Kiểm tra thì ảnh tự vào nhóm của hệ thống đó.</p>
+              {report.photoGroups.map((g, index) => (
+                <div key={g.id} className="mt-pgroup">
+                  <div className="mt-pgroup-head">
+                    <b>Mục {index + 1}</b>
+                    <span className="mt-grow" />
+                    <button type="button" className="button" aria-label="Mục lên" disabled={index === 0} onClick={() => setPhotoGroups((groups) => moveGroup(groups, index, -1))}><ArrowUp size={14} aria-hidden="true" /></button>
+                    <button type="button" className="button" aria-label="Mục xuống" disabled={index === report.photoGroups.length - 1} onClick={() => setPhotoGroups((groups) => moveGroup(groups, index, 1))}><ArrowDown size={14} aria-hidden="true" /></button>
+                    <button type="button" className="button danger" aria-label="Xóa mục ảnh" onClick={() => {
+                      if (!window.confirm(`Xóa mục ${index + 1} cùng ${g.photos.length} ảnh?`)) return;
+                      setPhotoGroups((groups) => groups.filter((x) => x.id !== g.id));
+                      void api.removePhotos(g.photos.map((p) => p.path)).catch(() => undefined);
+                    }}><Trash2 size={14} aria-hidden="true" /></button>
+                  </div>
+                  <AutoText label="Mô tả" placeholder="Mô tả (Description), vd: Visually check for HVAC system -> The system is working normally" value={g.description} onChange={(value) => setPhotoGroups((groups) => groups.map((x) => (x.id === g.id ? { ...x, description: value } : x)))} />
+                  {g.refPhotos.length > 0 && (
+                    <div className="mt-refs">
+                      <small><History size={13} aria-hidden="true" /> Ảnh kỳ trước: chạm để xem, chụp lại đúng vị trí, góc này (không in vào báo cáo)</small>
+                      <div className="mt-ref-strip">
+                        {g.refPhotos.map((photo, refIndex) => (
+                          <button key={photo.path} type="button" aria-label={`Xem ảnh kỳ trước ${refIndex + 1}`} onClick={() => setRefView({ groupId: g.id, index: refIndex })}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            {urls[photo.path] ? <img src={urls[photo.path]} alt="" /> : <span className="mp-loading">…</span>}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-thumbs">
+                    {g.photos.map((photo, photoIndex) => (
+                      <figure key={photo.path}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {urls[photo.path] ? <img src={urls[photo.path]} alt={`Ảnh ${photoIndex + 1}`} /> : <span className="mp-loading">…</span>}
+                        <figcaption>
+                          <button type="button" aria-label="Sang trái" disabled={photoIndex === 0} onClick={() => movePhoto(g.id, photoIndex, -1)}><ChevronLeft size={16} aria-hidden="true" /></button>
+                          <button type="button" aria-label="Xóa ảnh" onClick={() => removePhoto(g.id, photo)}><X size={16} aria-hidden="true" /></button>
+                          <button type="button" aria-label="Sang phải" disabled={photoIndex === g.photos.length - 1} onClick={() => movePhoto(g.id, photoIndex, 1)}><ChevronRight size={16} aria-hidden="true" /></button>
+                        </figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                  <div className="mt-row">
+                    <button type="button" className="button primary" onClick={() => void addPhotos({ photoGroupId: g.id }, true)}><Camera size={15} aria-hidden="true" /> Chụp ảnh</button>
+                    <button type="button" className="button" onClick={() => void addPhotos({ photoGroupId: g.id }, false)}><ImagePlus size={15} aria-hidden="true" /> Chọn ảnh</button>
+                  </div>
+                </div>
+              ))}
+              <button type="button" className="button" onClick={() => setPhotoGroups((groups) => [...groups, { id: newId(), description: "", sourceGroupId: null, photos: [], refPhotos: [] }])}><Plus size={15} aria-hidden="true" /> Thêm mục ảnh</button>
+            </div>
+          )}
+        </section>
+        <section className="mt-preview" aria-label="Xem trước">
+          <MaintenancePreview report={report} project={props.project} urls={urls} />
+        </section>
+      </div>
+      {refView && (() => {
+        const group = report.photoGroups.find((g) => g.id === refView.groupId);
+        const photo = group?.refPhotos[refView.index];
+        if (!group || !photo) return null;
+        const total = group.refPhotos.length;
+        return (
+          <div className="mt-viewer" role="dialog" aria-modal="true" aria-label="Ảnh kỳ trước">
+            <header><b>Ảnh kỳ trước {refView.index + 1}/{total}</b><button type="button" className="button" aria-label="Đóng" onClick={() => setRefView(null)}><X size={16} aria-hidden="true" /></button></header>
+            <div className="mt-viewer-img">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {urls[photo.path] ? <img src={urls[photo.path]} alt={`Ảnh kỳ trước ${refView.index + 1}`} /> : <span className="mp-loading">Đang tải ảnh…</span>}
+            </div>
+            <p className="mt-viewer-desc">{group.description.split(/\n/)[0]}</p>
+            <div className="mt-viewer-bar">
+              <button type="button" className="button" aria-label="Ảnh trước" disabled={refView.index === 0} onClick={() => setRefView({ ...refView, index: refView.index - 1 })}><ChevronLeft size={18} aria-hidden="true" /></button>
+              <button type="button" className="button primary" onClick={() => { setRefView(null); void addPhotos({ photoGroupId: group.id }, true); }}><Camera size={16} aria-hidden="true" /> Chụp lại góc này</button>
+              <button type="button" className="button" aria-label="Ảnh sau" disabled={refView.index >= total - 1} onClick={() => setRefView({ ...refView, index: refView.index + 1 })}><ChevronRight size={18} aria-hidden="true" /></button>
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+}

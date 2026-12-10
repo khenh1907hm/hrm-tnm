@@ -29,7 +29,7 @@ export const ACCESS_ITEMS = [
   { key: "reminders.manage", group: "Chứng chỉ", label: "Cài đặt email và gửi nhắc hạn", hint: "Đổi địa chỉ nhận và gửi email nhắc hạn chứng chỉ.", requires: ["employees.view"], grants: ["settingsRead", "settingsWrite", "reminderRun"] },
   { key: "signatures.manage", group: "Tài liệu", label: "Thư viện chữ ký", hint: "Xem, thêm, sửa, xóa chữ ký.", requires: [], grants: ["signatureRead", "signatureWrite"] },
   { key: "reports.manage", group: "Tài liệu", label: "FORM báo cáo (Excel)", hint: "Tạo, sửa mẫu báo cáo và danh sách đối tác.", requires: ["employees.view"], grants: ["signatureRead"] },
-  { key: "tools", group: "Tài liệu", label: "Công cụ", hint: "Ảnh Trước / Sau và tách nền ảnh.", requires: [], grants: [] },
+  { key: "tools", group: "Tài liệu", label: "Công cụ", hint: "Ảnh Trước / Sau, tách nền ảnh, báo cáo bảo trì M&E.", requires: [], grants: [] },
   { key: "projects.view", group: "Dự án", label: "Xem mọi dự án và giờ công", hint: "Không gồm số tiền: tiền chỉ Admin và PM của dự án xem được. Người trong dự án luôn xem được dự án của mình.", requires: [], grants: [] },
   { key: "projects.manage", group: "Dự án", label: "Tạo, sửa dự án", hint: "Tạo dự án mới, gán PM, sửa thông tin và ngân sách của mọi dự án.", requires: ["projects.view"], grants: [] },
   { key: "projects.finance", group: "Dự án", label: "Xem vốn, chi phí mọi dự án", hint: "Vốn, ngân sách, đơn giá riêng, tiền công, phiếu chi, thầu phụ của mọi dự án. PM và chỉ huy trưởng luôn xem được dự án của mình.", requires: ["projects.view"], grants: [] },
