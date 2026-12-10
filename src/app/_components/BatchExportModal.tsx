@@ -5,7 +5,7 @@ import { can, type Actor } from "../../modules/auth/permissions";
 import type { Certificate } from "../../modules/certificates/types";
 import type { Commander } from "../../modules/commanders/types";
 import { ContactPicker, EMPTY_CONTACT, type ContactChoice } from "./ContactPicker";
-import { SignerPicker, type ChosenSigner, type SignatureFileLoader } from "./SignerPicker";
+import { SignerPicker, signerForExport, type ChosenSigner, type SignatureFileLoader } from "./SignerPicker";
 import { usesSigner } from "../../modules/excel-template/engine/profileConfig";
 import type { Employee } from "../../modules/employees/types";
 import type { CertificateExportConfig, ExcelReportTemplate, ProfileTemplateConfig } from "../../modules/excel-template/types";
@@ -136,7 +136,7 @@ export function BatchExportModal(props: { app: App; actor: Actor; employees: rea
           }
           const selected = includeAttachments ? list.filter((item) => item.state === "current" && isValidOn(item.expiryDate, exportDate)).map((item) => item.id) : [];
           const overrides = { ...shared, ...Object.fromEntries(Object.entries(perPerson[employee.id] ?? {}).filter(([, value]) => value !== "")) };
-          const input = { template, employee: full, commander: contact, signer: usesSigner(template.profile) ? signer : null, certificates: list, certificateTypeNames: typeNames, sessionFiles: files, selectedCertificateIds: selected, overrides, exportDate };
+          const input = { template, employee: full, commander: contact, ...signerForExport(signer, usesSigner(template.profile)), certificates: list, certificateTypeNames: typeNames, sessionFiles: files, selectedCertificateIds: selected, overrides, exportDate };
           if (format === "pdf" && converterReady) {
             // Mỗi nhân sự một file PDF: phiếu rồi các chứng chỉ ở dưới
             try {

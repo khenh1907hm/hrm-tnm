@@ -5,7 +5,7 @@ import { can, type Actor } from "../../modules/auth/permissions";
 import type { Certificate } from "../../modules/certificates/types";
 import type { Commander } from "../../modules/commanders/types";
 import { ContactPicker, EMPTY_CONTACT, type ContactChoice } from "./ContactPicker";
-import { SignerPicker, type ChosenSigner, type SignatureFileLoader } from "./SignerPicker";
+import { SignerPicker, signerForExport, type ChosenSigner, type SignatureFileLoader } from "./SignerPicker";
 import { usesSigner } from "../../modules/excel-template/engine/profileConfig";
 import type { Employee } from "../../modules/employees/types";
 import type { CertificateExportConfig, ExcelReportTemplate, ProfileTemplateConfig } from "../../modules/excel-template/types";
@@ -146,7 +146,7 @@ export function ProfileExportForm(props: { app: App; actor: Actor; template: Pro
         const revealed = await app.employees.revealCccd(actor, employee.id);
         if (revealed.ok) fullEmployee = { ...employee, cccd: revealed.value };
       }
-      const input = { template, employee: fullEmployee, commander, signer: needsSigner ? signer : null, certificates, certificateTypeNames: typeNames, sessionFiles: props.sessionFiles, selectedCertificateIds: selected, certificateOrder, overrides, exportDate };
+      const input = { template, employee: fullEmployee, commander, ...signerForExport(signer, needsSigner), certificates, certificateTypeNames: typeNames, sessionFiles: props.sessionFiles, selectedCertificateIds: selected, certificateOrder, overrides, exportDate };
       let label = format === "pdf" ? "PDF" : "Excel";
       let warningList: string[];
       if (format === "pdf") {

@@ -63,6 +63,8 @@ export type FieldValueSource = {
   certificates: readonly Certificate[];
   certificateTypes: readonly string[];
   exportDate: string;
+  /** Xuất không có chữ ký sếp: ô ngày ký ({{exportDate}}) cũng để trống; hạn chứng chỉ, thâm niên vẫn tính theo ngày xuất. */
+  omitSignDate?: boolean;
 };
 
 export function buildSystemValues(source: FieldValueSource): Record<string, string> {
@@ -89,7 +91,7 @@ export function buildSystemValues(source: FieldValueSource): Record<string, stri
     safetyGroup: formatSafetyGroups(safetyGroups),
     age: String(ageOn(employee.dob, exportDate)),
     experience: months === null ? "" : formatExperienceYears(months),
-    exportDate: formatDate(exportDate),
+    exportDate: source.omitSignDate ? "" : formatDate(exportDate),
     contactName: commander?.name ?? "",
     contactNameUpper: commander?.name.toLocaleUpperCase("vi") ?? "",
     contactRelation: commander?.role ?? "",

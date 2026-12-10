@@ -35,6 +35,11 @@ describe("buildSystemValues", () => {
     expect(buildSystemValues({ employee, commander, certificates: [], certificateTypes: [], exportDate: "2026-10-14" })).toMatchObject({ signerName: "", signerNameUpper: "", signerRole: "", signerTitle: "" });
   });
 
+  it("leaves the sign date blank when exporting without the director's signature, but still checks validity on the export date", () => {
+    const values = buildSystemValues({ employee, commander, signer: null, omitSignDate: true, certificates: [certificate("atld", "2027-03-15")], certificateTypes: ["atld"], exportDate: "2026-10-14" });
+    expect(values).toMatchObject({ exportDate: "", signerName: "", signerTitle: "", experience: "6 Năm", "cert:atld": "☑" });
+  });
+
   it("computes age around the birthday and validity on the export date", () => {
     expect(ageOn("1988-05-12", "2026-05-11")).toBe(37);
     expect(ageOn("1988-05-12", "2026-05-12")).toBe(38);

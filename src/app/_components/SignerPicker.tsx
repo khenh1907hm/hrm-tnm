@@ -7,7 +7,14 @@ import type { Signature } from "../../modules/signatures/types";
 import type { App } from "./shared";
 
 /** Người ký đã chọn, kèm ảnh chữ ký (PNG nền trong suốt) để chèn vào vùng IMG_signature. */
-export type ChosenSigner = (Signer & { image: Blob | null }) | null;
+export type ChosenSigner = (Signer & { image: Blob | null }) | typeof NO_SIGNER | null;
+/** Người xuất chọn "Không ký": để trống tên, chức danh, ảnh chữ ký và ngày ký trên phiếu. */
+export const NO_SIGNER = "none" as const;
+/** Tách lựa chọn người ký thành giá trị đưa vào xuất hồ sơ. */
+export function signerForExport(signer: ChosenSigner, needsSigner: boolean): { signer: (Signer & { image: Blob | null }) | null; unsigned: boolean } {
+  if (!needsSigner) return { signer: null, unsigned: false };
+  return signer === NO_SIGNER ? { signer: null, unsigned: true } : { signer, unsigned: false };
+}
 /** Lấy tệp ảnh chữ ký (từ phiên hoặc kho lưu trữ); không có thì trả null. */
 export type SignatureFileLoader = (file: Signature["file"]) => Promise<File | null>;
 
@@ -58,7 +65,8 @@ export function SignerPicker(props: { app: App; actor: Actor; loadFile?: Signatu
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      if (!signatures?.some((item) => item.id === selectedId)) onChange(null);
+      if (selectedId === NO_SIGNER) onChange(NO_SIGNER);
+      else if (!signatures?.some((item) => item.id === selectedId)) onChange(null);
       else if (current) onChange({ name: current.name, role: current.role, image });
     });
     return () => { active = false; };
@@ -86,9 +94,11 @@ export function SignerPicker(props: { app: App; actor: Actor; loadFile?: Signatu
           ? <span className="muted">Chưa có chữ ký nào. Thêm ở mục Thư viện chữ ký.</span>
           : <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
             {signatures.map((signature) => <option key={signature.id} value={signature.id}>{signature.name} - {signature.role}{signature.isDefault ? " (mặc định)" : ""}</option>)}
+            <option value={NO_SIGNER}>Không ký (để trống người ký và ngày ký)</option>
           </select>}
       </label>
-      {selectedId && !current && <small className="muted">Đang tải ảnh chữ ký…</small>}
+      {selectedId === NO_SIGNER && <small className="muted">Phiếu xuất ra không có tên, chữ ký sếp và không kèm ngày ký.</small>}
+      {selectedId && selectedId !== NO_SIGNER && !current && <small className="muted">Đang tải ảnh chữ ký…</small>}
       {current && (
         <div className="signer-image">
           <div className="signer-image-stage checkerboard">

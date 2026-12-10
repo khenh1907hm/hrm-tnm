@@ -103,6 +103,8 @@ export type ProfileExportInput = {
   commander: Commander | null;
   /** Người ký chọn từ Thư viện chữ ký (tên, chức danh, ảnh PNG nền trong suốt). */
   signer?: (Signer & { image: Blob | null }) | null;
+  /** Xuất không có chữ ký sếp: để trống tên, chức danh, ảnh chữ ký VÀ ngày ký. */
+  unsigned?: boolean;
   certificates: readonly Certificate[];
   certificateTypeNames: Readonly<Record<string, string>>;
   /** Tệp nhị phân đang có trong phiên, theo id tệp. */
@@ -118,14 +120,19 @@ export type ProfileExportInput = {
   format?: "xlsx" | "pdf";
 };
 
+/** Ô để trống khi xuất "Không ký": người ký, ảnh chữ ký và ngày ký. */
+const UNSIGNED_BLANK_FIELDS = new Set(["signerName", "signerNameUpper", "signerRole", "signerTitle", "signature", "exportDate"]);
+
 /** Dựng file Excel hồ sơ cho một nhân sự; trả về cảnh báo dễ đọc. */
 export async function exportProfileWorkbook(input: ProfileExportInput): Promise<{ bytes: Uint8Array; warnings: string[]; mergeParts: MergePart[] }> {
   const forPdf = input.format === "pdf";
   const mergeParts: MergePart[] = [];
   const { profile } = input.template;
   const warnings: string[] = [];
+  const unsigned = input.unsigned === true;
+  const signer = unsigned ? null : input.signer ?? null;
   const values = resolveLayers(
-    buildSystemValues({ employee: input.employee, commander: input.commander, signer: input.signer ?? null, certificates: input.certificates, certificateTypes: Object.keys(input.certificateTypeNames), exportDate: input.exportDate }),
+    buildSystemValues({ employee: input.employee, commander: input.commander, signer, certificates: input.certificates, certificateTypes: Object.keys(input.certificateTypeNames), exportDate: input.exportDate, omitSignDate: unsigned }),
     customValues(profile, input.overrides, input.employee.extraFields),
   );
   // Trường tự thêm có ô đích: ghi thẳng vào ô
@@ -147,7 +154,7 @@ export async function exportProfileWorkbook(input: ProfileExportInput): Promise<
     const options = { maxSide: SLOT_MAX_SIDE, ...(idCard ? { landscape: true } : {}), ...(opaque ? { opaque: true } : {}) };
     if (slot.field === "signature") {
       // Thiếu ảnh thì fillWorkbook tự báo "vùng ảnh chưa có ảnh" như các vùng khác
-      if (input.signer?.image) images[slot.field] = await toTemplateImage(input.signer.image, { maxSide: SLOT_MAX_SIDE });
+      if (signer?.image) images[slot.field] = await toTemplateImage(signer.image, { maxSide: SLOT_MAX_SIDE });
       continue;
     }
     if ((slot.field === "photo3x4" || (portrait && !fixed && !stored)) && input.employee.photo) {
@@ -197,7 +204,8 @@ export async function exportProfileWorkbook(input: ProfileExportInput): Promise<
     attachments,
     cellValues,
   });
-  const fieldWarnings = result.warnings.map((warning) => `${fieldLabel(warning.field, profile, input.certificateTypeNames)} (ô ${warning.location}) đang trống`);
+  // Chọn "Không ký" thì các ô người ký / ngày ký trống là cố ý, không báo thiếu
+  const fieldWarnings = result.warnings.filter((warning) => !(unsigned && UNSIGNED_BLANK_FIELDS.has(warning.field))).map((warning) => `${fieldLabel(warning.field, profile, input.certificateTypeNames)} (ô ${warning.location}) đang trống`);
   return { bytes: result.bytes, warnings: [...fieldWarnings, ...warnings], mergeParts };
 }
 
