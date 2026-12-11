@@ -4,11 +4,12 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Platform } from "react-native";
 import { supabase } from "../supabase";
 import { buildMaintenanceDocx, type DocxImage } from "./docx";
-import { nextFromPrevious, parseChecklist, parsePhotoGroups, reportFileName, type Checklist, type MaintenancePhoto, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "./types";
+import { nextFromPrevious, parseChecklist, parsePhotoGroups, reportFileName, takenPhotos, type Checklist, type MaintenanceProject, type MaintenanceReport, type PhotoGroup, type PhotoSlot } from "./types";
 
 /**
  * Báo cáo bảo trì M&E trong app (cùng bảng maintenance_reports, kho ảnh maintenance-photos với web Công cụ).
- * Như Báo cáo thiết bị: sửa trên máy (nháp giữ cả ảnh chưa tải), bấm Lưu mới tải ảnh lên và ghi báo cáo.
+ * Làm chung nhiều người: sửa trên máy là tự lưu (ảnh tải lên ngay), ai mở cùng báo cáo nhận thay đổi trực tiếp (Realtime)
+ * và gộp với phần mình đang sửa (mergeEdits). Nháp trên máy giữ phần chưa lưu được (mất sóng).
  */
 const BUCKET = "maintenance-photos";
 type Row = Record<string, unknown>;
@@ -17,7 +18,7 @@ const fail = (error: { message: string } | null) => { if (error) throw new Error
 
 /** Ảnh trong app: đã tải (path) hoặc mới chụp trên máy (uri), chưa tải. */
 export type AppPhoto = { path?: string; uri?: string; w: number; h: number };
-export type AppPhotoGroup = Omit<PhotoGroup, "photos"> & { photos: AppPhoto[] };
+export type AppPhotoGroup = Omit<PhotoGroup, "photos"> & { photos: (AppPhoto | null)[] };
 export type AppReport = Omit<MaintenanceReport, "photoGroups"> & { photoGroups: AppPhotoGroup[] };
 
 const toReport = (row: Row): AppReport => ({
@@ -31,6 +32,11 @@ export async function maintenanceProjects(): Promise<MaintenanceProject[]> {
   fail(error);
   return ((data ?? []) as Row[]).map((row) => ({ projectId: str(row.project_id), code: str(row.code), name: str(row.name), customerName: str(row.customer_name), status: str(row.status) }));
 }
+export async function getReport(id: string): Promise<AppReport | null> {
+  const { data, error } = await supabase.from("maintenance_reports").select("*").eq("id", id).maybeSingle();
+  fail(error);
+  return data ? toReport(data as Row) : null;
+}
 export async function listReports(projectId: string): Promise<AppReport[]> {
   const { data, error } = await supabase.from("maintenance_reports").select("*").eq("project_id", projectId)
     .order("report_date", { ascending: false }).order("created_at", { ascending: false }).limit(100);
@@ -41,7 +47,7 @@ export async function listReports(projectId: string): Promise<AppReport[]> {
 /** Báo cáo mới: chép danh mục + kết quả báo cáo gần nhất, ảnh kỳ trước thành ảnh tham chiếu; số lần = lần trước + 1 trong cùng năm. */
 export async function createReport(projectId: string, reportDate: string, previous: AppReport | null): Promise<AppReport> {
   const sameYear = previous && previous.reportDate.slice(0, 4) === reportDate.slice(0, 4);
-  const prev = previous ? { checklist: previous.checklist, photoGroups: previous.photoGroups.map((g) => ({ ...g, photos: g.photos.filter((p): p is MaintenancePhoto => Boolean(p.path)) as MaintenancePhoto[] })) } : null;
+  const prev = previous ? { checklist: previous.checklist, photoGroups: previous.photoGroups.map((g) => ({ ...g, photos: storedSlots(g.photos) })) } : null;
   const next = nextFromPrevious(prev);
   const { data, error } = await supabase.from("maintenance_reports").insert({
     project_id: projectId, report_date: reportDate, inspection_no: sameYear ? previous.inspectionNo + 1 : 1, checklist: next.checklist, photo_groups: next.photoGroups,
@@ -65,44 +71,84 @@ async function prepare(photo: AppPhoto): Promise<{ base64: string; w: number; h:
 }
 
 export type SaveInput = { inspectionNo: number; reportDate: string; checklist: Checklist; photoGroups: AppPhotoGroup[] };
-/**
- * Tải ảnh mới rồi lưu cả báo cáo; chỉ ghi khi bản trên máy chủ chưa bị ai sửa sau lần mình tải (updated_at khớp).
- * Trả về bản mới (ảnh đã có path, giữ uri để xem ngay), hoặc null nếu người khác vừa sửa (ảnh đã tải vẫn giữ trong kết quả lỗi).
- */
-export async function saveReport(report: Pick<AppReport, "id" | "updatedAt" | "photoGroups">, input: SaveInput, onProgress?: (done: number, total: number) => void): Promise<{ report: AppReport | null; groups: AppPhotoGroup[] }> {
+export const inputOf = (r: Pick<AppReport, "inspectionNo" | "reportDate" | "checklist" | "photoGroups">): SaveInput => ({ inspectionNo: r.inspectionNo, reportDate: r.reportDate, checklist: r.checklist, photoGroups: r.photoGroups });
+/** Ô ảnh để ghi: ảnh chưa tải (chỉ có uri) thành ô trống. */
+const storedSlots = (slots: readonly (AppPhoto | null)[]): PhotoSlot[] => slots.map((p) => (p?.path ? { path: p.path, w: p.w, h: p.h } : null));
+
+/** Tải các ảnh mới chụp (chỉ có uri) lên kho; trả về uri → ảnh đã tải. */
+export async function uploadPending(reportId: string, groups: readonly AppPhotoGroup[], onProgress?: (done: number, total: number) => void): Promise<Map<string, AppPhoto>> {
+  const pending = groups.flatMap((g) => g.photos.filter((p): p is AppPhoto => Boolean(p?.uri && !p.path)));
+  const out = new Map<string, AppPhoto>();
+  if (!pending.length) return out;
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error("Cần đăng nhập.");
-  const pending = input.photoGroups.flatMap((g) => g.photos.filter((p) => p.uri && !p.path));
   let done = 0;
   onProgress?.(0, pending.length);
-  const groups: AppPhotoGroup[] = [];
-  for (const group of input.photoGroups) {
-    const photos: AppPhoto[] = [];
-    for (const photo of group.photos) {
-      if (photo.path || !photo.uri) { photos.push(photo); continue; }
-      const ready = await prepare(photo);
-      const path = `${report.id}/${auth.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-      const result = await supabase.storage.from(BUCKET).upload(path, decode(ready.base64), { contentType: "image/jpeg", upsert: false });
-      if (result.error) throw new Error(`Chưa tải được ảnh: ${result.error.message}`);
-      photos.push({ path, uri: photo.uri, w: ready.w, h: ready.h });
-      onProgress?.(++done, pending.length);
-    }
-    groups.push({ ...group, photos });
+  for (const photo of pending) {
+    const ready = await prepare(photo);
+    const path = `${reportId}/${auth.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    const result = await supabase.storage.from(BUCKET).upload(path, decode(ready.base64), { contentType: "image/jpeg", upsert: false });
+    if (result.error) throw new Error(`Chưa tải được ảnh: ${result.error.message}`);
+    out.set(photo.uri!, { path, uri: photo.uri, w: ready.w, h: ready.h });
+    onProgress?.(++done, pending.length);
   }
-  const photoGroups: PhotoGroup[] = groups.map((g) => ({ ...g, photos: g.photos.flatMap((p) => (p.path ? [{ path: p.path, w: p.w, h: p.h }] : [])) }));
+  return out;
+}
+/** Thay ảnh chưa tải bằng ảnh đã tải (theo uri). */
+export const withUploads = (groups: readonly AppPhotoGroup[], uploaded: ReadonlyMap<string, AppPhoto>): AppPhotoGroup[] => (uploaded.size
+  ? groups.map((g) => ({ ...g, photos: g.photos.map((p) => (p?.uri && !p.path ? uploaded.get(p.uri) ?? p : p)) }))
+  : [...groups]);
+
+/**
+ * Ghi cả báo cáo; chỉ ghi khi bản trên máy chủ chưa bị ai sửa sau lần mình đồng bộ (updated_at khớp).
+ * Trả về bản mới, hoặc null nếu người khác vừa lưu (gộp rồi ghi lại).
+ */
+export async function writeReport(id: string, knownUpdatedAt: string, input: SaveInput): Promise<AppReport | null> {
   const { data, error } = await supabase.from("maintenance_reports").update({
-    inspection_no: input.inspectionNo, report_date: input.reportDate, checklist: input.checklist, photo_groups: photoGroups,
-  }).eq("id", report.id).eq("updated_at", report.updatedAt).select("*");
+    inspection_no: input.inspectionNo, report_date: input.reportDate, checklist: input.checklist,
+    photo_groups: input.photoGroups.map((g) => ({ ...g, photos: storedSlots(g.photos) })),
+  }).eq("id", id).eq("updated_at", knownUpdatedAt).select("*");
   fail(error);
   const row = ((data ?? []) as Row[])[0];
-  if (!row) return { report: null, groups };
-  // Ảnh đã bỏ khỏi báo cáo: xóa khỏi kho (ảnh tham chiếu là của kỳ trước, không đụng tới)
-  const kept = new Set(photoGroups.flatMap((g) => g.photos.map((p) => p.path)));
-  const removed = report.photoGroups.flatMap((g) => g.photos.flatMap((p) => (p.path && !kept.has(p.path) ? [p.path] : [])));
+  return row ? toReport(row) : null;
+}
+/** Xóa khỏi kho ảnh không còn trong báo cáo (ảnh tham chiếu là của kỳ trước, không đụng tới). */
+export function removeDropped(before: readonly AppPhotoGroup[], after: readonly AppPhotoGroup[]) {
+  const kept = new Set(after.flatMap((g) => takenPhotos(g.photos).map((p) => p.path)));
+  const removed = before.flatMap((g) => takenPhotos(g.photos).flatMap((p) => (p.path && !kept.has(p.path) ? [p.path] : [])));
   if (removed.length) void supabase.storage.from(BUCKET).remove(removed).catch(() => undefined);
-  const saved = toReport(row);
-  const uris = new Map(groups.flatMap((g) => g.photos.filter((p) => p.path && p.uri).map((p) => [p.path!, p.uri!] as const)));
-  return { report: { ...saved, photoGroups: saved.photoGroups.map((g) => ({ ...g, photos: g.photos.map((p) => { const uri = p.path ? uris.get(p.path) : undefined; return uri ? { ...p, uri } : p; }) })) }, groups };
+}
+
+/** Nghe thay đổi báo cáo bảo trì của dự án (người khác sửa / lập / xóa). Trả về hàm hủy. */
+export function watchReports(projectId: string, onChange: (event: { type: "INSERT" | "UPDATE" | "DELETE"; id: string; updatedAt: string }) => void): () => void {
+  const channel = supabase.channel(`maintenance:${projectId}:${Math.random().toString(36).slice(2, 8)}`)
+    .on("postgres_changes", { event: "*", schema: "public", table: "maintenance_reports", filter: `project_id=eq.${projectId}` }, (payload) => {
+      const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as Row;
+      onChange({ type: payload.eventType, id: str(row.id), updatedAt: str(row.updated_at) });
+    })
+    .subscribe();
+  return () => { void supabase.removeChannel(channel); };
+}
+
+/** Thành viên bảo trì của dự án: người được thêm thấy dự án và làm báo cáo cùng. */
+export type Member = { employeeId: string; name: string; code: string; addedBy: string; isMe: boolean };
+export async function listMembers(projectId: string): Promise<Member[]> {
+  const { data, error } = await supabase.rpc("maintenance_members_of", { pid: projectId });
+  fail(error);
+  return ((data ?? []) as Row[]).map((r) => ({ employeeId: str(r.employee_id), name: str(r.name), code: str(r.code), addedBy: str(r.added_by_name), isMe: r.is_me === true }));
+}
+export async function memberCandidates(projectId: string): Promise<{ employeeId: string; name: string; code: string }[]> {
+  const { data, error } = await supabase.rpc("maintenance_member_candidates", { pid: projectId, q: "" });
+  fail(error);
+  return ((data ?? []) as Row[]).map((r) => ({ employeeId: str(r.employee_id), name: str(r.name), code: str(r.code) }));
+}
+export async function addMember(projectId: string, employeeId: string) {
+  const { error } = await supabase.rpc("maintenance_add_member", { pid: projectId, eid: employeeId });
+  fail(error);
+}
+export async function removeMember(projectId: string, employeeId: string) {
+  const { error } = await supabase.rpc("maintenance_remove_member", { pid: projectId, eid: employeeId });
+  fail(error);
 }
 
 export async function photoUrls(paths: readonly string[]): Promise<Record<string, string>> {
@@ -115,7 +161,7 @@ export async function photoUrls(paths: readonly string[]): Promise<Record<string
 /** Xuất Word (bản app trên trình duyệt tnm.com.vn/app): tải ảnh đã lưu, ghép file .docx rồi tải xuống. */
 export const canExportWord = Platform.OS === "web";
 export async function exportWord(report: AppReport, project: MaintenanceProject | null, onProgress?: (done: number, total: number) => void): Promise<string> {
-  const paths = [...new Set(report.photoGroups.flatMap((g) => g.photos.map((p) => p.path).filter((p): p is string => Boolean(p))))];
+  const paths = [...new Set(report.photoGroups.flatMap((g) => g.photos.map((p) => p?.path).filter((p): p is string => Boolean(p))))];
   const images: Record<string, DocxImage> = {};
   let done = 0;
   onProgress?.(0, paths.length);
@@ -123,12 +169,12 @@ export async function exportWord(report: AppReport, project: MaintenanceProject 
     await Promise.all(paths.slice(i, i + 4).map(async (path) => {
       const { data, error } = await supabase.storage.from(BUCKET).download(path);
       if (error || !data) throw new Error("Không tải được ảnh.");
-      const photo = report.photoGroups.flatMap((g) => g.photos).find((p) => p.path === path)!;
+      const photo = report.photoGroups.flatMap((g) => takenPhotos(g.photos)).find((p) => p.path === path)!;
       images[path] = { bytes: new Uint8Array(await data.arrayBuffer()), ext: "jpeg", w: photo.w, h: photo.h };
       onProgress?.(++done, paths.length);
     }));
   }
-  const saved: MaintenanceReport = { ...report, photoGroups: report.photoGroups.map((g) => ({ ...g, photos: g.photos.flatMap((p) => (p.path ? [{ path: p.path, w: p.w, h: p.h }] : [])) })) };
+  const saved: MaintenanceReport = { ...report, photoGroups: report.photoGroups.map((g) => ({ ...g, photos: storedSlots(g.photos) })) };
   const bytes = await buildMaintenanceDocx({ report: saved, project, images });
   const name = reportFileName(report, project);
   const blob = new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
@@ -140,8 +186,8 @@ export async function exportWord(report: AppReport, project: MaintenanceProject 
   return name;
 }
 
-/** Nháp trên máy theo báo cáo (giữ ảnh chưa tải) để thoát app không mất. */
-export type Draft = { updatedAt: string; input: SaveInput };
+/** Nháp trên máy theo báo cáo (phần chưa lưu được, cả ảnh chưa tải): base = bản máy chủ lúc bắt đầu sửa, để gộp khi mở lại. */
+export type Draft = { updatedAt: string; input: SaveInput; base?: SaveInput };
 const draftKey = (id: string) => `tnm.maintenanceDraft:${id}`;
 export async function readDraft(id: string): Promise<Draft | null> {
   try { const raw = await AsyncStorage.getItem(draftKey(id)); return raw ? JSON.parse(raw) as Draft : null; } catch { return null; }

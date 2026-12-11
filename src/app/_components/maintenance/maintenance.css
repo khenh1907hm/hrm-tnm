@@ -111,3 +111,12 @@ input.mt-part-title{width:100%}
 .mt-viewer-img img{max-width:100%;max-height:100%;object-fit:contain}
 .mt-viewer-desc{margin:0;padding:0 14px 6px;font-size:14px;color:#e2e8f0;text-align:center}
 .mt-viewer-bar{display:flex;justify-content:center;gap:10px;padding:10px 12px max(14px,env(safe-area-inset-bottom))}
+
+/* Cặp ảnh Trước / Sau của từng máy */
+.mt-pair{display:grid;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.mt-pair-head{display:flex;align-items:center;gap:6px}
+.mt-side{position:absolute;left:6px;top:6px;z-index:1;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:800;color:#fff;background:#64748b;letter-spacing:.3px}
+.mt-side-after{background:#0e9f6e}
+.mt-thumbs figure.mt-slot-empty{border:1.5px dashed var(--line);background:var(--soft)}
+.mt-slot-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:28px 6px 6px}
+.mt-add-pair{justify-content:center;border-style:dashed}

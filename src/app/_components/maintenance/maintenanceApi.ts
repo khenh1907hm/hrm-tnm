@@ -82,6 +82,17 @@ export async function saveReport(id: string, knownUpdatedAt: string, patch: Repo
   const rows = (data ?? []) as Row[];
   return rows[0] ? toReport(rows[0]) : null;
 }
+/** Nghe thay đổi của một báo cáo (người khác lưu): gọi lại với updated_at mới. Trả về hàm hủy. */
+export function watchReport(id: string, onChange: (updatedAt: string) => void): () => void {
+  const supabase = getSupabaseClient();
+  if (!supabase) return () => undefined;
+  const channel = supabase.channel(`maintenance-report:${id}:${Math.random().toString(36).slice(2, 8)}`)
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "maintenance_reports", filter: `id=eq.${id}` }, (payload) => {
+      onChange(str((payload.new as Row).updated_at));
+    })
+    .subscribe();
+  return () => { void supabase.removeChannel(channel); };
+}
 export async function deleteReport(id: string) {
   if (isDemo()) { demo.reports.delete(id); return; }
   const { error } = await client().from("maintenance_reports").delete().eq("id", id);

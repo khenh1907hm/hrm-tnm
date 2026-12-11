@@ -2,18 +2,20 @@
  * Báo cáo bảo trì M&E theo mẫu khách hàng (vd "OVC M&E Maintenance"):
  * trang 1 "SUMMARY OF RESULT OF M&E INSPECTION AND MAINTENANCE WORK" = bảng kiểm tra theo phần (I. Cơ, II. Điện)
  * → nhóm hệ thống (HVAC, PCCC…) → dòng (Item, Specific works, Check, Result, Proposal, Remark);
- * các trang sau "PHOTO REPORT" = mỗi nhóm ảnh một mô tả + ảnh xếp 2 cột.
+ * các trang sau "PHOTO REPORT" = mỗi nhóm ảnh một mô tả + ảnh xếp 2 cột: mỗi hàng một cặp Trước (Before) | Sau (After) của một máy / vị trí.
  */
 export type ChecklistRow = { id: string; item: string; work: string; checked: boolean; result: string; proposal: string; remark: string };
 export type ChecklistGroup = { id: string; title: string; rows: ChecklistRow[] };
 export type ChecklistPart = { id: string; title: string; groups: ChecklistGroup[] };
 export type Checklist = { parts: ChecklistPart[] };
 export type MaintenancePhoto = { path: string; w: number; h: number };
+/** Ô ảnh: ô chẵn = Trước (Before), ô lẻ = Sau (After) của cùng máy; null = ô chưa chụp. */
+export type PhotoSlot = MaintenancePhoto | null;
 /**
  * sourceGroupId: nhóm ảnh chụp từ một nhóm kiểm tra (nút "Chụp ảnh" trong nhóm đó).
  * refPhotos: ảnh kỳ trước của cùng mục, chỉ để người chụp xem lại vị trí / góc chụp; không in vào Word.
  */
-export type PhotoGroup = { id: string; description: string; sourceGroupId: string | null; photos: MaintenancePhoto[]; refPhotos: MaintenancePhoto[] };
+export type PhotoGroup = { id: string; description: string; sourceGroupId: string | null; photos: PhotoSlot[]; refPhotos: MaintenancePhoto[] };
 
 export type MaintenanceReport = {
   id: string; projectId: string; inspectionNo: number; reportDate: string;
@@ -50,16 +52,18 @@ export function parseChecklist(raw: unknown): Checklist {
   };
 }
 export function parsePhotoGroups(raw: unknown): PhotoGroup[] {
-  const photos = (raw: unknown) => arr(raw).slice(0, 60).flatMap((p) => {
+  const one = (p: unknown): MaintenancePhoto | null => {
     const photo = rec(p);
     const w = Number(photo.w), h = Number(photo.h);
-    return typeof photo.path === "string" && photo.path ? [{ path: photo.path, w: w > 0 ? w : 4, h: h > 0 ? h : 3 }] : [];
-  });
+    return typeof photo.path === "string" && photo.path ? { path: photo.path, w: w > 0 ? w : 4, h: h > 0 ? h : 3 } : null;
+  };
+  const slots = (raw: unknown) => arr(raw).slice(0, 60).map(one);
+  const photos = (raw: unknown) => takenPhotos(slots(raw));
   return arr(raw).slice(0, 100).map((g) => {
     const group = rec(g);
     return {
       id: id(group.id), description: str(group.description), sourceGroupId: typeof group.sourceGroupId === "string" ? group.sourceGroupId : null,
-      photos: photos(group.photos), refPhotos: photos(group.refPhotos),
+      photos: slots(group.photos), refPhotos: photos(group.refPhotos),
     };
   });
 }
@@ -164,16 +168,16 @@ export function nextFromPrevious(previous: Pick<MaintenanceReport, "checklist" |
       }),
     })),
   };
-  const carried = (previous?.photoGroups ?? []).filter((g) => g.photos.length || g.refPhotos.length).map((g) => ({
+  const carried = (previous?.photoGroups ?? []).filter((g) => takenPhotos(g.photos).length || g.refPhotos.length).map((g) => ({
     id: newId(), description: g.description, sourceGroupId: g.sourceGroupId ? groupIds.get(g.sourceGroupId) ?? null : null,
-    photos: [], refPhotos: g.photos.length ? g.photos : g.refPhotos,
+    photos: [], refPhotos: takenPhotos(g.photos).length ? takenPhotos(g.photos) : g.refPhotos,
   }));
   // Chưa có mục ảnh nào để chép (báo cáo đầu tiên): dùng 6 mục ảnh theo mẫu
   const photoGroups = carried.length ? carried : defaultPhotoGroups(checklist);
   return { checklist, photoGroups };
 }
 /** Mục ảnh được in: chỉ mục đã có ảnh (mục mẫu / chép từ kỳ trước chưa chụp thì không in ô trống). */
-export const printedPhotoGroups = (groups: readonly PhotoGroup[]) => groups.filter((g) => g.photos.length > 0);
+export const printedPhotoGroups = (groups: readonly PhotoGroup[]) => groups.filter((g) => g.photos.some((p) => p !== null));
 
 /** 1 → "1st", 2 → "2nd", 3 → "3rd", 11 → "11th". */
 export function ordinal(n: number): string {
@@ -227,9 +231,99 @@ export function suggestDescription(g: ChecklistGroup): string {
   return [`Visually check for ${system}`, "-> The system is working normally", ...notes].join("\n");
 }
 
-/** Số ảnh mỗi nhóm luôn xếp 2 cột; trả về các cặp ảnh theo hàng. */
-export function photoRows<T>(photos: readonly T[]): [T, T | null][] {
-  const out: [T, T | null][] = [];
-  for (let i = 0; i < photos.length; i += 2) out.push([photos[i]!, photos[i + 1] ?? null]);
+/** Ảnh mỗi nhóm xếp 2 cột (Trước | Sau); trả về các cặp theo hàng, bỏ cặp chưa chụp ảnh nào. */
+export function photoRows<T>(photos: readonly (T | null)[]): [T | null, T | null][] {
+  const out: [T | null, T | null][] = [];
+  for (let i = 0; i < photos.length; i += 2) {
+    const pair: [T | null, T | null] = [photos[i] ?? null, photos[i + 1] ?? null];
+    if (pair[0] !== null || pair[1] !== null) out.push(pair);
+  }
   return out;
+}
+
+/* ── Cặp ảnh Trước / Sau ── */
+export const SIDES = ["Trước (Before)", "Sau (After)"] as const;
+export const takenPhotos = <T,>(slots: readonly (T | null)[]): T[] => slots.filter((p): p is T => p !== null);
+/** Số cặp (máy) hiển thị: ít nhất 1 cặp để có chỗ chụp. */
+export const pairCount = (slots: readonly unknown[]) => Math.max(1, Math.ceil(slots.length / 2));
+/** Đặt ảnh vào ô index (thiếu ô thì thêm ô trống). */
+export function putSlot<T>(slots: readonly (T | null)[], index: number, photo: T | null): (T | null)[] {
+  const out = [...slots];
+  while (out.length <= index) out.push(null);
+  out[index] = photo;
+  return out;
+}
+/** Ô trống đầu tiên; hết ô thì là ô kế tiếp (mở cặp mới). */
+export function firstEmptySlot(slots: readonly unknown[]): number {
+  const at = slots.indexOf(null);
+  return at >= 0 ? at : slots.length;
+}
+/** Thêm một cặp Trước / Sau trống ở cuối (nút "+ Thêm máy"). */
+export const addPair = <T,>(slots: readonly (T | null)[]): (T | null)[] => [...putSlot(slots, pairCount(slots) * 2 - 1, slots[pairCount(slots) * 2 - 1] ?? null), null, null];
+/** Bỏ cặp thứ pair (cả ảnh Trước và Sau). */
+export const removePair = <T,>(slots: readonly (T | null)[], pair: number): (T | null)[] => slots.filter((_, i) => Math.floor(i / 2) !== pair);
+
+/* ── Gộp khi nhiều người cùng sửa một báo cáo ── */
+const isObj = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+const isPhoto = (value: unknown) => isObj(value) && ("path" in value || "uri" in value);
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
+  if (isObj(a) && isObj(b)) {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of keys) if (!same(a[key], b[key])) return false;
+    return true;
+  }
+  return (a === undefined || a === null) && (b === undefined || b === null);
+}
+/** Hai bản dữ liệu giống nhau (so sâu; null và undefined coi như nhau). */
+export const sameData = (a: unknown, b: unknown) => same(a, b);
+const keyed = (list: unknown[]): list is { id: string }[] => list.every((x) => isObj(x) && typeof x.id === "string");
+function mergeById(base: { id: string }[], mine: { id: string }[], theirs: { id: string }[]): { id: string }[] {
+  const B = new Map(base.map((x) => [x.id, x])), M = new Map(mine.map((x) => [x.id, x])), T = new Set(theirs.map((x) => x.id));
+  const out: { id: string }[] = [];
+  for (const t of theirs) {
+    const m = M.get(t.id), b = B.get(t.id);
+    if (m) out.push(mergeEdits(b ?? m, m, t));
+    else if (!b || !same(b, t)) out.push(t); // người kia thêm, hoặc mình xóa mà người kia vừa sửa: giữ
+  }
+  mine.forEach((m, i) => {
+    if (T.has(m.id)) return;
+    const b = B.get(m.id);
+    if (b && same(b, m)) return; // người kia xóa, mình không sửa: xóa
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) { const k = out.findIndex((x) => x.id === mine[j]!.id); if (k >= 0) { at = k + 1; break; } }
+    out.splice(at, 0, m);
+  });
+  return out;
+}
+/**
+ * Gộp ba chiều: base = bản cả hai cùng bắt đầu, mine = bản trên máy này, theirs = bản người khác vừa lưu.
+ * Chỗ nào chỉ một bên sửa thì lấy bên đó; danh sách có id (phần, nhóm, dòng, mục ảnh) gộp theo id;
+ * ô ảnh gộp từng ô (hai người cùng chụp vào một ô trống thì ảnh của mình chuyển sang ô trống kế tiếp).
+ * Hai người cùng sửa một ô chữ: giữ bản của mình.
+ */
+export function mergeEdits<T>(base: T, mine: T, theirs: T): T {
+  if (same(mine, base)) return theirs;
+  if (same(theirs, base) || same(mine, theirs)) return mine;
+  if (Array.isArray(mine) && Array.isArray(theirs)) {
+    const b: unknown[] = Array.isArray(base) ? base : [];
+    if (keyed(mine) && keyed(theirs) && keyed(b) && (mine.length || theirs.length)) return mergeById(b, mine, theirs) as T;
+    const out: unknown[] = [];
+    const displaced: unknown[] = [];
+    for (let i = 0; i < Math.max(mine.length, theirs.length); i++) {
+      const bi = b[i] ?? null, mi = mine[i] ?? null, ti = theirs[i] ?? null;
+      if (bi === null && mi !== null && ti !== null && !same(mi, ti)) { out.push(ti); displaced.push(mi); continue; }
+      out.push(mergeEdits(bi, mi, ti));
+    }
+    for (const photo of displaced) { const at = out.indexOf(null); if (at >= 0) out[at] = photo; else out.push(photo); }
+    return out as T;
+  }
+  if (isObj(mine) && isObj(theirs) && !isPhoto(mine) && !isPhoto(theirs)) {
+    const b: Record<string, unknown> = isObj(base) ? base : {};
+    const out: Record<string, unknown> = {};
+    for (const key of new Set([...Object.keys(theirs), ...Object.keys(mine)])) out[key] = mergeEdits(b[key], mine[key], theirs[key]);
+    return out as T;
+  }
+  return mine;
 }

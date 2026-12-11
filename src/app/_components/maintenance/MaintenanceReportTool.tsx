@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Eye, FileText, History, ImagePlus, ListChecks, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Eye, FileText, History, ImagePlus, ListChecks, Pencil, Plus, Trash2, X } from "lucide-react";
 import { systemClock, todayVN } from "../../../lib/clock";
 import { buildMaintenanceDocx, type DocxImage } from "../../../modules/maintenance/docx";
-import { defaultPhotoGroups, newId, reportFileName, suggestDescription, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenancePhoto, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
+import { addPair, defaultPhotoGroups, firstEmptySlot, mergeEdits, newId, pairCount, putSlot, removePair, reportFileName, sameData, suggestDescription, takenPhotos, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
 import { downloadBytes } from "../purchases/FormExport";
 import { useToast } from "../Toast";
 import * as api from "./maintenanceApi";
@@ -81,7 +81,7 @@ export function MaintenanceReportTool() {
     if (!window.confirm(`Xóa báo cáo lần ${report.inspectionNo} ngày ${dmy(report.reportDate)} cùng ${report.photoGroups.reduce((n, g) => n + g.photos.length, 0)} ảnh?`)) return;
     try {
       await api.deleteReport(report.id);
-      await api.removePhotos(report.photoGroups.flatMap((g) => g.photos.map((p) => p.path))).catch(() => undefined);
+      await api.removePhotos(report.photoGroups.flatMap((g) => takenPhotos(g.photos).map((p) => p.path))).catch(() => undefined);
       setReports((list) => (list ?? []).filter((r) => r.id !== report.id));
     } catch (error) { notify((error as Error).message, "error"); }
   };
@@ -112,7 +112,7 @@ export function MaintenanceReportTool() {
                 <li key={r.id}>
                   <button type="button" className="mt-open" onClick={() => setOpenId(r.id)}>
                     <b>Lần {r.inspectionNo}/{r.reportDate.slice(0, 4)} · {dmy(r.reportDate)}</b>
-                    <small>{r.photoGroups.reduce((n, g) => n + g.photos.length, 0)} ảnh · sửa bởi {r.updatedByName || r.createdByName || "—"}</small>
+                    <small>{r.photoGroups.reduce((n, g) => n + takenPhotos(g.photos).length, 0)} ảnh · sửa bởi {r.updatedByName || r.createdByName || "—"}</small>
                   </button>
                   <button type="button" className="button danger" aria-label="Xóa báo cáo" onClick={() => void remove(r)}><Trash2 size={15} aria-hidden="true" /></button>
                 </li>
@@ -140,11 +140,14 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
   const [exporting, setExporting] = useState(false);
   const [refView, setRefView] = useState<{ groupId: string; index: number } | null>(null);
   const known = useRef("");
+  // base = bản trên máy chủ lần đồng bộ cuối; latest = bản đang sửa trên trình duyệt (để gộp với thay đổi của người khác)
+  const base = useRef<MaintenanceReport | null>(null);
+  const latest = useRef<MaintenanceReport | null>(null);
+  const remote = useRef(false);
   const pending = useRef<MaintenanceReport | null>(null);
   const timer = useRef<number | null>(null);
   const saving = useRef(false);
 
-  const [loadKey, setLoadKey] = useState(0);
   const { id } = props;
   const closeRef = useRef(props.onClose);
   useEffect(() => { closeRef.current = props.onClose; });
@@ -154,12 +157,14 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
       if (!active) return;
       if (!value) { notify("Không tìm thấy báo cáo (có thể đã bị xóa).", "error"); closeRef.current(); return; }
       known.current = value.updatedAt;
+      base.current = value; latest.current = value;
       pending.current = null;
       setReport(value);
       setSave("saved");
     }).catch((error: Error) => { if (active) notify(error.message, "error"); });
     return () => { active = false; };
-  }, [id, loadKey, notify]);
+  }, [id, notify]);
+
 
   // Ghi lên máy chủ (gộp các thay đổi liên tiếp, ghi lần lượt)
   const flush = async () => {
@@ -169,9 +174,22 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
     saving.current = true;
     setSave("saving");
     try {
-      const saved = await api.saveReport(next.id, known.current, next);
+      let sent = next;
+      let saved = await api.saveReport(sent.id, known.current, sent);
+      // Người khác vừa lưu: gộp phần mình sửa vào bản của họ rồi ghi lại
+      for (let attempt = 0; !saved && attempt < 3; attempt++) {
+        const fresh = await api.getReport(sent.id);
+        if (!fresh) { notify("Báo cáo vừa bị xóa ở máy khác.", "warning"); closeRef.current(); return; }
+        sent = mergeEdits(base.current ?? fresh, sent, fresh);
+        base.current = fresh; known.current = fresh.updatedAt;
+        saved = await api.saveReport(sent.id, known.current, sent);
+      }
       if (!saved) { setSave("conflict"); return; }
-      known.current = saved.updatedAt;
+      const merged = mergeEdits(sent, latest.current ?? sent, saved);
+      base.current = saved; known.current = saved.updatedAt; latest.current = merged;
+      setReport(merged);
+      // Phần sửa thêm trong lúc lưu (đã gộp với bản vừa lưu) để lượt sau ghi tiếp
+      pending.current = sameData(merged, saved) ? null : merged;
       setSave(pending.current ? "dirty" : "saved");
     } catch (error) {
       pending.current = pending.current ?? next;
@@ -179,14 +197,37 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
       notify(`Chưa lưu được: ${(error as Error).message}`, "error");
     } finally {
       saving.current = false;
+      if (remote.current) { remote.current = false; void pull(); }
       if (pending.current) timer.current = window.setTimeout(() => void flush(), 800);
     }
   };
+  /** Lấy bản mới nhất người khác vừa lưu, gộp với phần đang sửa (chỗ nào chỉ một bên sửa thì lấy bên đó). */
+  const pull = async () => {
+    const start = base.current;
+    if (!start) return;
+    const fresh = await api.getReport(start.id).catch(() => undefined);
+    if (fresh === undefined || base.current !== start) return;
+    if (!fresh) { notify("Báo cáo vừa bị xóa ở máy khác.", "warning"); closeRef.current(); return; }
+    if (fresh.updatedAt === start.updatedAt) return;
+    const merged = mergeEdits(start, latest.current ?? start, fresh);
+    base.current = fresh; known.current = fresh.updatedAt; latest.current = merged;
+    setReport(merged);
+    pending.current = sameData(merged, fresh) ? null : merged;
+    if (pending.current) { setSave("dirty"); if (timer.current) window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void flush(), 800); } else setSave("saved");
+  };
+  // Cập nhật trực tiếp: ai đang mở cùng báo cáo thấy ngay thay đổi của nhau
+  const pullRef = useRef(pull);
+  useEffect(() => { pullRef.current = pull; });
+  useEffect(() => api.watchReport(id, (updatedAt) => {
+    if (updatedAt && updatedAt === known.current) return;
+    if (saving.current) remote.current = true; else void pullRef.current();
+  }), [id]);
   const update = (change: (current: MaintenanceReport) => MaintenanceReport) => {
     setReport((current) => {
       if (!current) return current;
       const next = change(current);
       pending.current = next;
+      latest.current = next;
       return next;
     });
     setSave((state) => (state === "conflict" ? state : "dirty"));
@@ -206,7 +247,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
   };
 
   // Link ảnh (ký hạn 1 giờ) cho ảnh chưa có link
-  const paths = useMemo(() => report?.photoGroups.flatMap((g) => [...g.photos, ...g.refPhotos].map((p) => p.path)) ?? [], [report]);
+  const paths = useMemo(() => report?.photoGroups.flatMap((g) => [...takenPhotos(g.photos), ...g.refPhotos].map((p) => p.path)) ?? [], [report]);
   useEffect(() => {
     const missing = paths.filter((path) => !urls[path]);
     if (!missing.length) return;
@@ -223,7 +264,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
   const setPhotoGroups = (change: (groups: PhotoGroup[]) => PhotoGroup[]) => update((current) => ({ ...current, photoGroups: change(current.photoGroups) }));
 
   /** Tải ảnh vào nhóm ảnh; nhóm chưa có thì tạo (khi chụp từ nhóm kiểm tra). */
-  const addPhotos = async (target: { photoGroupId: string } | { fromGroup: ChecklistGroup }, camera: boolean) => {
+  const addPhotos = async (target: { photoGroupId: string } | { fromGroup: ChecklistGroup }, camera: boolean, slot?: number) => {
     if (!report) return;
     const files = await pickImages(camera);
     if (!files.length) return;
@@ -234,26 +275,28 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
       setPhotoGroups((groups) => [...groups, created]);
     }
     const targetId = groupId;
+    // Chụp lại vào ô đã có ảnh: tải xong ảnh mới thì xóa ảnh cũ khỏi kho
+    const replaced = slot !== undefined ? report.photoGroups.find((g) => g.id === targetId)?.photos[slot] ?? null : null;
     setUploading((n) => n + files.length);
-    for (const file of files) {
+    for (const [index, file] of files.entries()) {
       try {
         const photo = await api.uploadPhoto(report.id, file);
         setUrls((current) => ({ ...current, [photo.path]: URL.createObjectURL(file) }));
-        setPhotoGroups((groups) => groups.map((g) => (g.id === targetId ? { ...g, photos: [...g.photos, photo] } : g)));
+        // Ô được bấm (Trước / Sau của một máy); chọn nhiều ảnh thì xếp tiếp vào các ô trống
+        setPhotoGroups((groups) => groups.map((g) => (g.id === targetId ? { ...g, photos: putSlot(g.photos, index === 0 && slot !== undefined ? slot : firstEmptySlot(g.photos), photo) } : g)));
+        if (index === 0 && replaced) void api.removePhotos([replaced.path]).catch(() => undefined);
       } catch (error) { notify((error as Error).message, "error"); } finally { setUploading((n) => n - 1); }
     }
   };
-  const removePhoto = (groupId: string, photo: MaintenancePhoto) => {
-    setPhotoGroups((groups) => groups.map((g) => (g.id === groupId ? { ...g, photos: g.photos.filter((p) => p.path !== photo.path) } : g)));
-    void api.removePhotos([photo.path]).catch(() => undefined);
+  const removePhoto = (groupId: string, slot: number, path: string) => {
+    setPhotoGroups((groups) => groups.map((g) => (g.id === groupId ? { ...g, photos: putSlot(g.photos, slot, null) } : g)));
+    void api.removePhotos([path]).catch(() => undefined);
   };
-  const movePhoto = (groupId: string, index: number, delta: number) => setPhotoGroups((groups) => groups.map((g) => {
+  /** Đổi ảnh Trước ↔ Sau trong một cặp. */
+  const swapPair = (groupId: string, pair: number) => setPhotoGroups((groups) => groups.map((g) => {
     if (g.id !== groupId) return g;
-    const photos = [...g.photos];
-    const to = index + delta;
-    if (to < 0 || to >= photos.length) return g;
-    [photos[index], photos[to]] = [photos[to]!, photos[index]!];
-    return { ...g, photos };
+    const a = g.photos[pair * 2] ?? null, b = g.photos[pair * 2 + 1] ?? null;
+    return { ...g, photos: putSlot(putSlot(g.photos, pair * 2, b), pair * 2 + 1, a) };
   }));
   const moveGroup = <T,>(list: T[], index: number, delta: number) => {
     const to = index + delta;
@@ -270,7 +313,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
       if (timer.current) window.clearTimeout(timer.current);
       await flush();
       const images: Record<string, DocxImage> = {};
-      const all = report.photoGroups.flatMap((g) => g.photos);
+      const all = report.photoGroups.flatMap((g) => takenPhotos(g.photos));
       // Tải ảnh song song, 4 ảnh một lượt
       for (let i = 0; i < all.length; i += 4) {
         await Promise.all(all.slice(i, i + 4).map(async (photo) => {
@@ -285,8 +328,8 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
   };
 
   if (!report) return <div className="mt-editor"><p className="muted" style={{ padding: 16 }}>Đang mở báo cáo…</p></div>;
-  const photoCount = report.photoGroups.reduce((n, g) => n + g.photos.length, 0);
-  const saveLabel: Record<SaveState, string> = { saved: "Đã lưu", dirty: "Chưa lưu…", saving: "Đang lưu…", conflict: "Người khác vừa sửa", error: "Lỗi lưu" };
+  const photoCount = report.photoGroups.reduce((n, g) => n + takenPhotos(g.photos).length, 0);
+  const saveLabel: Record<SaveState, string> = { saved: "Đã lưu", dirty: "Chưa lưu…", saving: "Đang lưu…", conflict: "Chưa gộp được", error: "Lỗi lưu" };
 
   return (
     <div className="mt-editor" role="dialog" aria-modal="true" aria-label="Báo cáo bảo trì">
@@ -296,7 +339,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
         <button type="button" className="button primary" disabled={exporting || uploading > 0} onClick={() => void exportWord()}><FileText size={16} aria-hidden="true" /> {exporting ? "Đang xuất…" : "Xuất Word"}</button>
       </header>
       {save === "conflict" && (
-        <div className="mt-conflict">Người khác vừa sửa báo cáo này, thay đổi mới nhất của bạn chưa được lưu. <button type="button" className="button" onClick={() => setLoadKey((n) => n + 1)}><RefreshCw size={14} aria-hidden="true" /> Tải bản mới</button></div>
+        <div className="mt-conflict">Nhiều người đang lưu cùng lúc, chưa gộp được thay đổi mới nhất của bạn. Sửa tiếp một chữ bất kỳ để thử lưu lại.</div>
       )}
       <nav className="mt-tabs" aria-label="Phần báo cáo">
         <button type="button" className={tab === "check" ? "on" : ""} onClick={() => setTab("check")}><ListChecks size={16} aria-hidden="true" /> Kiểm tra</button>
@@ -319,7 +362,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                     : <h3 className="mt-part-title">{part.title}</h3>}
                   {part.groups.map((g, groupIndex) => {
                     const linked = report.photoGroups.find((pg) => pg.sourceGroupId === g.id);
-                    const photos = linked?.photos.length ?? 0;
+                    const photos = linked ? takenPhotos(linked.photos).length : 0;
                     return (
                       <details key={g.id} className="mt-group" open>
                         <summary>
@@ -378,7 +421,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
             </div>
           ) : (
             <div className="mt-photos">
-              <p className="muted">Mỗi nhóm là một mục trong PHOTO REPORT: mô tả bên trái, ảnh xếp 2 cột. Chụp trong tab Kiểm tra thì ảnh tự vào nhóm của hệ thống đó.</p>
+              <p className="muted">Mỗi nhóm là một mục trong PHOTO REPORT. Mỗi máy một cặp ảnh: bên trái TRƯỚC (Before), bên phải SAU (After); bấm + Thêm máy để thêm cặp. Chụp trong tab Kiểm tra thì ảnh tự vào nhóm của hệ thống đó.</p>
               {report.photoGroups.map((g, index) => (
                 <div key={g.id} className="mt-pgroup">
                   <div className="mt-pgroup-head">
@@ -387,42 +430,53 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                     <button type="button" className="button" aria-label="Mục lên" disabled={index === 0} onClick={() => setPhotoGroups((groups) => moveGroup(groups, index, -1))}><ArrowUp size={14} aria-hidden="true" /></button>
                     <button type="button" className="button" aria-label="Mục xuống" disabled={index === report.photoGroups.length - 1} onClick={() => setPhotoGroups((groups) => moveGroup(groups, index, 1))}><ArrowDown size={14} aria-hidden="true" /></button>
                     <button type="button" className="button danger" aria-label="Xóa mục ảnh" onClick={() => {
-                      if (!window.confirm(`Xóa mục ${index + 1} cùng ${g.photos.length} ảnh?`)) return;
+                      if (!window.confirm(`Xóa mục ${index + 1} cùng ${takenPhotos(g.photos).length} ảnh?`)) return;
                       setPhotoGroups((groups) => groups.filter((x) => x.id !== g.id));
-                      void api.removePhotos(g.photos.map((p) => p.path)).catch(() => undefined);
+                      void api.removePhotos(takenPhotos(g.photos).map((p) => p.path)).catch(() => undefined);
                     }}><Trash2 size={14} aria-hidden="true" /></button>
                   </div>
                   <AutoText label="Mô tả" placeholder="Mô tả (Description), vd: Visually check for HVAC system -> The system is working normally" value={g.description} onChange={(value) => setPhotoGroups((groups) => groups.map((x) => (x.id === g.id ? { ...x, description: value } : x)))} />
-                  {g.refPhotos.length > 0 && (
-                    <div className="mt-refs">
-                      <small><History size={13} aria-hidden="true" /> Ảnh kỳ trước: chạm để xem, chụp lại đúng vị trí, góc này (không in vào báo cáo)</small>
-                      <div className="mt-ref-strip">
-                        {g.refPhotos.map((photo, refIndex) => (
-                          <button key={photo.path} type="button" aria-label={`Xem ảnh kỳ trước ${refIndex + 1}`} onClick={() => setRefView({ groupId: g.id, index: refIndex })}>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            {urls[photo.path] ? <img src={urls[photo.path]} alt="" /> : <span className="mp-loading">…</span>}
-                          </button>
-                        ))}
+                  {g.refPhotos.length > 0 && <button type="button" className="button mt-ref-btn" onClick={() => setRefView({ groupId: g.id, index: 0 })}><History size={15} aria-hidden="true" /> Xem ảnh lần trước ({g.refPhotos.length})</button>}
+                  {Array.from({ length: pairCount(g.photos) }, (_, pair) => (
+                    <div key={pair} className="mt-pair">
+                      <div className="mt-pair-head">
+                        <b>Máy {pair + 1}</b>
+                        <span className="mt-grow" />
+                        <button type="button" className="button" aria-label={`Đổi ảnh trước, sau của máy ${pair + 1}`} onClick={() => swapPair(g.id, pair)}><ArrowLeftRight size={14} aria-hidden="true" /></button>
+                        {pairCount(g.photos) > 1 && <button type="button" className="button danger" aria-label={`Bỏ máy ${pair + 1}`} onClick={() => {
+                          const gone = [g.photos[pair * 2], g.photos[pair * 2 + 1]].flatMap((p) => (p ? [p.path] : []));
+                          if (gone.length && !window.confirm(`Bỏ máy ${pair + 1} cùng ${gone.length} ảnh?`)) return;
+                          setPhotoGroups((groups) => groups.map((x) => (x.id === g.id ? { ...x, photos: removePair(x.photos, pair) } : x)));
+                          void api.removePhotos(gone).catch(() => undefined);
+                        }}><Trash2 size={14} aria-hidden="true" /></button>}
+                      </div>
+                      <div className="mt-thumbs">
+                        {[0, 1].map((side) => {
+                          const slot = pair * 2 + side;
+                          const photo = g.photos[slot] ?? null;
+                          return (
+                            <figure key={side} className={photo ? "" : "mt-slot-empty"}>
+                              <span className={`mt-side mt-side-${side ? "after" : "before"}`}>{side ? "SAU · After" : "TRƯỚC · Before"}</span>
+                              {photo ? <>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                {urls[photo.path] ? <img src={urls[photo.path]} alt={`Máy ${pair + 1} ${side ? "sau" : "trước"}`} /> : <span className="mp-loading">…</span>}
+                                <figcaption>
+                                  <button type="button" aria-label="Chụp lại" onClick={() => void addPhotos({ photoGroupId: g.id }, true, slot)}><Camera size={16} aria-hidden="true" /></button>
+                                  <button type="button" aria-label="Xóa ảnh" onClick={() => removePhoto(g.id, slot, photo.path)}><X size={16} aria-hidden="true" /></button>
+                                </figcaption>
+                              </> : (
+                                <div className="mt-slot-actions">
+                                  <button type="button" className="button primary" onClick={() => void addPhotos({ photoGroupId: g.id }, true, slot)}><Camera size={15} aria-hidden="true" /> Chụp</button>
+                                  <button type="button" className="button" onClick={() => void addPhotos({ photoGroupId: g.id }, false, slot)}><ImagePlus size={15} aria-hidden="true" /> Chọn</button>
+                                </div>
+                              )}
+                            </figure>
+                          );
+                        })}
                       </div>
                     </div>
-                  )}
-                  <div className="mt-thumbs">
-                    {g.photos.map((photo, photoIndex) => (
-                      <figure key={photo.path}>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        {urls[photo.path] ? <img src={urls[photo.path]} alt={`Ảnh ${photoIndex + 1}`} /> : <span className="mp-loading">…</span>}
-                        <figcaption>
-                          <button type="button" aria-label="Sang trái" disabled={photoIndex === 0} onClick={() => movePhoto(g.id, photoIndex, -1)}><ChevronLeft size={16} aria-hidden="true" /></button>
-                          <button type="button" aria-label="Xóa ảnh" onClick={() => removePhoto(g.id, photo)}><X size={16} aria-hidden="true" /></button>
-                          <button type="button" aria-label="Sang phải" disabled={photoIndex === g.photos.length - 1} onClick={() => movePhoto(g.id, photoIndex, 1)}><ChevronRight size={16} aria-hidden="true" /></button>
-                        </figcaption>
-                      </figure>
-                    ))}
-                  </div>
-                  <div className="mt-row">
-                    <button type="button" className="button primary" onClick={() => void addPhotos({ photoGroupId: g.id }, true)}><Camera size={15} aria-hidden="true" /> Chụp ảnh</button>
-                    <button type="button" className="button" onClick={() => void addPhotos({ photoGroupId: g.id }, false)}><ImagePlus size={15} aria-hidden="true" /> Chọn ảnh</button>
-                  </div>
+                  ))}
+                  <button type="button" className="button mt-add-pair" onClick={() => setPhotoGroups((groups) => groups.map((x) => (x.id === g.id ? { ...x, photos: addPair(x.photos) } : x)))}><Plus size={15} aria-hidden="true" /> Thêm máy (cặp Trước / Sau)</button>
                 </div>
               ))}
               {report.photoGroups.length === 0 && <button type="button" className="button primary" onClick={() => setPhotoGroups(() => defaultPhotoGroups(report.checklist))}><Plus size={15} aria-hidden="true" /> Thêm 6 mục ảnh theo mẫu</button>}

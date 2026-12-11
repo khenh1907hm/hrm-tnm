@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { buildDocumentXml, buildMaintenanceDocx, fitPhoto, PHOTO_COLS, SUMMARY_COLS, xmlEscape } from "./docx";
-import { checklistFromPrevious, defaultPhotoGroups, nextFromPrevious, printedPhotoGroups, defaultChecklist, itemSpans, ordinal, parseChecklist, parsePhotoGroups, photoRows, reportFileName, reportHeading, suggestDescription } from "./types";
+import { addPair, checklistFromPrevious, defaultPhotoGroups, firstEmptySlot, mergeEdits, nextFromPrevious, putSlot, removePair, printedPhotoGroups, defaultChecklist, itemSpans, ordinal, parseChecklist, parsePhotoGroups, photoRows, reportFileName, reportHeading, suggestDescription } from "./types";
 
 const project = { code: "OVC01", name: "MUFG Office Relocation", customerName: "Obayashi Viet Nam Corporation" };
 const report = (photos = 3) => ({
@@ -37,7 +37,7 @@ describe("báo cáo bảo trì: dữ liệu", () => {
   it("đọc JSON lạ không vỡ", () => {
     expect(parseChecklist(null)).toEqual({ parts: [] });
     expect(parseChecklist({ parts: [{ title: 5, groups: [{ rows: [{ checked: "yes" }] }] }] }).parts[0]!.groups[0]!.rows[0]!.checked).toBe(false);
-    expect(parsePhotoGroups([{ photos: [{ path: "" }, { path: "a.jpg", w: -1 }] }])[0]!.photos).toEqual([{ path: "a.jpg", w: 4, h: 3 }]);
+    expect(parsePhotoGroups([{ photos: [{ path: "" }, { path: "a.jpg", w: -1 }] }])[0]!.photos).toEqual([null, { path: "a.jpg", w: 4, h: 3 }]);
   });
   it("gộp ô Item cho dòng nối tiếp", () => {
     expect(itemSpans([{ item: "A" }, { item: "" }, { item: "" }, { item: "B" }, { item: "" }])).toEqual([3, 0, 0, 2, 0]);
@@ -137,5 +137,68 @@ describe("6 mục ảnh theo mẫu", () => {
   });
   it("danh mục khác tên vẫn có 6 mục, chưa gắn nhóm", () => {
     expect(defaultPhotoGroups({ parts: [] }).map((g) => g.sourceGroupId)).toEqual([null, null, null, null, null, null]);
+  });
+});
+
+describe("cặp ảnh Trước / Sau", () => {
+  const p = (path: string) => ({ path, w: 4, h: 3 });
+  it("đặt ảnh theo ô, thêm / bỏ cặp", () => {
+    expect(putSlot([], 1, p("a"))).toEqual([null, p("a")]);
+    expect(firstEmptySlot([p("a"), null, p("b")])).toBe(1);
+    expect(firstEmptySlot([p("a"), p("b")])).toBe(2);
+    expect(addPair([p("a")])).toEqual([p("a"), null, null, null]);
+    expect(addPair([])).toEqual([null, null, null, null]);
+    expect(removePair([p("a"), p("b"), p("c"), p("d")], 0)).toEqual([p("c"), p("d")]);
+  });
+  it("Word: mỗi hàng một cặp, ô chưa chụp để trống, bỏ cặp trống", () => {
+    expect(photoRows([null, p("a"), null, null, p("b")])).toEqual([[null, p("a")], [p("b"), null]]);
+    const { xml } = buildDocumentXml({ report: { ...report(0), photoGroups: [{ id: "g", description: "x", sourceGroupId: null, refPhotos: [], photos: [null, null] }] }, project, images: {} });
+    expect(xml).not.toContain("PHOTO REPORT");
+  });
+  it("đọc dữ liệu cũ (không có ô trống) vẫn đúng cặp", () => {
+    const [g] = parsePhotoGroups([{ id: "g", description: "", photos: [p("a"), p("b"), null, { path: "" }], refPhotos: [null, p("r")] }]);
+    expect(g!.photos).toEqual([p("a"), p("b"), null, null]);
+    expect(g!.refPhotos).toEqual([p("r")]);
+  });
+});
+
+describe("gộp khi nhiều người cùng sửa", () => {
+  const base = { ...nextFromPrevious(null), inspectionNo: 1, reportDate: "2026-12-11" };
+  const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+  it("mỗi người sửa một dòng khác nhau: giữ cả hai", () => {
+    const mine = clone(base), theirs = clone(base);
+    mine.checklist.parts[0]!.groups[0]!.rows[0]!.result = "A sửa";
+    theirs.checklist.parts[0]!.groups[0]!.rows[1]!.remark = "B sửa";
+    theirs.reportDate = "2026-12-12";
+    const merged = mergeEdits(base, mine, theirs);
+    expect(merged.checklist.parts[0]!.groups[0]!.rows[0]!.result).toBe("A sửa");
+    expect(merged.checklist.parts[0]!.groups[0]!.rows[1]!.remark).toBe("B sửa");
+    expect(merged.reportDate).toBe("2026-12-12");
+  });
+  it("hai người chụp các ô khác nhau, và cùng một ô trống", () => {
+    const mine = clone(base), theirs = clone(base);
+    mine.photoGroups[0]!.photos = [{ path: "m.jpg", w: 4, h: 3 }];
+    theirs.photoGroups[0]!.photos = [{ path: "t.jpg", w: 4, h: 3 }, { path: "t2.jpg", w: 4, h: 3 }];
+    theirs.photoGroups[1]!.photos = [null, { path: "x.jpg", w: 4, h: 3 }];
+    const merged = mergeEdits(base, mine, theirs);
+    expect(merged.photoGroups[0]!.photos.map((x) => x?.path)).toEqual(["t.jpg", "t2.jpg", "m.jpg"]);
+    expect(merged.photoGroups[1]!.photos.map((x) => x?.path ?? null)).toEqual([null, "x.jpg"]);
+  });
+  it("thêm / xóa dòng và mục ảnh theo id", () => {
+    const mine = clone(base), theirs = clone(base);
+    const rows = mine.checklist.parts[0]!.groups[0]!.rows;
+    rows.splice(1, 0, { id: "new", item: "Mới", work: "", checked: false, result: "", proposal: "", remark: "" });
+    theirs.photoGroups.splice(2, 1);
+    theirs.photoGroups.push({ id: "pg", description: "B thêm", sourceGroupId: null, photos: [], refPhotos: [] });
+    const merged = mergeEdits(base, mine, theirs);
+    expect(merged.checklist.parts[0]!.groups[0]!.rows[1]!.id).toBe("new");
+    expect(merged.photoGroups).toHaveLength(6);
+    expect(merged.photoGroups.at(-1)!.description).toBe("B thêm");
+  });
+  it("cùng sửa một ô chữ: giữ bản trên máy mình", () => {
+    const mine = clone(base), theirs = clone(base);
+    mine.photoGroups[0]!.description = "mình";
+    theirs.photoGroups[0]!.description = "người kia";
+    expect(mergeEdits(base, mine, theirs).photoGroups[0]!.description).toBe("mình");
   });
 });
