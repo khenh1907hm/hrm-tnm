@@ -77,7 +77,9 @@ function parseSummary(rows: Cell[][]): { checklist: Checklist; rowCount: number 
   const ensureGroup = () => group ?? (ensurePart().groups.push(group = { id: newId(), title: "", rows: [] }), group);
   for (const cells of rows) {
     const filled = cells.filter((c) => c.text);
-    if (cells.length < 4) {
+    // Dòng tiêu đề: ô đầu gộp nhiều cột (hoặc bảng ít cột), các ô còn lại trống
+    const titleRow = (cells.length < 4 || (cells[0]?.span ?? 1) >= 2) && cells.slice(1).every((c) => !c.text && !c.sym);
+    if (titleRow) {
       // Dòng tiêu đề trải cả bảng: "I. MECHANICAL…" là phần, còn lại là nhóm
       const title = filled.map((c) => c.text).join(" ").trim();
       if (!title) continue;
@@ -136,7 +138,9 @@ async function parsePhotos(rows: Cell[][], image: (rid: string) => Promise<Impor
   for (const cells of rows) {
     if (cells.length < 3) continue;
     const [no, desc, ...photoCells] = cells as [Cell, Cell, ...Cell[]];
-    const continues = (no.merged || desc.merged) && current !== null;
+    // Dòng ảnh tiếp của cùng mục: ô Item / Description gộp dọc, hoặc để trống mà vẫn có ảnh
+    const hasPhoto = photoCells.some((c) => c.blips.length);
+    const continues = current !== null && (no.merged || desc.merged || (!no.text && !desc.text && hasPhoto));
     if (!continues) {
       if (!no.text && !desc.text && photoCells.every((c) => !c.blips.length)) continue;
       groups.push(current = { description: desc.text, slots: [] });

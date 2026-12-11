@@ -202,3 +202,60 @@ export async function readDraft(id: string): Promise<Draft | null> {
 export async function writeDraft(id: string, value: Draft | null): Promise<void> {
   try { if (value) await AsyncStorage.setItem(draftKey(id), JSON.stringify(value)); else await AsyncStorage.removeItem(draftKey(id)); } catch { /* bỏ qua */ }
 }
+
+/* ---------- Tài liệu đính kèm (bản scan đã ký, biên bản đo…) — cùng bảng với web ---------- */
+export type MaintenanceAttachment = { id: string; reportId: string; path: string; name: string; mime: string; sizeBytes: number; createdBy: string; createdByName: string; createdAt: string };
+const toAttachment = (row: Record<string, unknown>): MaintenanceAttachment => ({
+  id: String(row.id ?? ""), reportId: String(row.report_id ?? ""), path: String(row.path ?? ""), name: String(row.name ?? ""), mime: String(row.mime ?? ""),
+  sizeBytes: Number(row.size_bytes ?? 0), createdBy: String(row.created_by ?? ""), createdByName: String(row.created_by_name ?? ""), createdAt: String(row.created_at ?? ""),
+});
+export async function listAttachments(reportId: string): Promise<MaintenanceAttachment[]> {
+  const { data, error } = await supabase.from("maintenance_attachments").select("*").eq("report_id", reportId).order("sort").order("created_at");
+  fail(error);
+  return (data ?? []).map((row) => toAttachment(row as Record<string, unknown>));
+}
+export async function currentUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getUser();
+  return data.user?.id ?? null;
+}
+async function insertAttachment(reportId: string, path: string, name: string, mime: string, size: number) {
+  const { data, error } = await supabase.from("maintenance_attachments").insert({ report_id: reportId, path, name: name.slice(0, 300), mime, size_bytes: size, sort: Date.now() % 2000000000 }).select("*").single();
+  if (error) { await supabase.storage.from(BUCKET).remove([path]); throw new Error(error.message); }
+  return toAttachment(data as Record<string, unknown>);
+}
+const attachmentPath = async (reportId: string, ext: string) => {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error("Cần đăng nhập.");
+  return `${reportId}/${auth.user.id}/att-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+};
+/** Ảnh chụp bản scan: JPEG cạnh dài 2400 px (đủ rõ chữ khi ghép PDF). */
+export async function uploadScanImage(reportId: string, photo: { uri: string; w: number; h: number }, name: string): Promise<MaintenanceAttachment> {
+  const context = ImageManipulator.manipulate(photo.uri);
+  if (Math.max(photo.w, photo.h) > 2400 || !photo.w) context.resize(photo.w >= photo.h ? { width: 2400 } : { height: 2400 });
+  const image = await context.renderAsync();
+  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.86, base64: true });
+  if (!saved.base64) throw new Error("Không đọc được ảnh.");
+  const bytes = decode(saved.base64);
+  const path = await attachmentPath(reportId, "jpg");
+  const result = await supabase.storage.from(BUCKET).upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+  if (result.error) throw new Error(`Chưa tải được ảnh: ${result.error.message}`);
+  return insertAttachment(reportId, path, name, "image/jpeg", bytes.byteLength);
+}
+/** Tệp PDF (chỉ trên bản web của app: chọn tệp trong máy). */
+export async function uploadPdfBlob(reportId: string, blob: Blob, name: string): Promise<MaintenanceAttachment> {
+  if (blob.size > 25 * 1024 * 1024) throw new Error(`${name}: tệp quá 25 MB.`);
+  const path = await attachmentPath(reportId, "pdf");
+  const result = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "application/pdf", upsert: false });
+  if (result.error) throw new Error(`Chưa tải được ${name}: ${result.error.message}`);
+  return insertAttachment(reportId, path, name, "application/pdf", blob.size);
+}
+export async function removeAttachment(item: MaintenanceAttachment) {
+  const { data, error } = await supabase.from("maintenance_attachments").delete().eq("id", item.id).select("id");
+  fail(error);
+  if (!data?.length) throw new Error("Chỉ người tải lên hoặc PM của dự án mới xóa được tệp này.");
+  await supabase.storage.from(BUCKET).remove([item.path]);
+}
+export async function attachmentUrl(path: string): Promise<string | null> {
+  const { data } = await supabase.storage.from(BUCKET).createSignedUrl(path, 3600);
+  return data?.signedUrl ?? null;
+}

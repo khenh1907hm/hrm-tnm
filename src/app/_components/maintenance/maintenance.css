@@ -95,7 +95,10 @@ input.mt-part-title{width:100%}
 .mp-no{text-align:center}
 .mp-desc{font-size:12.6px}
 .mp-photo{height:160px;text-align:center}
-.mp-photo img{max-width:100%;max-height:150px;object-fit:contain;display:block;margin:auto}
+/* Ảnh ngang lấp kín khung 4:3 căn giữa (giống file Word); ảnh dọc giữ nguyên, căn giữa */
+.mp-photo{padding:3px}
+.mp-photo img{width:100%;aspect-ratio:4/3;max-height:150px;object-fit:cover;object-position:center;display:block;margin:auto}
+.mp-photo img.mp-portrait{width:auto;max-width:100%;height:150px;aspect-ratio:auto;object-fit:contain}
 .mp-loading{color:#94a3b8;font-size:12px}
 
 /* Ảnh kỳ trước (tham chiếu chụp lại đúng vị trí, không in) */
@@ -134,3 +137,19 @@ input.mt-part-title{width:100%}
 .mt-pick li button { width: 100%; text-align: left; padding: 8px 10px; border: 0; background: transparent; cursor: pointer; font: inherit; }
 .mt-pick li button:hover { background: var(--brand-soft, #eef1f6); }
 .mt-pick li.muted { padding: 8px 10px; }
+
+/* Tài liệu đính kèm */
+.mt-attach .mt-attach-body{flex:1;overflow:auto;padding:12px 14px;display:grid;align-content:start;gap:10px;background:var(--surface);color:var(--text)}
+.mt-attach-actions{display:flex;flex-wrap:wrap;gap:8px}
+.mt-attach-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.mt-attach-list li{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.mt-attach-kind{flex:none;font-size:11px;font-weight:700;padding:2px 6px;border-radius:6px;color:#fff;background:#64748b}
+.mt-attach-kind.pdf{background:#dc2626}
+.mt-attach-name{flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit;cursor:pointer;display:grid;font:inherit}
+.mt-attach-name small{color:var(--muted,#64748b);font-size:12px}
+.mt-attach-list .button{padding:4px 8px;min-height:30px}
+.mt-attach .mt-viewer-bar{justify-content:space-between}
+@media (max-width:520px){.mt-hide-xs{display:none}}
+.mt-viewer.mt-attach{left:auto;width:min(560px,100%);background:var(--surface);color:var(--text);box-shadow:-12px 0 40px rgba(15,23,42,.25);border-left:1px solid var(--line)}
+.mt-attach header{border-bottom:1px solid var(--line)}
+.mt-attach .mt-viewer-bar{border-top:1px solid var(--line);align-items:center}

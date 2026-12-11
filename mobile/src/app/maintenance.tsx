@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppIcon, Glyph } from "@/components/AppIcon";
 import { GradientButton, SecondaryButton } from "@/components/GradientButton";
 import { LogoLoader } from "@/components/LogoLoader";
+import { MaintenanceAttachments } from "@/components/MaintenanceAttachments";
 import { MaintenanceSummary, SUMMARY_WIDTH } from "@/components/MaintenanceSummary";
 import { PickerSheet, type PickerItem } from "@/components/PickerSheet";
 import { Card, FadeSlide, Screen, SectionTitle } from "@/components/Screen";
@@ -598,6 +599,7 @@ export default function MaintenanceScreen() {
             onPress={() => editGroups((list) => [...list, { id: newId(), description: "", sourceGroupId: null, photos: [], refPhotos: [] }])} />
 
           <GradientButton label={dirty || unsent ? "Lưu ngay" : "Đã lưu · kiểm tra thiếu ảnh"} busy={Boolean(busy) || Boolean(saving)} busyLabel={busy ?? saving ?? "Đang lưu…"} onPress={trySave} />
+          <MaintenanceAttachments reportId={base.id} manager={manager} />
           <SecondaryButton label={canExportWord ? "Xuất Word (đúng mẫu)" : "Xuất Word: mở trang web"} icon={<Glyph name="report" size={18} color={colors.skyDeep} fillOpacity={0.15} />} onPress={() => void doExport()} />
           {manager ? <SecondaryButton danger label="Xóa báo cáo này" onPress={() => setAskDelete(true)} /> : null}
         </>

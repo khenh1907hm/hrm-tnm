@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Eye, FileText, History, ImagePlus, ListChecks, Pencil, Plus, Trash2, Upload, UserPlus, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Eye, FileStack, FileText, History, Paperclip, ImagePlus, ListChecks, Pencil, Plus, Trash2, Upload, UserPlus, X } from "lucide-react";
 import { systemClock, todayVN } from "../../../lib/clock";
 import { buildMaintenanceDocx, type DocxImage } from "../../../modules/maintenance/docx";
 import { parseMaintenanceDocx } from "../../../modules/maintenance/importDocx";
+import { buildMaintenanceBundle, buildMaintenancePdf } from "../../../modules/maintenance/pdf";
 import { addPair, defaultPhotoGroups, firstEmptySlot, mergeEdits, newId, pairCount, putSlot, removePair, reportFileName, sameData, suggestDescription, takenPhotos, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
 import { downloadBytes } from "../purchases/FormExport";
 import { useToast } from "../Toast";
@@ -63,7 +64,7 @@ function MembersBox(props: { projectId: string }) {
 }
 
 /** Tải ảnh (4 ảnh một lượt), dựng file Word đúng mẫu rồi tải xuống; trả về số ảnh không tải được (để ô trống). */
-async function downloadWord(report: MaintenanceReport, project: MaintenanceProject): Promise<number> {
+async function collectImages(report: MaintenanceReport) {
   const images: Record<string, DocxImage> = {};
   const all = report.photoGroups.flatMap((g) => takenPhotos(g.photos));
   for (let i = 0; i < all.length; i += 4) {
@@ -71,9 +72,114 @@ async function downloadWord(report: MaintenanceReport, project: MaintenanceProje
       try { images[photo.path] = { bytes: await api.photoBytes(photo.path), ext: "jpeg", w: photo.w, h: photo.h }; } catch { /* thiếu ảnh: để ô trống */ }
     }));
   }
+  return { images, missing: all.length - Object.keys(images).length };
+}
+async function downloadWord(report: MaintenanceReport, project: MaintenanceProject): Promise<number> {
+  const { images, missing } = await collectImages(report);
   const bytes = await buildMaintenanceDocx({ report, project, images });
   downloadBytes(bytes, reportFileName(report, project), DOCX);
-  return all.length - Object.keys(images).length;
+  return missing;
+}
+async function fontBytes(name: string) {
+  try { const response = await fetch(`/fonts/${name}`); return response.ok ? new Uint8Array(await response.arrayBuffer()) : null; } catch { return null; }
+}
+/** Bộ hồ sơ PDF: báo cáo (dựng như file Word) rồi các tài liệu đính kèm theo thứ tự. */
+async function downloadBundle(report: MaintenanceReport, project: MaintenanceProject, attachments: readonly api.MaintenanceAttachment[]) {
+  const [{ images, missing }, regular, bold] = await Promise.all([collectImages(report), fontBytes("BeVietnamPro-Regular.ttf"), fontBytes("BeVietnamPro-Bold.ttf")]);
+  const reportPdf = await buildMaintenancePdf({ report, project, images }, { regular, bold });
+  const parts = [];
+  const warnings: string[] = [];
+  for (const a of attachments) {
+    try { parts.push({ name: a.name, mime: a.mime, bytes: await api.photoBytes(a.path) }); } catch { warnings.push(`${a.name}: không tải được`); }
+  }
+  const bundle = await buildMaintenanceBundle(reportPdf, parts);
+  downloadBytes(bundle.bytes, reportFileName(report, project).replace(/\.docx$/i, "") + (attachments.length ? " (kèm scan)" : "") + ".pdf", "application/pdf");
+  return { pages: bundle.pageCount, missing, warnings: [...warnings, ...bundle.warnings] };
+}
+const sizeText = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+/** Đính kèm bản scan / tài liệu cho báo cáo và tải cả bộ thành một tệp PDF. */
+function AttachmentsPanel(props: { report: MaintenanceReport; project: MaintenanceProject; manager: boolean; beforeExport: () => Promise<void>; onCount: (n: number) => void; onClose: () => void }) {
+  const notify = useToast();
+  const { report, onCount } = props;
+  const [items, setItems] = useState<api.MaintenanceAttachment[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [me, setMe] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void api.listAttachments(report.id).then((list) => { if (alive) { setItems(list); onCount(list.length); } }).catch((error: Error) => { if (alive) { setItems([]); notify(`Chưa tải được danh sách: ${error.message}`, "error"); } });
+    void api.currentUserId().then((id) => { if (alive) setMe(id); });
+    return () => { alive = false; };
+  }, [report.id, onCount, notify]);
+  const pick = (camera: boolean) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    if (camera) { input.accept = "image/*"; input.setAttribute("capture", "environment"); } else { input.accept = "application/pdf,.pdf,image/*"; input.multiple = true; }
+    input.onchange = () => void add(Array.from(input.files ?? []));
+    input.click();
+  };
+  const add = async (files: File[]) => {
+    if (!files.length) return;
+    let list = items ?? [];
+    for (const [i, file] of files.entries()) {
+      setBusy(`Đang tải lên ${i + 1}/${files.length}…`);
+      try { const item = await api.uploadAttachment(report.id, file); list = [...list, item]; setItems(list); onCount(list.length); } catch (error) { notify((error as Error).message, "error"); }
+    }
+    setBusy(null);
+  };
+  const open = async (item: api.MaintenanceAttachment) => {
+    const url = (await api.photoUrls([item.path]))[item.path];
+    if (url) window.open(url, "_blank", "noopener"); else notify("Không mở được tệp.", "error");
+  };
+  const remove = async (item: api.MaintenanceAttachment) => {
+    if (!window.confirm(`Xóa tệp "${item.name}"?`)) return;
+    try { await api.removeAttachment(item); const list = (items ?? []).filter((a) => a.id !== item.id); setItems(list); onCount(list.length); } catch (error) { notify((error as Error).message, "error"); }
+  };
+  const move = (index: number, delta: number) => {
+    const list = [...(items ?? [])];
+    const to = index + delta;
+    if (to < 0 || to >= list.length) return;
+    [list[index], list[to]] = [list[to]!, list[index]!];
+    setItems(list);
+  };
+  const bundle = async () => {
+    setBusy("Đang dựng bộ PDF…");
+    try {
+      await props.beforeExport();
+      const result = await downloadBundle(report, props.project, items ?? []);
+      const notes = [result.missing ? `${result.missing} ảnh không tải được` : "", ...result.warnings].filter(Boolean);
+      notify(`Đã tải bộ PDF ${result.pages} trang.${notes.length ? " " + notes.join("; ") : ""}`, notes.length ? "warning" : "success");
+    } catch (error) { notify(`Chưa tải được: ${(error as Error).message}`, "error"); } finally { setBusy(null); }
+  };
+  return (
+    <div className="mt-viewer mt-attach" role="dialog" aria-modal="true" aria-label="Tài liệu đính kèm">
+      <header><b>Tài liệu đính kèm</b><button type="button" className="button" aria-label="Đóng" onClick={props.onClose}><X size={16} aria-hidden="true" /></button></header>
+      <div className="mt-attach-body">
+        <p className="muted">Đính kèm bản scan báo cáo đã ký, biên bản đo… (PDF hoặc ảnh). Nút Tải bộ PDF gom báo cáo và các tệp dưới đây thành một tệp PDF theo đúng thứ tự.</p>
+        <div className="mt-attach-actions">
+          <button type="button" className="button" disabled={Boolean(busy)} onClick={() => pick(false)}><Upload size={15} aria-hidden="true" /> Chọn PDF / ảnh</button>
+          <button type="button" className="button" disabled={Boolean(busy)} onClick={() => pick(true)}><Camera size={15} aria-hidden="true" /> Chụp bản scan</button>
+        </div>
+        {items === null ? <p className="muted">Đang tải…</p> : items.length === 0 ? <p className="muted">Chưa có tệp đính kèm.</p> : (
+          <ol className="mt-attach-list">
+            {items.map((item, index) => (
+              <li key={item.id}>
+                <span className={`mt-attach-kind ${item.mime === "application/pdf" ? "pdf" : "img"}`}>{item.mime === "application/pdf" ? "PDF" : "ẢNH"}</span>
+                <button type="button" className="mt-attach-name" onClick={() => void open(item)} title="Mở xem">{item.name || "Tệp"}<small>{sizeText(item.sizeBytes)}{item.createdByName ? ` · ${item.createdByName}` : ""}</small></button>
+                <button type="button" className="button" aria-label="Lên" disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={14} aria-hidden="true" /></button>
+                <button type="button" className="button" aria-label="Xuống" disabled={index === items.length - 1} onClick={() => move(index, 1)}><ArrowDown size={14} aria-hidden="true" /></button>
+                {(props.manager || item.createdBy === me) && <button type="button" className="button danger" aria-label={`Xóa ${item.name}`} onClick={() => void remove(item)}><Trash2 size={14} aria-hidden="true" /></button>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+      <div className="mt-viewer-bar">
+        <span className="muted">{busy ?? `${items?.length ?? 0} tệp`}</span>
+        <button type="button" className="button primary" disabled={Boolean(busy) || items === null} onClick={() => void bundle()}><FileStack size={16} aria-hidden="true" /> Tải bộ PDF</button>
+      </div>
+    </div>
+  );
 }
 
 /** Mở chọn ảnh: camera = chụp ngay (điện thoại), còn lại chọn nhiều ảnh trong máy. */
@@ -261,6 +367,9 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
   const [uploading, setUploading] = useState(0);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [exporting, setExporting] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [attachCount, setAttachCount] = useState<number | null>(null);
+  const [manager, setManager] = useState(false);
   const [refView, setRefView] = useState<{ groupId: string; index: number } | null>(null);
   const known = useRef("");
   // base = bản trên máy chủ lần đồng bộ cuối; latest = bản đang sửa trên trình duyệt (để gộp với thay đổi của người khác)
@@ -272,6 +381,13 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
   const saving = useRef(false);
 
   const { id } = props;
+  const projectId = props.project.projectId;
+  useEffect(() => {
+    let alive = true;
+    void api.canManage(projectId).then((value) => { if (alive) setManager(value); }).catch(() => undefined);
+    void api.listAttachments(id).then((list) => { if (alive) setAttachCount(list.length); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [id, projectId]);
   const closeRef = useRef(props.onClose);
   useEffect(() => { closeRef.current = props.onClose; });
   useEffect(() => {
@@ -449,8 +565,10 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
       <header className="mt-bar">
         <button type="button" className="button" aria-label="Đóng" onClick={() => void close()}><ArrowLeft size={16} aria-hidden="true" /></button>
         <div className="mt-bar-title"><b>{props.project.code} · Lần {report.inspectionNo}/{report.reportDate.slice(0, 4)}</b><small className={`mt-save mt-save-${save}`}>{uploading ? `Đang tải ${uploading} ảnh…` : saveLabel[save]}</small></div>
+        <button type="button" className="button" disabled={uploading > 0} onClick={() => setAttachOpen(true)} aria-label="Tài liệu đính kèm"><Paperclip size={16} aria-hidden="true" /> <span className="mt-hide-xs">Đính kèm</span>{attachCount ? ` (${attachCount})` : ""}</button>
         <button type="button" className="button primary" disabled={exporting || uploading > 0} onClick={() => void exportWord()}><FileText size={16} aria-hidden="true" /> {exporting ? "Đang xuất…" : "Xuất Word"}</button>
       </header>
+      {attachOpen && <AttachmentsPanel report={report} project={props.project} manager={manager} onCount={setAttachCount} beforeExport={async () => { if (timer.current) window.clearTimeout(timer.current); await flush(); }} onClose={() => setAttachOpen(false)} />}
       {save === "conflict" && (
         <div className="mt-conflict">Nhiều người đang lưu cùng lúc, chưa gộp được thay đổi mới nhất của bạn. Sửa tiếp một chữ bất kỳ để thử lưu lại.</div>
       )}

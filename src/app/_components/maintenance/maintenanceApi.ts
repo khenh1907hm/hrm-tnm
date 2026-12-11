@@ -134,14 +134,21 @@ export async function removeMember(projectId: string, employeeId: string) {
   fail(error);
 }
 
-export async function uploadPhoto(reportId: string, file: Blob): Promise<MaintenancePhoto> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+/** Ảnh bất kỳ (kể cả xoay theo EXIF) → JPEG, cạnh dài tối đa maxSide. */
+async function toJpeg(file: Blob, maxSide: number, quality: number) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => { throw new Error("Không đọc được ảnh (định dạng chưa hỗ trợ)."); });
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const g = canvas.getContext("2d");
+  if (g) { g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height); g.drawImage(bitmap, 0, 0, canvas.width, canvas.height); }
   bitmap.close();
-  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("Không đọc được ảnh.")), "image/jpeg", 0.82));
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("Không đọc được ảnh.")), "image/jpeg", quality));
+  return { blob, w: canvas.width, h: canvas.height };
+}
+export async function uploadPhoto(reportId: string, file: Blob): Promise<MaintenancePhoto> {
+  const { blob, w, h } = await toJpeg(file, 1600, 0.82);
+  const canvas = { width: w, height: h };
   if (isDemo()) {
     const path = `${reportId}/demo/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
     demo.photos.set(path, blob);
@@ -172,4 +179,58 @@ export async function photoBytes(path: string): Promise<Uint8Array> {
   const { data, error } = await client().storage.from(BUCKET).download(path);
   if (error || !data) throw new Error("Không tải được ảnh.");
   return new Uint8Array(await data.arrayBuffer());
+}
+
+/* ---------- Tài liệu đính kèm (bản scan đã ký, biên bản đo…) ---------- */
+export type MaintenanceAttachment = { id: string; reportId: string; path: string; name: string; mime: string; sizeBytes: number; createdBy: string; createdByName: string; createdAt: string };
+const demoAttachments = new Map<string, MaintenanceAttachment[]>();
+const MAX_ATTACHMENT = 25 * 1024 * 1024;
+const toAttachment = (row: Row): MaintenanceAttachment => ({
+  id: str(row.id), reportId: str(row.report_id), path: str(row.path), name: str(row.name), mime: str(row.mime),
+  sizeBytes: Number(row.size_bytes ?? 0), createdBy: str(row.created_by), createdByName: str(row.created_by_name), createdAt: str(row.created_at),
+});
+export async function listAttachments(reportId: string): Promise<MaintenanceAttachment[]> {
+  if (isDemo()) return demoAttachments.get(reportId) ?? [];
+  const { data, error } = await client().from("maintenance_attachments").select("*").eq("report_id", reportId).order("sort").order("created_at");
+  fail(error);
+  return (data ?? []).map((row) => toAttachment(row as Row));
+}
+/** PDF giữ nguyên; ảnh (chụp / scan) chuyển JPEG cạnh dài 2400 px để ghép vào PDF rõ chữ. */
+export async function uploadAttachment(reportId: string, file: File): Promise<MaintenanceAttachment> {
+  const pdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  if (!pdf && !file.type.startsWith("image/") && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) throw new Error(`${file.name}: chỉ nhận PDF hoặc ảnh.`);
+  const body = pdf ? { blob: file as Blob } : await toJpeg(file, 2400, 0.86);
+  if (body.blob.size > MAX_ATTACHMENT) throw new Error(`${file.name}: tệp quá 25 MB.`);
+  const mime = pdf ? "application/pdf" : "image/jpeg";
+  const name = pdf ? file.name : file.name.replace(/\.[^.]+$/, "") + ".jpg";
+  const suffix = `att-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${pdf ? "pdf" : "jpg"}`;
+  if (isDemo()) {
+    const path = `${reportId}/demo/${suffix}`;
+    demo.photos.set(path, body.blob);
+    const item: MaintenanceAttachment = { id: path, reportId, path, name, mime, sizeBytes: body.blob.size, createdBy: "demo", createdByName: "Demo", createdAt: stamp() };
+    demoAttachments.set(reportId, [...(demoAttachments.get(reportId) ?? []), item]);
+    return item;
+  }
+  const supabase = client();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error("Cần đăng nhập.");
+  const path = `${reportId}/${auth.user.id}/${suffix}`;
+  const { error: upError } = await supabase.storage.from(BUCKET).upload(path, body.blob, { contentType: mime, upsert: false });
+  if (upError) throw new Error(`Chưa tải được ${file.name}: ${upError.message}`);
+  const { data, error } = await supabase.from("maintenance_attachments").insert({ report_id: reportId, path, name: name.slice(0, 300), mime, size_bytes: body.blob.size, sort: Date.now() % 2000000000 }).select("*").single();
+  if (error) { await supabase.storage.from(BUCKET).remove([path]); throw new Error(error.message); }
+  return toAttachment(data as Row);
+}
+export async function removeAttachment(item: MaintenanceAttachment) {
+  if (isDemo()) { demoAttachments.set(item.reportId, (demoAttachments.get(item.reportId) ?? []).filter((a) => a.id !== item.id)); demo.photos.delete(item.path); return; }
+  const supabase = client();
+  const { data, error } = await supabase.from("maintenance_attachments").delete().eq("id", item.id).select("id");
+  fail(error);
+  if (!data?.length) throw new Error("Chỉ người tải lên hoặc PM của dự án mới xóa được tệp này.");
+  await supabase.storage.from(BUCKET).remove([item.path]);
+}
+export async function currentUserId(): Promise<string | null> {
+  if (isDemo()) return "demo";
+  const { data } = await client().auth.getUser();
+  return data.user?.id ?? null;
 }

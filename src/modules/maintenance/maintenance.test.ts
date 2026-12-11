@@ -61,6 +61,10 @@ describe("báo cáo bảo trì: Word", () => {
   it("ảnh giữ tỉ lệ trong khung", () => {
     expect(fitPhoto(1600, 1200, 400, 300)).toEqual({ cx: 400, cy: 300 });
     expect(fitPhoto(1200, 1600, 400, 300)).toEqual({ cx: 225, cy: 300 });
+    // Ảnh ngang 16:9 (điện thoại): lấp kín khung 4:3, cắt đều hai bên
+    expect(fitPhoto(1920, 1080, 400, 300)).toEqual({ cx: 400, cy: 300, crop: { l: 12500, t: 0, r: 12500, b: 0 } });
+    // Ảnh gần vuông: lấp kín, cắt trên dưới
+    expect(fitPhoto(1000, 1000, 400, 300)).toEqual({ cx: 400, cy: 300, crop: { l: 0, t: 12500, r: 0, b: 12500 } });
   });
   it("thoát ký tự XML", () => {
     expect(xmlEscape("M&E <a> \u0001")).toBe("M&amp;E &lt;a&gt; ");

@@ -107,20 +107,32 @@ function summaryTable(report: MaintenanceDocxInput["report"]) {
   return table(c, rows);
 }
 
-type Placed = { rid: string; cx: number; cy: number; docId: number };
+type Placed = { rid: string; cx: number; cy: number; docId: number; crop?: Crop | undefined };
 const drawing = (p: Placed) =>
   `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${p.cx}" cy="${p.cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${p.docId}" name="Picture ${p.docId}"/>`
   + `<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>`
   + `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">`
-  + `<pic:nvPicPr><pic:cNvPr id="${p.docId}" name="Picture ${p.docId}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${p.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+  + `<pic:nvPicPr><pic:cNvPr id="${p.docId}" name="Picture ${p.docId}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${p.rid}"/>${p.crop ? `<a:srcRect l="${p.crop.l}" t="${p.crop.t}" r="${p.crop.r}" b="${p.crop.b}"/>` : ""}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
   + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${p.cx}" cy="${p.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
 
-/** Khung ảnh như mẫu (~5,7 × 4,3 cm, 4:3); ảnh dọc thì theo chiều cao. */
-export function fitPhoto(w: number, h: number, boxW: number, boxH: number): { cx: number; cy: number } {
+/** Phần cắt bớt mỗi cạnh ảnh, đơn vị 1/1000 phần trăm như Word (100000 = cả ảnh). */
+export type Crop = { l: number; t: number; r: number; b: number };
+/**
+ * Khung ảnh như mẫu (~5,7 × 4,3 cm, 4:3).
+ * Ảnh ngang: lấp kín khung, căn giữa (lệch tỉ lệ thì cắt đều hai bên hoặc trên dưới, như "cover").
+ * Ảnh dọc: giữ nguyên ảnh, theo chiều cao khung, căn giữa.
+ */
+export function fitPhoto(w: number, h: number, boxW: number, boxH: number): { cx: number; cy: number; crop?: Crop } {
   const ratio = w > 0 && h > 0 ? w / h : 4 / 3;
-  let cx = boxW, cy = Math.round(boxW / ratio);
-  if (cy > boxH) { cy = boxH; cx = Math.round(boxH * ratio); }
-  return { cx, cy };
+  const box = boxW / boxH;
+  if (ratio < 1) return { cx: Math.round(boxH * ratio), cy: boxH };
+  if (Math.abs(ratio - box) < 0.005) return { cx: boxW, cy: boxH };
+  if (ratio > box) {
+    const side = Math.round(((1 - box / ratio) / 2) * 100000);
+    return { cx: boxW, cy: boxH, crop: { l: side, t: 0, r: side, b: 0 } };
+  }
+  const edge = Math.round(((1 - ratio / box) / 2) * 100000);
+  return { cx: boxW, cy: boxH, crop: { l: 0, t: edge, r: 0, b: edge } };
 }
 
 function photoTable(report: MaintenanceDocxInput["report"], place: (path: string) => Placed | null) {
