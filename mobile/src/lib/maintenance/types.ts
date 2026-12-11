@@ -23,7 +23,7 @@ export type MaintenanceReport = {
   checklist: Checklist; photoGroups: PhotoGroup[];
   createdByName: string; updatedByName: string; createdAt: string; updatedAt: string;
 };
-export type MaintenanceProject = { projectId: string; code: string; name: string; customerName: string; status: string };
+export type MaintenanceProject = { projectId: string; code: string; name: string; customerName: string; status: string; kind?: string };
 
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 

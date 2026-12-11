@@ -30,7 +30,7 @@ const toReport = (row: Row): AppReport => ({
 export async function maintenanceProjects(): Promise<MaintenanceProject[]> {
   const { data, error } = await supabase.rpc("maintenance_report_projects");
   fail(error);
-  return ((data ?? []) as Row[]).map((row) => ({ projectId: str(row.project_id), code: str(row.code), name: str(row.name), customerName: str(row.customer_name), status: str(row.status) }));
+  return ((data ?? []) as Row[]).map((row) => ({ projectId: str(row.project_id), code: str(row.code), name: str(row.name), customerName: str(row.customer_name), status: str(row.status), kind: str(row.kind) || "construction" }));
 }
 export async function getReport(id: string): Promise<AppReport | null> {
   const { data, error } = await supabase.from("maintenance_reports").select("*").eq("id", id).maybeSingle();

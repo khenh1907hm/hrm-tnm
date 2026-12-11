@@ -18,8 +18,14 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   archived: "Lưu trữ",
 };
 
+/** Loại dự án: Thi công (đủ quy trình hợp đồng, ngân sách, mua hàng, chấm công) hoặc Bảo trì (chỉ báo cáo bảo trì M&E, không ngân sách). */
+export type ProjectKind = "construction" | "maintenance";
+export const PROJECT_KIND_LABELS: Record<ProjectKind, string> = { construction: "Thi công", maintenance: "Bảo trì" };
+
 export type Project = {
   id: string;
+  /** Không có = Thi công (dự án cũ). */
+  kind?: ProjectKind;
   code: string;
   name: string;
   customerId: string | null;

@@ -34,6 +34,7 @@ const ReportsTab = dynamic(() => import("./ReportsTab").then((mod) => mod.Report
 const TimesheetsTab = dynamic(() => import("./TimesheetsTab").then((mod) => mod.TimesheetsTab), { loading: TabLoading });
 const MonthlyReportTab = dynamic(() => import("./MonthlyReportTab").then((mod) => mod.MonthlyReportTab), { loading: TabLoading });
 const ExplanatoryTab = dynamic(() => import("./ExplanatoryTab").then((mod) => mod.ExplanatoryTab), { loading: TabLoading });
+const MaintenanceReportTool = dynamic(() => import("../maintenance/MaintenanceReportTool").then((mod) => mod.MaintenanceReportTool), { loading: TabLoading });
 const DocumentsTab = dynamic(() => import("./DocumentsTab").then((mod) => mod.DocumentsTab), { loading: TabLoading });
 const ProjectProcurement = dynamic(() => import("../purchases/ProjectProcurement").then((mod) => mod.ProjectProcurement), { loading: TabLoading });
 
@@ -80,7 +81,7 @@ async function fetchProjectData(store: ProjectStore, project: Project): Promise<
   return { project, members, memberRates: memberRates ?? [], budgets: budgets ?? [], timesheets, costs: costs ?? [], subcontracts, payments: payments ?? [], expenses: expenses ?? [], locks, holidays, settings, myEmployeeId, finance, checks, today };
 }
 
-type Tab = "overview" | "contract" | "budget" | "explanatory" | "materials" | "podraft" | "purchases" | "payments" | "members" | "daily" | "timesheets" | "checks" | "tools" | "monthly" | "reports" | "documents" | "settings";
+type Tab = "maintenance" | "overview" | "contract" | "budget" | "explanatory" | "materials" | "podraft" | "purchases" | "payments" | "members" | "daily" | "timesheets" | "checks" | "tools" | "monthly" | "reports" | "documents" | "settings";
 /** Theo thứ tự quy trình vận hành: Confirmed Contract → Budget → Material Request → PO Draft → PO → Request for Payment → thi công. */
 const TABS: readonly [Tab, string, string?][] = [
   // Org Chart & Members ngay sau Confirmed Contract: xếp người cho dự án trước khi lập ngân sách, mua hàng
@@ -89,11 +90,13 @@ const TABS: readonly [Tab, string, string?][] = [
   ["materials", "Purchasing", "Material Request → PO Draft → Purchase Order → Request for Payment"],
   ["timesheets", "Timesheets"], ["checks", "GPS Check-in"], ["reports", "Reports"], ["documents", "Documents", "Drawing & Document numbering"], ["settings", "Settings"],
 ];
+/** Dự án Bảo trì: không hợp đồng, ngân sách, mua hàng, chấm công; tab đầu là báo cáo bảo trì (xem, sửa, tải Word). */
+const MAINTENANCE_TABS: readonly [Tab, string, string?][] = [["maintenance", "Báo cáo bảo trì"], ["members", "Org Chart & Members"], ["documents", "Documents"], ["settings", "Settings"]];
 /** Giai đoạn mua hàng: một tab "Purchasing", bên trong là sub-nav 4 bước. */
 const PROCUREMENT = new Set<string>(["materials", "podraft", "purchases", "payments"]);
 /** Mở thẳng một mục qua đường dẫn ?muc=ngan-sach (từ "Chờ tôi ký", thông báo). */
 export const TAB_SLUGS: Record<Tab, string> = {
-  overview: "tong-quan", contract: "hop-dong", budget: "ngan-sach", explanatory: "bao-cao-giai-thich", materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan", members: "so-do", daily: "bao-cao-ngay",
+  maintenance: "bao-tri", overview: "tong-quan", contract: "hop-dong", budget: "ngan-sach", explanatory: "bao-cao-giai-thich", materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan", members: "so-do", daily: "bao-cao-ngay",
   timesheets: "cham-cong", checks: "cham-cong-gps", tools: "kiem-tra-dung-cu", monthly: "bao-cao-thang", reports: "bao-cao", documents: "tai-lieu", settings: "cai-dat",
 };
 const tabFromUrl = (): Tab => {
@@ -105,7 +108,12 @@ const tabFromUrl = (): Tab => {
 export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employees: EmployeeSource; project: Project; setNotice: Notify; onBack: () => void; onEdit: () => void; onChanged: () => void; children?: ReactNode }) {
   const { store, project, actor, setNotice } = props;
   const [data, setData] = useState<ProjectData | null>(null);
-  const [tab, setTab] = useState<Tab>(tabFromUrl);
+  const isMaintenance = project.kind === "maintenance";
+  const [tab, setTab] = useState<Tab>(() => {
+    const fromUrl = tabFromUrl();
+    if (!isMaintenance) return fromUrl === "maintenance" ? "overview" : fromUrl;
+    return MAINTENANCE_TABS.some(([key]) => key === fromUrl) ? fromUrl : "maintenance";
+  });
   // Ô đầu khung bên phải: đơn hàng đang mở đưa chuỗi ký vào đây
   const [asideSlot, setAsideSlot] = useState<HTMLDivElement | null>(null);
 
@@ -138,8 +146,8 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
     void projectContractStates().then((value) => { if (active) setContractState(value[project.id] ?? "none"); }, () => undefined);
     return () => { active = false; };
   }, [store.mode, project.id, data]);
-  const stateUi = contractState ? CONTRACT_STATE_UI[contractState] : null;
-  const visibleTabs = TABS.filter(([key]) => (key !== "budget" && key !== "contract" && key !== "explanatory") || viewer?.canSeeMoney || signsHere || actor.role === "admin");
+  const stateUi = contractState && !isMaintenance ? CONTRACT_STATE_UI[contractState] : null;
+  const visibleTabs = isMaintenance ? MAINTENANCE_TABS : TABS.filter(([key]) => (key !== "budget" && key !== "contract" && key !== "explanatory") || viewer?.canSeeMoney || signsHere || actor.role === "admin");
   /** Daily Report, Monthly Report nằm trong tab Reports (đường dẫn cũ ?muc=bao-cao-ngay, ?muc=kiem-tra-dung-cu vẫn mở đúng). */
   const REPORT_TABS = new Set<Tab>(["reports", "daily", "monthly", "tools"]);
   const canDaily = Boolean(viewer?.isLead || viewer?.canEditProject);
@@ -168,7 +176,7 @@ Gõ lại mã dự án để xác nhận:`);
         <button type="button" className="back-button" onClick={props.onBack}><ArrowLeft className="ico" size={16} aria-hidden="true" /> Danh sách dự án</button>
         <div className="page-head">
           <div>
-            <span className="pj-code">{project.code} · {PROJECT_STATUS_LABELS[project.status]}</span>
+            <span className="pj-code">{project.code} · {isMaintenance ? "Bảo trì · " : ""}{PROJECT_STATUS_LABELS[project.status]}</span>
             {stateUi && <span className={`cc-pill cc-${stateUi.tone}`} style={{ marginLeft: 8 }}>{stateUi.label}</span>}
             <h1>{project.name}</h1>
             <p>{[project.customerName, isLink(project.site) ? "" : project.site].filter(Boolean).join(" · ")}
@@ -198,6 +206,7 @@ Gõ lại mã dự án để xác nhận:`);
       </div>
       {!data || !viewer ? <SkeletonDetail label="Đang tải dữ liệu dự án…" /> : (() => {
         const tabProps: TabProps = { store, data, viewer, actor, employees: props.employees, reload: async () => { await reload(); props.onChanged(); }, setNotice };
+        if (tab === "maintenance") return <MaintenanceReportTool fixedProjectId={project.id} />;
         if (tab === "overview") return <OverviewTab {...tabProps} />;
         // Confirm Contract, Ngân sách, Đặt hàng: bên phải là khung người duyệt (Admin, Giám đốc sửa được)
         const withApprovers = (content: ReactNode, docType: "contract" | "budget" | "explanatory" | "material" | "purchase" | "payment") => store.mode !== "live" ? content : (

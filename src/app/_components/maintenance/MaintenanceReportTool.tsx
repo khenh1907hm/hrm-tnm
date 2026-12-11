@@ -14,6 +14,20 @@ const LAST_PROJECT = "tnm.maintenance.project";
 const dmy = (iso: string) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
+/** Tải ảnh (4 ảnh một lượt), dựng file Word đúng mẫu rồi tải xuống; trả về số ảnh không tải được (để ô trống). */
+async function downloadWord(report: MaintenanceReport, project: MaintenanceProject): Promise<number> {
+  const images: Record<string, DocxImage> = {};
+  const all = report.photoGroups.flatMap((g) => takenPhotos(g.photos));
+  for (let i = 0; i < all.length; i += 4) {
+    await Promise.all(all.slice(i, i + 4).map(async (photo) => {
+      try { images[photo.path] = { bytes: await api.photoBytes(photo.path), ext: "jpeg", w: photo.w, h: photo.h }; } catch { /* thiếu ảnh: để ô trống */ }
+    }));
+  }
+  const bytes = await buildMaintenanceDocx({ report, project, images });
+  downloadBytes(bytes, reportFileName(report, project), DOCX);
+  return all.length - Object.keys(images).length;
+}
+
 /** Mở chọn ảnh: camera = chụp ngay (điện thoại), còn lại chọn nhiều ảnh trong máy. */
 function pickImages(camera: boolean): Promise<File[]> {
   return new Promise((resolve) => {
@@ -38,7 +52,9 @@ function AutoText(props: { value: string; onChange: (value: string) => void; pla
 }
 
 /** Công cụ "Báo cáo bảo trì M&E" trên trang Công cụ: chọn dự án → danh sách báo cáo → mở để nhập. */
-export function MaintenanceReportTool() {
+/** Công cụ Bảo trì M&E; fixedProjectId = mở trong trang dự án loại Bảo trì (chỉ dự án đó, không có ô chọn dự án). */
+export function MaintenanceReportTool(props: { fixedProjectId?: string } = {}) {
+  const { fixedProjectId } = props;
   const notify = useToast();
   const [projects, setProjects] = useState<MaintenanceProject[] | null>(null);
   const [projectId, setProjectId] = useState("");
@@ -52,11 +68,12 @@ export function MaintenanceReportTool() {
     api.maintenanceProjects().then((list) => {
       if (!active) return;
       setProjects(list);
+      if (fixedProjectId) { setProjectId(list.some((p) => p.projectId === fixedProjectId) ? fixedProjectId : ""); return; }
       const last = window.localStorage.getItem(LAST_PROJECT);
       setProjectId(list.find((p) => p.projectId === last)?.projectId ?? list[0]?.projectId ?? "");
     }).catch((error: Error) => { if (active) { setProjects([]); notify(error.message, "error"); } });
     return () => { active = false; };
-  }, [notify]);
+  }, [notify, fixedProjectId]);
 
   const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
@@ -78,7 +95,7 @@ export function MaintenanceReportTool() {
     } catch (error) { notify((error as Error).message, "error"); } finally { setBusy(false); }
   };
   const remove = async (report: MaintenanceReport) => {
-    if (!window.confirm(`Xóa báo cáo lần ${report.inspectionNo} ngày ${dmy(report.reportDate)} cùng ${report.photoGroups.reduce((n, g) => n + g.photos.length, 0)} ảnh?`)) return;
+    if (!window.confirm(`Xóa báo cáo lần ${report.inspectionNo} ngày ${dmy(report.reportDate)} cùng ${report.photoGroups.reduce((n, g) => n + takenPhotos(g.photos).length, 0)} ảnh?`)) return;
     try {
       await api.deleteReport(report.id);
       await api.removePhotos(report.photoGroups.flatMap((g) => takenPhotos(g.photos).map((p) => p.path))).catch(() => undefined);
@@ -86,21 +103,31 @@ export function MaintenanceReportTool() {
     } catch (error) { notify((error as Error).message, "error"); }
   };
 
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const download = async (report: MaintenanceReport) => {
+    if (!project) return;
+    setDownloading(report.id);
+    try {
+      const missing = await downloadWord(report, project);
+      notify(missing ? `Đã tải Word, ${missing} ảnh không tải được nên để trống.` : "Đã tải file Word.", missing ? "warning" : "success");
+    } catch (error) { notify(`Chưa tải được: ${(error as Error).message}`, "error"); } finally { setDownloading(null); }
+  };
+
   if (openId && project) {
     return <ReportEditor id={openId} project={project} onClose={() => { setOpenId(null); setReports(null); setReloadKey((n) => n + 1); }} />;
   }
   return (
     <div className="tool-fold-content mt-tool">
-      <p className="muted">Ra công trình mở trên điện thoại: nhập kết quả theo đúng danh mục kiểm tra, chụp ảnh thẳng vào từng nhóm, xem trước bản báo cáo rồi xuất Word đúng mẫu M&amp;E. Kỳ sau tự chép danh mục và kết quả kỳ trước, chỉ cần sửa chỗ khác.</p>
-      {projects === null ? <p className="muted">Đang tải dự án…</p> : projects.length === 0 ? <p className="muted">Bạn chưa thấy dự án nào. Cần là thành viên dự án (PM, chỉ huy, kỹ thuật…) để lập báo cáo bảo trì.</p> : (
+      {fixedProjectId ? <p className="muted">Báo cáo bảo trì của dự án: người làm chụp ảnh, nhập kết quả trên app (Bảo trì M&amp;E), tất cả lưu ở đây. Về văn phòng / ở nhà mở trang này để xem, sửa và tải file Word.</p> : <p className="muted">Ra công trình mở trên điện thoại: nhập kết quả theo đúng danh mục kiểm tra, chụp ảnh thẳng vào từng nhóm, xem trước bản báo cáo rồi xuất Word đúng mẫu M&amp;E. Kỳ sau tự chép danh mục và kết quả kỳ trước, chỉ cần sửa chỗ khác.</p>}
+      {projects === null ? <p className="muted">Đang tải dự án…</p> : fixedProjectId && !project ? <p className="muted">Bạn chưa có quyền xem báo cáo bảo trì của dự án này.</p> : projects.length === 0 ? <p className="muted">Bạn chưa thấy dự án nào. Cần là thành viên dự án (PM, chỉ huy, kỹ thuật…) để lập báo cáo bảo trì.</p> : (
         <>
-          <div className="mt-row">
+          {!fixedProjectId && <div className="mt-row">
             <label className="field mt-grow"><span>Dự án</span>
               <select value={projectId} onChange={(event) => { setReports(null); setProjectId(event.target.value); window.localStorage.setItem(LAST_PROJECT, event.target.value); }}>
                 {projects.map((p) => <option key={p.projectId} value={p.projectId}>{p.code} · {p.name}</option>)}
               </select>
             </label>
-          </div>
+          </div>}
           {project && !project.customerName && <p className="mt-warn">Dự án chưa có tên khách hàng: dòng đầu báo cáo sẽ trống bên trái. Thêm khách hàng ở thông tin dự án.</p>}
           <div className="mt-row mt-new">
             <label className="field"><span>Ngày kiểm tra</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
@@ -114,6 +141,7 @@ export function MaintenanceReportTool() {
                     <b>Lần {r.inspectionNo}/{r.reportDate.slice(0, 4)} · {dmy(r.reportDate)}</b>
                     <small>{r.photoGroups.reduce((n, g) => n + takenPhotos(g.photos).length, 0)} ảnh · sửa bởi {r.updatedByName || r.createdByName || "—"}</small>
                   </button>
+                  <button type="button" className="button" disabled={downloading !== null} onClick={() => void download(r)}><FileText size={15} aria-hidden="true" /> {downloading === r.id ? "Đang tạo…" : "Tải Word"}</button>
                   <button type="button" className="button danger" aria-label="Xóa báo cáo" onClick={() => void remove(r)}><Trash2 size={15} aria-hidden="true" /></button>
                 </li>
               ))}
@@ -312,17 +340,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
     try {
       if (timer.current) window.clearTimeout(timer.current);
       await flush();
-      const images: Record<string, DocxImage> = {};
-      const all = report.photoGroups.flatMap((g) => takenPhotos(g.photos));
-      // Tải ảnh song song, 4 ảnh một lượt
-      for (let i = 0; i < all.length; i += 4) {
-        await Promise.all(all.slice(i, i + 4).map(async (photo) => {
-          try { images[photo.path] = { bytes: await api.photoBytes(photo.path), ext: "jpeg", w: photo.w, h: photo.h }; } catch { /* thiếu ảnh: để ô trống */ }
-        }));
-      }
-      const missing = all.length - Object.keys(images).length;
-      const bytes = await buildMaintenanceDocx({ report, project: props.project, images });
-      downloadBytes(bytes, reportFileName(report, props.project), DOCX);
+      const missing = await downloadWord(report, props.project);
       notify(missing ? `Đã xuất Word, ${missing} ảnh không tải được nên để trống.` : "Đã xuất Word.", missing ? "warning" : "success");
     } catch (error) { notify(`Chưa xuất được: ${(error as Error).message}`, "error"); } finally { setExporting(false); }
   };
