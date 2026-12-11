@@ -21,7 +21,7 @@ import {
   canExportWord, createReport, deleteReport, exportWord, listReports, maintenanceProjects, photoUrls, readDraft, saveReport, writeDraft,
   type AppPhoto, type AppPhotoGroup, type AppReport, type SaveInput,
 } from "@/lib/maintenance/api";
-import { itemSpans, newId, suggestDescription, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenanceProject } from "@/lib/maintenance/types";
+import { defaultPhotoGroups, newId, suggestDescription, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenanceProject } from "@/lib/maintenance/types";
 
 const LAST_PROJECT = "tnm.lastMaintenanceProject";
 /** Mức thu phóng bảng kiểm tra; mức 0 = tự co vừa màn hình (tính theo bề ngang). */
@@ -406,6 +406,12 @@ export default function MaintenanceScreen() {
               </Card>
             );
           })}
+          {photoGroups.length === 0 && (
+            <Card style={styles.photoCard}>
+              <Text style={styles.muted}>Báo cáo chưa có mục ảnh. Mẫu có 6 mục: HVAC, Fire Fighting, Plumbing, Distribution panel, Lighting, Socket Outlet.</Text>
+              <GradientButton label="Thêm 6 mục ảnh theo mẫu" onPress={() => editGroups(() => defaultPhotoGroups(checklist))} />
+            </Card>
+          )}
           <SecondaryButton label="Thêm mục ảnh" icon={<Glyph name="add" size={18} color={colors.skyDeep} fillOpacity={0} />}
             onPress={() => editGroups((list) => [...list, { id: newId(), description: "", sourceGroupId: null, photos: [], refPhotos: [] }])} />
 

@@ -127,12 +127,29 @@ export function defaultChecklist(): Checklist {
   };
 }
 
+/**
+ * 6 mục ảnh của trang PHOTO REPORT trong mẫu OVC M&E (mô tả như mẫu), gắn với nhóm kiểm tra tương ứng để nút chụp ở nhóm đó ra đúng mục.
+ * Dùng cho báo cáo đầu tiên của dự án và nút "Thêm 6 mục ảnh theo mẫu" ở báo cáo chưa có mục ảnh nào.
+ */
+const PHOTO_TEMPLATE: { match: RegExp; description: string }[] = [
+  { match: /HVAC/i, description: "Clean and visually check for HVAC system\n-> The system is working normally" },
+  { match: /FIRE\s*FIGHTING/i, description: "Visually check for Fire Fighting system\n-> The system is working normally" },
+  { match: /PLUMBING/i, description: "Visually check for Plumbing system\n-> The system is working normally" },
+  { match: /ELECTRICAL.*GENERAL|DISTRIBUTION/i, description: "Check distribution panel\n- The connection points are still tight, no signs of abnormality.\n- Check the voltage of the circuit breaker, still within the allowable range" },
+  { match: /LIGHTING/i, description: "Visually check for Lighting system\n-> The system is working normally" },
+  { match: /SOCKET/i, description: "Visual check and voltage test for Socket Outlet system\n-> The system is working normally" },
+];
+export function defaultPhotoGroups(checklist: Checklist): PhotoGroup[] {
+  const groups = checklist.parts.flatMap((part) => part.groups);
+  return PHOTO_TEMPLATE.map(({ match, description }) => ({ id: newId(), description, sourceGroupId: groups.find((g) => match.test(g.title))?.id ?? null, photos: [], refPhotos: [] }));
+}
+
 /** Kỳ sau: giữ danh mục và kết quả kỳ trước (thường giống nhau, chỉ sửa chỗ khác), đổi id, bỏ ảnh. */
 export function checklistFromPrevious(previous: Checklist | null | undefined): Checklist {
   return nextFromPrevious(previous ? { checklist: previous, photoGroups: [] } : null).checklist;
 }
 /**
- * Báo cáo kỳ sau: chép danh mục + kết quả, giữ các mục ảnh (mô tả) nhưng chưa có ảnh;
+ * Báo cáo kỳ sau: chép danh mục + kết quả, giữ các mục ảnh (mô tả) nhưng chưa có ảnh (lần đầu: 6 mục ảnh theo mẫu);
  * ảnh kỳ trước thành ảnh tham chiếu (refPhotos) để người ra công trình chụp lại đúng vị trí.
  */
 export function nextFromPrevious(previous: Pick<MaintenanceReport, "checklist" | "photoGroups"> | null | undefined): { checklist: Checklist; photoGroups: PhotoGroup[] } {
@@ -148,14 +165,16 @@ export function nextFromPrevious(previous: Pick<MaintenanceReport, "checklist" |
       }),
     })),
   };
-  const photoGroups = (previous?.photoGroups ?? []).filter((g) => g.photos.length || g.refPhotos.length).map((g) => ({
+  const carried = (previous?.photoGroups ?? []).filter((g) => g.photos.length || g.refPhotos.length).map((g) => ({
     id: newId(), description: g.description, sourceGroupId: g.sourceGroupId ? groupIds.get(g.sourceGroupId) ?? null : null,
     photos: [], refPhotos: g.photos.length ? g.photos : g.refPhotos,
   }));
+  // Chưa có mục ảnh nào để chép (báo cáo đầu tiên): dùng 6 mục ảnh theo mẫu
+  const photoGroups = carried.length ? carried : defaultPhotoGroups(checklist);
   return { checklist, photoGroups };
 }
-/** Mục ảnh được in: chỉ mục đã có ảnh mới, hoặc có mô tả mà không phải mục chép từ kỳ trước còn trống. */
-export const printedPhotoGroups = (groups: readonly PhotoGroup[]) => groups.filter((g) => g.photos.length > 0 || (g.refPhotos.length === 0 && g.description.trim().length > 0));
+/** Mục ảnh được in: chỉ mục đã có ảnh (mục mẫu / chép từ kỳ trước chưa chụp thì không in ô trống). */
+export const printedPhotoGroups = (groups: readonly PhotoGroup[]) => groups.filter((g) => g.photos.length > 0);
 
 /** 1 → "1st", 2 → "2nd", 3 → "3rd", 11 → "11th". */
 export function ordinal(n: number): string {

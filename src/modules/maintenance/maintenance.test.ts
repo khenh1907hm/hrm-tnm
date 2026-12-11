@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { buildDocumentXml, buildMaintenanceDocx, fitPhoto, PHOTO_COLS, SUMMARY_COLS, xmlEscape } from "./docx";
-import { checklistFromPrevious, nextFromPrevious, printedPhotoGroups, defaultChecklist, itemSpans, ordinal, parseChecklist, parsePhotoGroups, photoRows, reportFileName, reportHeading, suggestDescription } from "./types";
+import { checklistFromPrevious, defaultPhotoGroups, nextFromPrevious, printedPhotoGroups, defaultChecklist, itemSpans, ordinal, parseChecklist, parsePhotoGroups, photoRows, reportFileName, reportHeading, suggestDescription } from "./types";
 
 const project = { code: "OVC01", name: "MUFG Office Relocation", customerName: "Obayashi Viet Nam Corporation" };
 const report = (photos = 3) => ({
@@ -106,16 +106,36 @@ describe("báo cáo bảo trì: ảnh kỳ trước", () => {
     const next = nextFromPrevious({ checklist: defaultChecklist(), photoGroups: [{ id: "a", description: "x", sourceGroupId: null, photos: [], refPhotos: [ref] }] });
     expect(next.photoGroups[0]!.refPhotos).toEqual([ref]);
   });
-  it("không in mục chỉ có ảnh tham chiếu", () => {
+  it("chỉ in mục đã có ảnh mới", () => {
     const ref = { path: "o.jpg", w: 4, h: 3 };
     const groups = [
       { id: "1", description: "chép, chưa chụp", sourceGroupId: null, photos: [], refPhotos: [ref] },
       { id: "2", description: "đã chụp", sourceGroupId: null, photos: [ref], refPhotos: [ref] },
-      { id: "3", description: "mục mới chỉ có chữ", sourceGroupId: null, photos: [], refPhotos: [] },
+      { id: "3", description: "mục mẫu chưa chụp", sourceGroupId: null, photos: [], refPhotos: [] },
       { id: "4", description: "", sourceGroupId: null, photos: [], refPhotos: [] },
     ];
-    expect(printedPhotoGroups(groups).map((g) => g.id)).toEqual(["2", "3"]);
+    expect(printedPhotoGroups(groups).map((g) => g.id)).toEqual(["2"]);
     const { xml } = buildDocumentXml({ report: { inspectionNo: 1, reportDate: "2026-11-01", checklist: defaultChecklist(), photoGroups: [groups[0]!] }, project, images: {} });
     expect(xml).not.toContain("PHOTO REPORT");
+  });
+});
+
+describe("6 mục ảnh theo mẫu", () => {
+  it("báo cáo đầu tiên có sẵn 6 mục ảnh như trang PHOTO REPORT, gắn đúng nhóm kiểm tra", () => {
+    const next = nextFromPrevious(null);
+    expect(next.photoGroups).toHaveLength(6);
+    const groups = next.checklist.parts.flatMap((p) => p.groups);
+    const titles = next.photoGroups.map((g) => groups.find((x) => x.id === g.sourceGroupId)?.title);
+    expect(titles).toEqual(["HVAC SYSTEM", "FIRE FIGHTING SYSTEM", "PLUMBING SYSTEM", "ELECTRICAL SYSTEM - GENERAL", "LIGHTING SYSTEM", "SOCKET OUTLET SYSTEM"]);
+    expect(next.photoGroups[3]!.description).toContain("Check distribution panel");
+    expect(next.photoGroups.every((g) => g.photos.length === 0 && g.refPhotos.length === 0)).toBe(true);
+  });
+  it("kỳ sau vẫn chép mục ảnh kỳ trước (không thêm mục mẫu)", () => {
+    const checklist = defaultChecklist();
+    const previous = { checklist, photoGroups: [{ id: "a", description: "HVAC", sourceGroupId: null, photos: [{ path: "p.jpg", w: 4, h: 3 }], refPhotos: [] }] };
+    expect(nextFromPrevious(previous).photoGroups).toHaveLength(1);
+  });
+  it("danh mục khác tên vẫn có 6 mục, chưa gắn nhóm", () => {
+    expect(defaultPhotoGroups({ parts: [] }).map((g) => g.sourceGroupId)).toEqual([null, null, null, null, null, null]);
   });
 });

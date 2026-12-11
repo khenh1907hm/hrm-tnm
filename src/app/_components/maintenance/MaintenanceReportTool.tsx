@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Eye, FileText, History, ImagePlus, ListChecks, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { systemClock, todayVN } from "../../../lib/clock";
 import { buildMaintenanceDocx, type DocxImage } from "../../../modules/maintenance/docx";
-import { newId, reportFileName, suggestDescription, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenancePhoto, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
+import { defaultPhotoGroups, newId, reportFileName, suggestDescription, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenancePhoto, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
 import { downloadBytes } from "../purchases/FormExport";
 import { useToast } from "../Toast";
 import * as api from "./maintenanceApi";
@@ -425,6 +425,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                   </div>
                 </div>
               ))}
+              {report.photoGroups.length === 0 && <button type="button" className="button primary" onClick={() => setPhotoGroups(() => defaultPhotoGroups(report.checklist))}><Plus size={15} aria-hidden="true" /> Thêm 6 mục ảnh theo mẫu</button>}
               <button type="button" className="button" onClick={() => setPhotoGroups((groups) => [...groups, { id: newId(), description: "", sourceGroupId: null, photos: [], refPhotos: [] }])}><Plus size={15} aria-hidden="true" /> Thêm mục ảnh</button>
             </div>
           )}
