@@ -4,7 +4,7 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Platform } from "react-native";
 import { supabase } from "../supabase";
 import { buildMaintenanceDocx, type DocxImage } from "./docx";
-import { nextFromPrevious, parseChecklist, parsePhotoGroups, reportFileName, takenPhotos, type Checklist, type MaintenanceProject, type MaintenanceReport, type PhotoGroup, type PhotoSlot } from "./types";
+import { landscapeCrop, nextFromPrevious, parseChecklist, parsePhotoGroups, reportFileName, takenPhotos, type Checklist, type MaintenanceProject, type MaintenanceReport, type PhotoGroup, type PhotoSlot } from "./types";
 
 /**
  * Báo cáo bảo trì M&E trong app (cùng bảng maintenance_reports, kho ảnh maintenance-photos với web Công cụ).
@@ -67,10 +67,13 @@ export async function canManage(projectId: string): Promise<boolean> {
   return !error && data === true;
 }
 
-/** Thu nhỏ cạnh dài 1600 px, JPEG ~82% (giống bản web). */
+/** Ảnh dọc cắt giữa thành khung ngang 4:3, thu nhỏ cạnh dài 1600 px, JPEG ~82% (giống bản web). */
 async function prepare(photo: AppPhoto): Promise<{ base64: string; w: number; h: number }> {
   const context = ImageManipulator.manipulate(photo.uri!);
-  if (Math.max(photo.w, photo.h) > 1600 || !photo.w) context.resize(photo.w >= photo.h ? { width: 1600 } : { height: 1600 });
+  const crop = landscapeCrop(photo.w, photo.h);
+  if (crop) context.crop(crop);
+  const w = crop?.width ?? photo.w, h = crop?.height ?? photo.h;
+  if (Math.max(w, h) > 1600 || !w) context.resize(w >= h ? { width: 1600 } : { height: 1600 });
   const image = await context.renderAsync();
   const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.82, base64: true });
   if (!saved.base64) throw new Error("Không đọc được ảnh.");

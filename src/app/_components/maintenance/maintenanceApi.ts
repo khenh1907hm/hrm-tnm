@@ -1,6 +1,6 @@
 "use client";
 import { getSupabaseClient } from "../../../lib/supabase/client";
-import { nextFromPrevious, parseChecklist, parsePhotoGroups, type Checklist, type MaintenancePhoto, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
+import { landscapeCrop, nextFromPrevious, parseChecklist, parsePhotoGroups, type Checklist, type MaintenancePhoto, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
 
 /** Báo cáo bảo trì M&E: bảng maintenance_reports, kho ảnh maintenance-photos (<báo cáo>/<người tải>/…). */
 const BUCKET = "maintenance-photos";
@@ -134,20 +134,21 @@ export async function removeMember(projectId: string, employeeId: string) {
   fail(error);
 }
 
-/** Ảnh bất kỳ (kể cả xoay theo EXIF) → JPEG, cạnh dài tối đa maxSide. */
-async function toJpeg(file: Blob, maxSide: number, quality: number) {
+/** Ảnh bất kỳ (kể cả xoay theo EXIF) → JPEG, cạnh dài tối đa maxSide; landscape = cắt giữa thành khung ngang 4:3. */
+async function toJpeg(file: Blob, maxSide: number, quality: number, landscape = false) {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => { throw new Error("Không đọc được ảnh (định dạng chưa hỗ trợ)."); });
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const src = (landscape ? landscapeCrop(bitmap.width, bitmap.height) : null) ?? { originX: 0, originY: 0, width: bitmap.width, height: bitmap.height };
+  const scale = Math.min(1, maxSide / Math.max(src.width, src.height));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+  canvas.width = Math.round(src.width * scale); canvas.height = Math.round(src.height * scale);
   const g = canvas.getContext("2d");
-  if (g) { g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height); g.drawImage(bitmap, 0, 0, canvas.width, canvas.height); }
+  if (g) { g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height); g.drawImage(bitmap, src.originX, src.originY, src.width, src.height, 0, 0, canvas.width, canvas.height); }
   bitmap.close();
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("Không đọc được ảnh.")), "image/jpeg", quality));
   return { blob, w: canvas.width, h: canvas.height };
 }
 export async function uploadPhoto(reportId: string, file: Blob): Promise<MaintenancePhoto> {
-  const { blob, w, h } = await toJpeg(file, 1600, 0.82);
+  const { blob, w, h } = await toJpeg(file, 1600, 0.82, true);
   const canvas = { width: w, height: h };
   if (isDemo()) {
     const path = `${reportId}/demo/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;

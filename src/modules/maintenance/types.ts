@@ -327,3 +327,13 @@ export function mergeEdits<T>(base: T, mine: T, theirs: T): T {
   }
   return mine;
 }
+
+/**
+ * Ảnh báo cáo luôn là khung ngang 4:3: ảnh dọc / gần vuông thì cắt phần giữa theo chiều cao.
+ * Ảnh ngang rộng hơn 4:3 giữ nguyên (khi xuất sẽ lấp kín ô, cắt đều hai bên). Trả null nếu không cần cắt.
+ */
+export function landscapeCrop(w: number, h: number): { originX: number; originY: number; width: number; height: number } | null {
+  if (!(w > 0 && h > 0) || w / h >= 4 / 3 - 0.01) return null;
+  const height = Math.round((w * 3) / 4);
+  return { originX: 0, originY: Math.round((h - height) / 2), width: w, height };
+}

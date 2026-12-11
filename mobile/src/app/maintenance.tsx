@@ -1,5 +1,4 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { CameraView, useCameraPermissions } from "expo-camera";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
@@ -43,7 +42,7 @@ const RETRY_DELAY = 10000;
  *  - preview: xem ảnh vừa chụp to → Chụp lại hoặc Lưu.
  * slot: ô ảnh cụ thể (chụp lại / chụp vào ô trống được bấm); không có = ô trống đầu tiên của mục.
  */
-type Flow = { queue: string[]; index: number; phase: "intro" | "camera" | "preview"; photo: AppPhoto | null; source: "camera" | "library"; slot?: number };
+type Flow = { queue: string[]; index: number; phase: "intro" | "preview"; photo: AppPhoto | null; source: "camera" | "library"; slot?: number };
 type SlotRef = { groupId: string; slot: number };
 
 const label = (r: Pick<AppReport, "inspectionNo" | "reportDate">) => `Lần ${r.inspectionNo}/${r.reportDate.slice(0, 4)} · ${dmy(r.reportDate)}`;
@@ -293,7 +292,6 @@ export default function MaintenanceScreen() {
   const single = async (groupId: string, source: "camera" | "library", slot?: number) => {
     setMenu(null); setViewer(null);
     const target = slot === undefined ? {} : { slot };
-    if (source === "camera") { setFlow({ queue: [groupId], index: 0, phase: "camera", photo: null, source, ...target }); return; }
     const photo = await capture(source);
     if (photo) setFlow({ queue: [groupId], index: 0, phase: "preview", photo, source, ...target });
   };
@@ -311,7 +309,6 @@ export default function MaintenanceScreen() {
   const flowSlot = (f: Flow) => f.slot ?? firstEmptySlot(photoGroups.find((g) => g.id === f.queue[f.index])?.photos ?? []);
   const flowShoot = async () => {
     if (!flow) return;
-    if (flow.source === "camera") { setFlow({ ...flow, phase: "camera", photo: null }); return; }
     const photo = await capture(flow.source);
     if (photo) setFlow({ ...flow, phase: "preview", photo });
   };
@@ -322,20 +319,17 @@ export default function MaintenanceScreen() {
     if (next >= flow.queue.length) { setFlow(null); if (flow.queue.length > 1) toast("Đã chụp xong lượt này, ảnh đang tự lưu.", "ok"); return; }
     setFlow({ queue: flow.queue, index: next, phase: "intro", photo: null, source: flow.source });
   };
-  /** Camera trong app không mở được (máy chặn quyền, trình duyệt cũ): dùng camera của máy. */
-  const flowSystemCamera = async () => {
-    if (!flow) return;
-    const photo = await capture("camera");
-    setFlow(photo ? { ...flow, phase: "preview", photo } : { ...flow, phase: "intro", photo: null });
-  };
   /** Lưu ảnh vừa chụp rồi chụp tiếp ô kế (Trước xong thì Sau, Sau xong thì máy tiếp theo). */
-  const flowMore = () => {
+  const flowMore = async () => {
     if (!flow?.photo) return;
     const groupId = flow.queue[flow.index]!;
     const slot = flowSlot(flow);
     setSlot(groupId, slot, flow.photo);
-    // Chụp tiếp ngay ô kế (Trước xong sang Sau), không cần bấm thêm
-    setFlow({ queue: flow.queue, index: flow.index, phase: flow.source === "camera" ? "camera" : "intro", photo: null, source: flow.source, slot: slot + 1 });
+    // Mở camera của máy chụp tiếp ngay ô kế (Trước xong sang Sau), không cần bấm thêm
+    const next: Flow = { queue: flow.queue, index: flow.index, phase: "intro", photo: null, source: flow.source, slot: slot + 1 };
+    setFlow(next);
+    const photo = await capture(flow.source);
+    if (photo) setFlow({ ...next, phase: "preview", photo });
   };
 
   /** Bấm Lưu: mục có ảnh kỳ trước mà chưa chụp lại thì báo (tô đỏ) và hỏi chụp bổ sung hay vẫn lưu. */
@@ -656,7 +650,7 @@ export default function MaintenanceScreen() {
       <Modal supportedOrientations={MODAL_ORIENTATIONS} visible={flow !== null} animationType="fade" onRequestClose={() => setFlow(null)} statusBarTranslucent>
         {flow && flowGroup && (
           <FlowView flow={flow} group={flowGroup} slot={flowSlot(flow)} srcOf={srcOf}
-            onShoot={() => void flowShoot()} onTaken={(photo) => setFlow({ ...flow, phase: "preview", photo })} onSystemCamera={() => void flowSystemCamera()} onSkip={() => flowNext(false)} onSave={() => flowNext(true)} onMore={flowMore} onStop={() => setFlow(null)} />
+            onShoot={() => void flowShoot()} onSkip={() => flowNext(false)} onSave={() => flowNext(true)} onMore={() => void flowMore()} onStop={() => setFlow(null)} />
         )}
       </Modal>
 
@@ -719,19 +713,15 @@ function RowEditor({ group, row, position, total, shotLabel, onChange, onPrev, o
 }
 
 /** Màn chụp toàn màn hình: intro (ô sắp chụp + ảnh lần trước) → preview (xem ảnh to, Chụp lại / Lưu). */
-function FlowView({ flow, group, slot, srcOf, onShoot, onTaken, onSystemCamera, onSkip, onSave, onMore, onStop }: {
+function FlowView({ flow, group, slot, srcOf, onShoot, onSkip, onSave, onMore, onStop }: {
   flow: Flow; group: AppPhotoGroup; slot: number; srcOf: (photo: AppPhoto | { path: string } | null | undefined) => string | undefined;
-  onShoot: () => void; onTaken: (photo: AppPhoto) => void; onSystemCamera: () => void; onSkip: () => void; onSave: () => void; onMore: () => void; onStop: () => void;
+  onShoot: () => void; onSkip: () => void; onSave: () => void; onMore: () => void; onStop: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const many = flow.queue.length > 1;
   const step = many ? `Bước ${flow.index + 1}/${flow.queue.length}` : flow.phase === "intro" ? "Chụp ảnh" : "Xem lại ảnh";
   const ref = group.refPhotos[slot] ?? group.refPhotos[0];
   const after = slot % 2 === 1;
-  if (flow.phase === "camera") {
-    return <ShootView title={`${firstLine(group.description)} · ${slotName(slot)}`} after={after} refUri={ref ? srcOf(ref) : undefined}
-      onTaken={onTaken} onSystemCamera={onSystemCamera} onClose={onStop} />;
-  }
   return (
     <View style={[styles.flow, { paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.md }]}>
       <View style={styles.flowTop}>
@@ -743,6 +733,7 @@ function FlowView({ flow, group, slot, srcOf, onShoot, onTaken, onSystemCamera, 
           <Text style={styles.flowNext}>Tiếp theo</Text>
           <Text style={styles.flowTitle}>{firstLine(group.description)}</Text>
           <Text style={[styles.flowSide, after && styles.flowSideAfter]}>{slotName(slot)}</Text>
+          <Text style={styles.flowHint}>Xoay ngang điện thoại khi chụp. Ảnh dọc sẽ bị cắt phần giữa thành khung ngang.</Text>
           {ref ? (
             <>
               <Text style={styles.flowHint}>Ảnh lần trước: đứng đúng chỗ, đúng góc này rồi chụp</Text>
@@ -754,7 +745,7 @@ function FlowView({ flow, group, slot, srcOf, onShoot, onTaken, onSystemCamera, 
       ) : (
         <View style={styles.flowPreview}>
           <Text style={styles.flowSmallTitle} numberOfLines={1}>{firstLine(group.description)} · {slotName(slot)}</Text>
-          {flow.photo?.uri ? <Image source={{ uri: flow.photo.uri }} style={styles.flowImg} contentFit="contain" /> : null}
+          {flow.photo?.uri ? <Image source={{ uri: flow.photo.uri }} style={styles.flowImg} contentFit="cover" /> : null}
           <Text style={styles.flowHint}>Ảnh mờ, lệch góc thì Chụp lại.</Text>
         </View>
       )}
@@ -776,68 +767,6 @@ function FlowView({ flow, group, slot, srcOf, onShoot, onTaken, onSystemCamera, 
   );
 }
 
-/** Camera sau ngay trong app: bấm nút tròn là chụp, sang luôn bước xem lại của app; góc trên có ảnh lần trước để canh đúng góc. */
-function ShootView({ title, after, refUri, onTaken, onSystemCamera, onClose }: {
-  title: string; after: boolean; refUri?: string; onTaken: (photo: AppPhoto) => void; onSystemCamera: () => void; onClose: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const [permission, requestPermission] = useCameraPermissions();
-  const [ready, setReady] = useState(false);
-  const [shooting, setShooting] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [bigRef, setBigRef] = useState(false);
-  const camera = useRef<CameraView>(null);
-  useEffect(() => {
-    if (permission && !permission.granted && permission.canAskAgain) void requestPermission();
-  }, [permission, requestPermission]);
-  const denied = failed || (permission !== null && !permission.granted && !permission.canAskAgain);
-  const shoot = async () => {
-    if (!camera.current || shooting) return;
-    setShooting(true);
-    try {
-      const picture = await camera.current.takePictureAsync({ quality: 0.85, shutterSound: false });
-      if (!picture?.uri) throw new Error("no photo");
-      onTaken({ uri: picture.uri, w: picture.width || 4, h: picture.height || 3 });
-    } catch { setFailed(true); } finally { setShooting(false); }
-  };
-  return (
-    <View style={styles.camRoot}>
-      {permission?.granted && !failed ? (
-        <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" mode="picture" onCameraReady={() => setReady(true)} onMountError={() => setFailed(true)} />
-      ) : (
-        <View style={styles.camCenter}>
-          {denied ? (
-            <>
-              <Text style={styles.flowHint}>Không mở được camera trong app (chưa cho phép camera, hoặc máy không hỗ trợ).</Text>
-              <GradientButton label="Dùng camera của máy" onPress={onSystemCamera} />
-            </>
-          ) : <LogoLoader size={56} stroke={4} variant="light" />}
-        </View>
-      )}
-      <View style={[styles.camTop, { paddingTop: insets.top + space.xs }]}>
-        <Pressable onPress={onClose} style={styles.camRound} accessibilityRole="button" accessibilityLabel="Đóng camera"><Glyph name="close" size={20} color="#fff" fillOpacity={0} /></Pressable>
-        <View style={styles.flex}>
-          <Text style={styles.camTitle} numberOfLines={1}>{title}</Text>
-          <Text style={[styles.flowSide, after && styles.flowSideAfter, styles.camSide]}>{after ? "SAU · After" : "TRƯỚC · Before"}</Text>
-        </View>
-        {refUri ? (
-          <Pressable onPress={() => setBigRef((v) => !v)} accessibilityRole="button" accessibilityLabel="Ảnh lần trước, bấm để phóng to">
-            <Image source={{ uri: refUri }} style={bigRef ? styles.camRefBig : styles.camRef} contentFit="cover" />
-            <Text style={styles.camRefText}>Lần trước</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      <View style={[styles.camBottom, { paddingBottom: insets.bottom + space.lg }]}>
-        <Pressable onPress={() => void shoot()} disabled={!ready || shooting} style={({ pressed }) => [styles.shutter, (pressed || shooting) && styles.shutterPressed, !ready && styles.dim]} accessibilityRole="button" accessibilityLabel="Chụp ảnh">
-          <View style={[styles.shutterInner, after && styles.shutterAfter]} />
-        </Pressable>
-        <Pressable onPress={onSystemCamera} hitSlop={8} accessibilityRole="button"><Text style={styles.camAlt}>Dùng camera của máy</Text></Pressable>
-      </View>
-    </View>
-  );
-}
-
-/** Hộp trượt từ dưới lên đơn giản. */
 function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
@@ -914,7 +843,8 @@ const styles = StyleSheet.create({
   flowHint: { fontSize: text.small, lineHeight: 20, fontFamily: fonts.regular, color: colors.faint, textAlign: "center" },
   flowPreview: { flex: 1, gap: space.xs },
   flowSmallTitle: { fontSize: text.small, fontFamily: fonts.bold, color: "#fff" },
-  flowImg: { flex: 1, width: "100%", borderRadius: radius.control },
+  // Xem đúng khung ngang 4:3 sẽ lưu (ảnh dọc bị cắt phần giữa)
+  flowImg: { width: "100%", maxHeight: "100%", aspectRatio: 4 / 3, alignSelf: "center", borderRadius: radius.control },
   flowActions: { gap: space.xs },
   zoomBar: { flexDirection: "row", alignItems: "center", gap: space.xs },
   zoomText: { minWidth: 64, textAlign: "center", fontSize: text.small, fontFamily: fonts.bold, color: colors.navy },
@@ -953,19 +883,4 @@ const styles = StyleSheet.create({
   addPairText: { fontSize: text.small, fontFamily: fonts.bold, color: colors.skyDeep },
   flowSide: { fontSize: text.body, fontFamily: fonts.black, color: "#fff", backgroundColor: "#64748B", borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 4, overflow: "hidden" },
   flowSideAfter: { backgroundColor: "#0E9F6E" },
-  camRoot: { flex: 1, backgroundColor: "#000" },
-  camCenter: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, padding: space.lg },
-  camTop: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "flex-start", gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.xs, backgroundColor: "rgba(0,0,0,0.35)" },
-  camRound: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" },
-  camTitle: { color: "#fff", fontSize: text.small, lineHeight: 20, fontFamily: fonts.bold },
-  camSide: { alignSelf: "flex-start", marginTop: 4, fontSize: text.small, paddingVertical: 2 },
-  camRef: { width: 72, height: 54, borderRadius: 6, borderWidth: 2, borderColor: "#F5A623" },
-  camRefBig: { width: 200, height: 150, borderRadius: 8, borderWidth: 2, borderColor: "#F5A623" },
-  camRefText: { color: "#F5A623", fontSize: 10, fontFamily: fonts.bold, textAlign: "center" },
-  camBottom: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", gap: space.sm, paddingTop: space.lg, backgroundColor: "rgba(0,0,0,0.35)" },
-  shutter: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: "#fff", alignItems: "center", justifyContent: "center" },
-  shutterInner: { width: 60, height: 60, borderRadius: 30, backgroundColor: "#64748B" },
-  shutterAfter: { backgroundColor: "#0E9F6E" },
-  shutterPressed: { transform: [{ scale: 0.92 }] },
-  camAlt: { color: "#fff", fontSize: text.caption, fontFamily: fonts.semibold, textDecorationLine: "underline" },
 });

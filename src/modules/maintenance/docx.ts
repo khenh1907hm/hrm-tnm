@@ -117,14 +117,12 @@ const drawing = (p: Placed) =>
 /** Phần cắt bớt mỗi cạnh ảnh, đơn vị 1/1000 phần trăm như Word (100000 = cả ảnh). */
 export type Crop = { l: number; t: number; r: number; b: number };
 /**
- * Khung ảnh như mẫu (~5,7 × 4,3 cm, 4:3).
- * Ảnh ngang: lấp kín khung, căn giữa (lệch tỉ lệ thì cắt đều hai bên hoặc trên dưới, như "cover").
- * Ảnh dọc: giữ nguyên ảnh, theo chiều cao khung, căn giữa.
+ * Khung ảnh ngang như mẫu (~5,7 × 4,3 cm, 4:3): mọi ảnh lấp kín khung, căn giữa
+ * (lệch tỉ lệ thì cắt đều hai bên hoặc trên dưới, như "cover"); ảnh dọc cũng thành khung ngang.
  */
 export function fitPhoto(w: number, h: number, boxW: number, boxH: number): { cx: number; cy: number; crop?: Crop } {
   const ratio = w > 0 && h > 0 ? w / h : 4 / 3;
   const box = boxW / boxH;
-  if (ratio < 1) return { cx: Math.round(boxH * ratio), cy: boxH };
   if (Math.abs(ratio - box) < 0.005) return { cx: boxW, cy: boxH };
   if (ratio > box) {
     const side = Math.round(((1 - box / ratio) / 2) * 100000);

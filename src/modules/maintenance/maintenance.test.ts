@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { buildDocumentXml, buildMaintenanceDocx, fitPhoto, PHOTO_COLS, SUMMARY_COLS, xmlEscape } from "./docx";
-import { addPair, checklistFromPrevious, defaultPhotoGroups, firstEmptySlot, mergeEdits, nextFromPrevious, putSlot, removePair, printedPhotoGroups, defaultChecklist, itemSpans, ordinal, parseChecklist, parsePhotoGroups, photoRows, reportFileName, reportHeading, suggestDescription } from "./types";
+import { addPair, checklistFromPrevious, defaultPhotoGroups, firstEmptySlot, mergeEdits, nextFromPrevious, putSlot, removePair, printedPhotoGroups, defaultChecklist, itemSpans, landscapeCrop, ordinal, parseChecklist, parsePhotoGroups, photoRows, reportFileName, reportHeading, suggestDescription } from "./types";
 
 const project = { code: "OVC01", name: "MUFG Office Relocation", customerName: "Obayashi Viet Nam Corporation" };
 const report = (photos = 3) => ({
@@ -9,6 +9,14 @@ const report = (photos = 3) => ({
   photoGroups: [{ id: "g1", description: "Visually check for HVAC system\n-> The system is working normally", sourceGroupId: null, refPhotos: [], photos: Array.from({ length: photos }, (_, i) => ({ path: `r/u/${i}.jpg`, w: 1600, h: 1200 })) }],
 });
 
+describe("landscapeCrop", () => {
+  it("ảnh dọc / vuông cắt giữa thành 4:3 ngang, ảnh ngang giữ nguyên", () => {
+    expect(landscapeCrop(1200, 1600)).toEqual({ originX: 0, originY: 350, width: 1200, height: 900 });
+    expect(landscapeCrop(1000, 1000)).toEqual({ originX: 0, originY: 125, width: 1000, height: 750 });
+    expect(landscapeCrop(1600, 1200)).toBeNull();
+    expect(landscapeCrop(1920, 1080)).toBeNull();
+  });
+});
 describe("báo cáo bảo trì: dữ liệu", () => {
   it("số thứ tự tiếng Anh", () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 101].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "101st"]);
@@ -60,7 +68,8 @@ describe("báo cáo bảo trì: Word", () => {
   });
   it("ảnh giữ tỉ lệ trong khung", () => {
     expect(fitPhoto(1600, 1200, 400, 300)).toEqual({ cx: 400, cy: 300 });
-    expect(fitPhoto(1200, 1600, 400, 300)).toEqual({ cx: 225, cy: 300 });
+    // Ảnh dọc: cũng lấp kín khung ngang, cắt phần giữa
+    expect(fitPhoto(1200, 1600, 400, 300)).toEqual({ cx: 400, cy: 300, crop: { l: 0, t: 21875, r: 0, b: 21875 } });
     // Ảnh ngang 16:9 (điện thoại): lấp kín khung 4:3, cắt đều hai bên
     expect(fitPhoto(1920, 1080, 400, 300)).toEqual({ cx: 400, cy: 300, crop: { l: 12500, t: 0, r: 12500, b: 0 } });
     // Ảnh gần vuông: lấp kín, cắt trên dưới
