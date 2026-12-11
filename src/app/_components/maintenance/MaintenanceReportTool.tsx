@@ -485,13 +485,13 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
     props.onClose();
   };
 
-  // Link ảnh (ký hạn 1 giờ) cho ảnh chưa có link
+  // Link ảnh (ký hạn 1 giờ) cho ảnh chưa có link; xin mỗi ảnh một lần, ảnh không còn trên máy chủ ghi "" (không xin lại mãi)
   const paths = useMemo(() => report?.photoGroups.flatMap((g) => [...takenPhotos(g.photos), ...g.refPhotos].map((p) => p.path)) ?? [], [report]);
   useEffect(() => {
-    const missing = paths.filter((path) => !urls[path]);
+    const missing = [...new Set(paths.filter((path) => !(path in urls)))];
     if (!missing.length) return;
     let active = true;
-    api.photoUrls(missing).then((found) => { if (active) setUrls((current) => ({ ...current, ...found })); }).catch(() => undefined);
+    api.photoUrls(missing).then((found) => { if (active) setUrls((current) => ({ ...current, ...Object.fromEntries(missing.map((path) => [path, found[path] ?? ""])) })); }).catch(() => undefined);
     return () => { active = false; };
   }, [paths, urls]);
 
@@ -690,7 +690,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                               <span className={`mt-side mt-side-${side ? "after" : "before"}`}>{side ? "SAU · After" : "TRƯỚC · Before"}</span>
                               {photo ? <>
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                                {urls[photo.path] ? <img src={urls[photo.path]} alt={`Máy ${pair + 1} ${side ? "sau" : "trước"}`} /> : <span className="mp-loading">…</span>}
+                                {urls[photo.path] ? <img src={urls[photo.path]} alt={`Máy ${pair + 1} ${side ? "sau" : "trước"}`} loading="lazy" decoding="async" /> : <span className="mp-loading">{urls[photo.path] === "" ? "Mất ảnh, chụp lại" : "…"}</span>}
                                 <figcaption>
                                   <button type="button" aria-label="Chụp lại" onClick={() => void addPhotos({ photoGroupId: g.id }, true, slot)}><Camera size={16} aria-hidden="true" /></button>
                                   <button type="button" aria-label="Xóa ảnh" onClick={() => removePhoto(g.id, slot, photo.path)}><X size={16} aria-hidden="true" /></button>
@@ -729,7 +729,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
             <header><b>Ảnh kỳ trước {refView.index + 1}/{total}</b><button type="button" className="button" aria-label="Đóng" onClick={() => setRefView(null)}><X size={16} aria-hidden="true" /></button></header>
             <div className="mt-viewer-img">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {urls[photo.path] ? <img src={urls[photo.path]} alt={`Ảnh kỳ trước ${refView.index + 1}`} /> : <span className="mp-loading">Đang tải ảnh…</span>}
+              {urls[photo.path] ? <img src={urls[photo.path]} alt={`Ảnh kỳ trước ${refView.index + 1}`} /> : <span className="mp-loading">{urls[photo.path] === "" ? "Ảnh đã mất trên máy chủ, hãy chụp lại" : "Đang tải ảnh…"}</span>}
             </div>
             <p className="mt-viewer-desc">{group.description.split(/\n/)[0]}</p>
             <div className="mt-viewer-bar">

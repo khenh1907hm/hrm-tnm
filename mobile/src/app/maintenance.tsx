@@ -234,13 +234,15 @@ export default function MaintenanceScreen() {
   // Link xem ảnh (ký hạn 1 giờ) cho ảnh chưa có link, kể cả ảnh người khác vừa chụp
   const paths = useMemo(() => (local?.photoGroups ?? []).flatMap((g) => [...takenPhotos(g.photos), ...g.refPhotos].map((p) => p.path).filter((p): p is string => Boolean(p))), [local]);
   useEffect(() => {
-    const missingUrls = paths.filter((path) => !urls[path] && !localUris[path]);
+    // Xin link mỗi ảnh một lần; ảnh không còn trên máy chủ ghi "" để không xin lại mãi (làm chậm cả màn)
+    const missingUrls = [...new Set(paths.filter((path) => !(path in urls) && !localUris[path]))];
     if (!missingUrls.length) return;
     let active = true;
-    photoUrls(missingUrls).then((found) => { if (active) setUrls((current) => ({ ...current, ...found })); }).catch(() => undefined);
+    photoUrls(missingUrls).then((found) => { if (active) setUrls((current) => ({ ...current, ...Object.fromEntries(missingUrls.map((path) => [path, found[path] ?? ""])) })); }).catch(() => undefined);
     return () => { active = false; };
   }, [paths, urls, localUris]);
-  const srcOf = (photo: AppPhoto | { path: string } | null | undefined) => (photo ? ("uri" in photo && photo.uri) || (photo.path ? localUris[photo.path] ?? urls[photo.path] : undefined) : undefined);
+  const srcOf = (photo: AppPhoto | { path: string } | null | undefined) => (photo ? ("uri" in photo && photo.uri) || (photo.path ? localUris[photo.path] ?? (urls[photo.path] || undefined) : undefined) : undefined);
+  const lost = (photo: AppPhoto | null) => Boolean(photo?.path && !localUris[photo.path] && urls[photo.path] === "");
 
   const project = projects?.find((p) => p.projectId === projectId) ?? null;
   const projectItems: PickerItem[] = useMemo(() => (projects ?? []).map((p) => ({ id: p.projectId, title: p.name, subtitle: [p.kind === "maintenance" ? "Bảo trì" : "", p.code, p.customerName].filter(Boolean).join(" · "), badge: p.code, icon: "check", tone: p.kind === "maintenance" ? "orange" : p.status === "active" ? "sky" : "navy" })), [projects]);
@@ -557,8 +559,8 @@ export default function MaintenanceScreen() {
                             <Text style={[styles.sideLabel, side === 1 && styles.sideAfter]}>{side === 0 ? "TRƯỚC · Before" : "SAU · After"}</Text>
                             {photo ? (
                               <Pressable onPress={() => setMenu({ groupId: group.id, slot })} accessibilityRole="button" accessibilityLabel={`Ảnh ${slotName(slot)}`}>
-                                <Image source={{ uri: srcOf(photo) }} style={styles.tile} contentFit="cover" />
-                                {!photo.path ? <Text style={styles.newTag}>Đang tải</Text> : null}
+                                <Image source={{ uri: srcOf(photo) }} style={styles.tile} contentFit="cover" cachePolicy="memory-disk" recyclingKey={photo.path ?? photo.uri} />
+                                {!photo.path ? <Text style={styles.newTag}>Đang tải</Text> : lost(photo) ? <Text style={[styles.newTag, styles.lostTag]}>Mất ảnh · bấm chụp lại</Text> : null}
                               </Pressable>
                             ) : (
                               <Pressable onPress={() => void single(group.id, "camera", slot)} style={[styles.tile, styles.tileEmpty, need && styles.thumbNeed]} accessibilityRole="button" accessibilityLabel={`Chụp ${slotName(slot)}`}>
@@ -877,6 +879,7 @@ const styles = StyleSheet.create({
   sideLabel: { alignSelf: "flex-start", fontSize: 11, lineHeight: 14, fontFamily: fonts.black, color: "#fff", backgroundColor: "#64748B", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: "hidden", letterSpacing: 0.3 },
   sideAfter: { backgroundColor: "#0E9F6E" },
   tile: { width: "100%", aspectRatio: 4 / 3, borderRadius: 8, backgroundColor: colors.skyTint },
+  lostTag: { backgroundColor: colors.bad, color: "#fff" },
   tileEmpty: { borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.sky, alignItems: "center", justifyContent: "center", gap: 4 },
   libLink: { fontSize: 11, lineHeight: 16, fontFamily: fonts.semibold, color: colors.skyDeep, textAlign: "center" },
   addPair: { minHeight: 44, borderRadius: radius.control, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.sky, alignItems: "center", justifyContent: "center" },

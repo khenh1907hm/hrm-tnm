@@ -93,8 +93,8 @@ export function MaintenancePreview(props: { report: Pick<MaintenanceReport, "ins
                         <td key={side} className="mp-photo">
                           {photo && (urls[photo.path]
                             // eslint-disable-next-line @next/next/no-img-element
-                            ? <img src={urls[photo.path]} alt={`Ảnh ${index + 1}`} />
-                            : <span className="mp-loading">Đang tải ảnh…</span>)}
+                            ? <img src={urls[photo.path]} alt={`Ảnh ${index + 1}`} loading="lazy" decoding="async" />
+                            : <span className="mp-loading">{urls[photo.path] === "" ? "Ảnh đã mất trên máy chủ, hãy chụp lại" : "Đang tải ảnh…"}</span>)}
                         </td>
                       ))}
                     </tr>
