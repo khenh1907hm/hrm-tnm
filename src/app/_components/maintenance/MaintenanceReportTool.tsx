@@ -414,16 +414,23 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
     setSave("saving");
     try {
       let sent = next;
+      let prior = base.current;
       let saved = await api.saveReport(sent.id, known.current, sent);
       // Người khác vừa lưu: gộp phần mình sửa vào bản của họ rồi ghi lại
       for (let attempt = 0; !saved && attempt < 3; attempt++) {
         const fresh = await api.getReport(sent.id);
         if (!fresh) { notify("Báo cáo vừa bị xóa ở máy khác.", "warning"); closeRef.current(); return; }
         sent = mergeEdits(base.current ?? fresh, sent, fresh);
-        base.current = fresh; known.current = fresh.updatedAt;
+        base.current = fresh; known.current = fresh.updatedAt; prior = fresh;
         saved = await api.saveReport(sent.id, known.current, sent);
       }
       if (!saved) { setSave("conflict"); return; }
+      // Ảnh bị bỏ / chụp lại: chỉ xóa khỏi kho sau khi báo cáo đã lưu không còn dùng (máy chủ cũng chặn xóa ảnh còn dùng)
+      if (prior) {
+        const kept = new Set(saved.photoGroups.flatMap((g) => takenPhotos(g.photos).map((p) => p.path)));
+        const dropped = prior.photoGroups.flatMap((g) => takenPhotos(g.photos).map((p) => p.path)).filter((path) => !kept.has(path));
+        if (dropped.length) void api.removePhotos(dropped).catch(() => undefined);
+      }
       const merged = mergeEdits(sent, latest.current ?? sent, saved);
       base.current = saved; known.current = saved.updatedAt; latest.current = merged;
       setReport(merged);
@@ -514,8 +521,6 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
       setPhotoGroups((groups) => [...groups, created]);
     }
     const targetId = groupId;
-    // Chụp lại vào ô đã có ảnh: tải xong ảnh mới thì xóa ảnh cũ khỏi kho
-    const replaced = slot !== undefined ? report.photoGroups.find((g) => g.id === targetId)?.photos[slot] ?? null : null;
     setUploading((n) => n + files.length);
     for (const [index, file] of files.entries()) {
       try {
@@ -523,13 +528,11 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
         setUrls((current) => ({ ...current, [photo.path]: URL.createObjectURL(file) }));
         // Ô được bấm (Trước / Sau của một máy); chọn nhiều ảnh thì xếp tiếp vào các ô trống
         setPhotoGroups((groups) => groups.map((g) => (g.id === targetId ? { ...g, photos: putSlot(g.photos, index === 0 && slot !== undefined ? slot : firstEmptySlot(g.photos), photo) } : g)));
-        if (index === 0 && replaced) void api.removePhotos([replaced.path]).catch(() => undefined);
       } catch (error) { notify((error as Error).message, "error"); } finally { setUploading((n) => n - 1); }
     }
   };
   const removePhoto = (groupId: string, slot: number, path: string) => {
-    setPhotoGroups((groups) => groups.map((g) => (g.id === groupId ? { ...g, photos: putSlot(g.photos, slot, null) } : g)));
-    void api.removePhotos([path]).catch(() => undefined);
+    setPhotoGroups((groups) => groups.map((g) => (g.id === groupId && g.photos[slot]?.path === path ? { ...g, photos: putSlot(g.photos, slot, null) } : g)));
   };
   /** Đổi ảnh Trước ↔ Sau trong một cặp. */
   const swapPair = (groupId: string, pair: number) => setPhotoGroups((groups) => groups.map((g) => {
@@ -663,7 +666,6 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                     <button type="button" className="button danger" aria-label="Xóa mục ảnh" onClick={() => {
                       if (!window.confirm(`Xóa mục ${index + 1} cùng ${takenPhotos(g.photos).length} ảnh?`)) return;
                       setPhotoGroups((groups) => groups.filter((x) => x.id !== g.id));
-                      void api.removePhotos(takenPhotos(g.photos).map((p) => p.path)).catch(() => undefined);
                     }}><Trash2 size={14} aria-hidden="true" /></button>
                   </div>
                   <AutoText label="Mô tả" placeholder="Mô tả (Description), vd: Visually check for HVAC system -> The system is working normally" value={g.description} onChange={(value) => setPhotoGroups((groups) => groups.map((x) => (x.id === g.id ? { ...x, description: value } : x)))} />
@@ -678,7 +680,6 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                           const gone = [g.photos[pair * 2], g.photos[pair * 2 + 1]].flatMap((p) => (p ? [p.path] : []));
                           if (gone.length && !window.confirm(`Bỏ máy ${pair + 1} cùng ${gone.length} ảnh?`)) return;
                           setPhotoGroups((groups) => groups.map((x) => (x.id === g.id ? { ...x, photos: removePair(x.photos, pair) } : x)));
-                          void api.removePhotos(gone).catch(() => undefined);
                         }}><Trash2 size={14} aria-hidden="true" /></button>}
                       </div>
                       <div className="mt-thumbs">
