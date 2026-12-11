@@ -196,11 +196,11 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
   const hasReports = (member: ProjectMember) => kept.some((other) => other.parentId === member.id && isCurrent(other));
   const [busy, setBusy] = useState(false);
   const memberJoinedOn = joinDate ?? (props.initial ? defaultJoinDate(draft, today) : draft.plannedStart);
+  const maintenance = draft.kind === "maintenance";
   const set = <K extends keyof ProjectInput>(key: K, value: ProjectInput[K]) => setDraft((current) => ({ ...current, [key]: value }));
 
   const submit = async () => {
     if (!draft.code.trim() || !draft.name.trim()) { setError("Nhập mã và tên dự án."); return; }
-    const maintenance = draft.kind === "maintenance";
     if (!maintenance && !draft.address?.trim()) { setError("Nhập địa chỉ công trình (dùng làm nơi giao hàng của đơn mua cho dự án)."); return; }
     if (draft.plannedEnd < draft.plannedStart) { setError("Ngày kết thúc dự kiến phải sau hoặc bằng ngày bắt đầu."); return; }
     if (draft.actualStart && draft.actualEnd && draft.actualEnd < draft.actualStart) { setError("Ngày kết thúc thực tế phải sau ngày bắt đầu thực tế."); return; }
@@ -283,28 +283,27 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
       <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="pj-form-title">
         <header><h2 id="pj-form-title"><FolderKanban className="ico" size={18} aria-hidden="true" /> {props.initial ? "Sửa dự án" : "Tạo dự án"}</h2><button type="button" className="close" aria-label="Đóng" onClick={props.onClose}>×</button></header>
         <div className="form-grid">
-          <fieldset className="field" style={{ gridColumn: "1 / -1", border: 0, padding: 0 }}>
-            <span>Loại dự án</span>
-            <div className="button-row">
+          <label className="field"><span>Mã dự án *</span><input value={draft.code} maxLength={40} placeholder="DA-2026-001" onChange={(event) => set("code", event.target.value)} autoFocus /></label>
+          <div className="field"><span>Loại dự án</span>
+            <div className="pj-kind" role="radiogroup" aria-label="Loại dự án">
               {(["construction", "maintenance"] as const).map((kind) => (
-                <label key={kind} className="toolbar-check"><input type="radio" name="pj-kind" checked={(draft.kind ?? "construction") === kind} onChange={() => set("kind", kind)} /> {PROJECT_KIND_LABELS[kind]}</label>
+                <button key={kind} type="button" role="radio" aria-checked={(draft.kind ?? "construction") === kind} onClick={() => set("kind", kind)}>{PROJECT_KIND_LABELS[kind]}</button>
               ))}
             </div>
-            {draft.kind === "maintenance" && <small className="field-hint">Bảo trì: không cần Confirm Contract, không có ngân sách, mua hàng. Thành viên làm báo cáo trên app (Bảo trì M&amp;E: chụp ảnh Trước / Sau), mọi báo cáo lưu ở tab Báo cáo bảo trì của dự án để xem, tải Word.</small>}
-          </fieldset>
-          <label className="field"><span>Mã dự án *</span><input value={draft.code} maxLength={40} placeholder="DA-2026-001" onChange={(event) => set("code", event.target.value)} autoFocus /></label>
-          <label className="field"><span>Trạng thái</span><select value={draft.status} onChange={(event) => set("status", event.target.value as ProjectStatus)}>{(Object.keys(PROJECT_STATUS_LABELS) as ProjectStatus[]).map((key) => <option key={key} value={key}>{PROJECT_STATUS_LABELS[key]}</option>)}</select></label>
+          </div>
           <label className="field" style={{ gridColumn: "1 / -1" }}><span>Tên dự án *</span><input value={draft.name} maxLength={300} onChange={(event) => set("name", event.target.value)} /></label>
           <label className="field"><span>Khách hàng</span><input value={draft.customerName} maxLength={200} onChange={(event) => set("customerName", event.target.value)} /></label>
-          <label className="field" style={{ gridColumn: "1 / -1" }}><span>Địa chỉ công trình{draft.kind === "maintenance" ? "" : " *"}</span><input value={draft.address ?? ""} maxLength={300} placeholder="Số nhà / lô, đường, phường / KCN, tỉnh / thành" onChange={(event) => set("address", event.target.value)} />
-            <small className="field-hint">In làm nơi giao hàng khi đơn mua chọn Giao tới: Dự án. Vị trí ghim bản đồ bên dưới chỉ dùng để chấm công GPS.</small></label>
+          <label className="field"><span>Trạng thái</span><select value={draft.status} onChange={(event) => set("status", event.target.value as ProjectStatus)}>{(Object.keys(PROJECT_STATUS_LABELS) as ProjectStatus[]).map((key) => <option key={key} value={key}>{PROJECT_STATUS_LABELS[key]}</option>)}</select></label>
+          <label className="field" style={{ gridColumn: "1 / -1" }}><span>Địa chỉ công trình{maintenance ? "" : " *"}</span><input value={draft.address ?? ""} maxLength={300} placeholder="Số nhà / lô, đường, phường / KCN, tỉnh / thành" onChange={(event) => set("address", event.target.value)} />
+            {!maintenance && <small className="field-hint">In làm nơi giao hàng khi đơn mua chọn Giao tới: Dự án. Vị trí ghim bản đồ bên dưới chỉ dùng để chấm công GPS.</small>}</label>
           {!props.initial && <EmployeePicker label="PM (quản lý dự án)" source={props.employees} onPick={(option) => { set("pmEmployeeId", option?.id ?? null); setPmName(option ? `${option.code} · ${option.name}` : ""); }} />}
+          {!maintenance && <>
           <label className="field"><span>Giờ chuẩn mỗi ngày</span><input type="number" min={1} max={12} step={0.5} value={draft.stdHours} onChange={(event) => set("stdHours", Number(event.target.value) || 8)} /></label>
           <label className="field"><span>Bắt đầu dự kiến *</span><input type="date" value={draft.plannedStart} onChange={(event) => set("plannedStart", event.target.value)} /></label>
           <label className="field"><span>Kết thúc dự kiến *</span><input type="date" value={draft.plannedEnd} onChange={(event) => set("plannedEnd", event.target.value)} /></label>
           <label className="field"><span>Bắt đầu thực tế</span><input type="date" value={draft.actualStart ?? ""} onChange={(event) => set("actualStart", event.target.value || null)} /></label>
           <label className="field"><span>Kết thúc thực tế</span><input type="date" value={draft.actualEnd ?? ""} onChange={(event) => set("actualEnd", event.target.value || null)} /></label>
-          {draft.kind !== "maintenance" && <fieldset className="pj-create-block">
+          <fieldset className="pj-create-block">
             <legend>Giờ công đã làm trước khi đưa lên hệ thống</legend>
             <p className="muted"><small>Dự án đã đi được một thời gian: nhập <b>tổng giờ công cả dự án</b> (gồm cả kỹ sư) đã làm tính đến một ngày, theo sổ ghi chép trước đây. Giờ công lũy kế ở báo cáo ngày / tuần / tháng cộng tiếp từ sau ngày này. Dự án mới thì để 0.</small></p>
             <div className="form-grid" style={{ padding: 0 }}>
@@ -313,7 +312,7 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
               <label className="field"><span>Tính đến hết ngày</span><input type="date" value={draft.openingAsOf ?? ""} max={today} disabled={!(draft.openingHours ?? openingHoursOf(draft))} onChange={(event) => set("openingAsOf", event.target.value || null)} /></label>
             </div>
             {(draft.openingHours ?? 0) > 0 && <p className="muted" style={{ margin: 0 }}><small>≈ {Math.round((draft.openingHours ?? 0) / draft.stdHours * 10) / 10} công (theo {draft.stdHours} giờ chuẩn mỗi ngày).</small></p>}
-          </fieldset>}
+          </fieldset>
           <p className="muted" style={{ gridColumn: "1 / -1", margin: 0 }}><small>Dự án đã làm từ trước: chọn ngày bắt đầu, kết thúc trong quá khứ. Muốn nhập bù chấm công những ngày cũ thì để trạng thái <b>Đang thi công</b>, nhập xong mới chuyển <b>Hoàn thành</b>.</small></p>
           <fieldset className="field" style={{ gridColumn: "1 / -1", border: 0, padding: 0 }}>
             <span>Ngày nghỉ trong tuần</span>
@@ -324,6 +323,7 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
             </div>
           </fieldset>
           <SiteFields draft={draft} set={set} />
+          </>}
           <label className="field" style={{ gridColumn: "1 / -1" }}><span>Ghi chú</span><input value={draft.note} onChange={(event) => set("note", event.target.value)} /></label>
           <fieldset className="pj-create-block">
             <legend>Thành viên tham gia dự án</legend>
