@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Eye, FileText, History, ImagePlus, ListChecks, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Eye, FileText, History, ImagePlus, ListChecks, Pencil, Plus, Trash2, Upload, UserPlus, X } from "lucide-react";
 import { systemClock, todayVN } from "../../../lib/clock";
 import { buildMaintenanceDocx, type DocxImage } from "../../../modules/maintenance/docx";
+import { parseMaintenanceDocx } from "../../../modules/maintenance/importDocx";
 import { addPair, defaultPhotoGroups, firstEmptySlot, mergeEdits, newId, pairCount, putSlot, removePair, reportFileName, sameData, suggestDescription, takenPhotos, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
 import { downloadBytes } from "../purchases/FormExport";
 import { useToast } from "../Toast";
@@ -13,6 +14,53 @@ import "./maintenance.css";
 const LAST_PROJECT = "tnm.maintenance.project";
 const dmy = (iso: string) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+/** Người làm bảo trì (chỉ PM của dự án và Admin thấy): người được thêm thấy dự án trên app và làm chung báo cáo. */
+function MembersBox(props: { projectId: string }) {
+  const notify = useToast();
+  const [members, setMembers] = useState<api.MaintenanceMember[] | null>(null);
+  const [candidates, setCandidates] = useState<{ employeeId: string; name: string; code: string }[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let active = true;
+    api.listMembers(props.projectId).then((list) => { if (active) setMembers(list); }, (error: Error) => { if (active) { setMembers([]); notify(error.message, "error"); } });
+    return () => { active = false; };
+  }, [props.projectId, reload, notify]);
+  const openAdd = async () => {
+    try { setCandidates(await api.memberCandidates(props.projectId)); setQuery(""); } catch (error) { notify((error as Error).message, "error"); }
+  };
+  const add = async (c: { employeeId: string; name: string; code: string }) => {
+    try { await api.addMember(props.projectId, c); setCandidates(null); setReload((n) => n + 1); notify(`Đã thêm ${c.name}.`, "success"); } catch (error) { notify((error as Error).message, "error"); }
+  };
+  const remove = async (m: api.MaintenanceMember) => {
+    if (!window.confirm(`Bỏ ${m.name || m.code} khỏi người làm bảo trì? Người này không còn thấy dự án trên app (trừ khi là thành viên dự án).`)) return;
+    try { await api.removeMember(props.projectId, m.employeeId); setReload((n) => n + 1); } catch (error) { notify((error as Error).message, "error"); }
+  };
+  const q = query.trim().toLowerCase();
+  const shown = (candidates ?? []).filter((c) => !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)).slice(0, 50);
+  return (
+    <section className="mt-members" aria-label="Người làm bảo trì">
+      <div className="mt-members-head">
+        <b>Người làm bảo trì ({members?.length ?? "…"})</b>
+        <small className="muted">Chỉ PM thấy mục này</small>
+        <button type="button" className="button" onClick={() => void (candidates ? setCandidates(null) : openAdd())}><UserPlus size={15} aria-hidden="true" /> {candidates ? "Đóng" : "Thêm người"}</button>
+      </div>
+      {members && members.length > 0 ? (
+        <ul className="mt-chips">{members.map((m) => (
+          <li key={m.employeeId}><span>{m.name || m.code}{m.code && m.name ? ` · ${m.code}` : ""}</span><button type="button" aria-label={`Bỏ ${m.name}`} onClick={() => void remove(m)}><X size={13} aria-hidden="true" /></button></li>
+        ))}</ul>
+      ) : members && <p className="muted">Chưa thêm ai. Người được thêm thấy dự án này trên app (Bảo trì M&amp;E) và làm chung báo cáo.</p>}
+      {candidates && (
+        <div className="mt-pick">
+          <input type="search" placeholder="Gõ tên hoặc mã nhân viên" value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
+          <ul>{shown.map((c) => <li key={c.employeeId}><button type="button" onClick={() => void add(c)}>{c.name} <small className="muted">{c.code}</small></button></li>)}
+            {!shown.length && <li className="muted">Không có ai khớp.</li>}</ul>
+        </div>
+      )}
+    </section>
+  );
+}
 
 /** Tải ảnh (4 ảnh một lượt), dựng file Word đúng mẫu rồi tải xuống; trả về số ảnh không tải được (để ô trống). */
 async function downloadWord(report: MaintenanceReport, project: MaintenanceProject): Promise<number> {
@@ -86,6 +134,49 @@ export function MaintenanceReportTool(props: { fixedProjectId?: string } = {}) {
   }, [projectId, reloadKey, notify]);
 
   const project = projects?.find((p) => p.projectId === projectId) ?? null;
+  // PM của dự án (và Admin): thấy, thêm, bỏ người làm bảo trì và xóa được báo cáo
+  const [managerOf, setManagerOf] = useState<string | null>(null);
+  const manager = Boolean(projectId) && managerOf === projectId;
+  useEffect(() => {
+    if (!projectId) return;
+    let active = true;
+    api.canManage(projectId).then((ok) => { if (active) setManagerOf(ok ? projectId : null); }, () => undefined);
+    return () => { active = false; };
+  }, [projectId]);
+
+  // Nhập báo cáo cũ từ file Word (đúng mẫu M&E): đọc bảng kiểm tra + ảnh, lập thành một báo cáo trong dự án
+  const importInput = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState<string | null>(null);
+  const importOld = async (file: File) => {
+    if (!projectId) return;
+    setImporting("Đang đọc file…");
+    try {
+      const parsed = await parseMaintenanceDocx(await file.arrayBuffer());
+      const when = parsed.reportDate ?? date;
+      if (!parsed.rowCount && !parsed.photoCount) throw new Error("Không đọc được dòng kiểm tra hay ảnh nào trong file.");
+      if (!window.confirm(`Nhập "${file.name}"?\n• Lần ${parsed.inspectionNo ?? "?"} · ngày ${dmy(when)}${parsed.reportDate ? "" : " (file không ghi ngày, lấy ngày đang chọn)"}\n• ${parsed.rowCount} dòng kiểm tra · ${parsed.photoGroups.length} mục ảnh · ${parsed.photoCount} ảnh`)) return;
+      const created = await api.createReport(projectId, when, null);
+      const photoGroups: PhotoGroup[] = [];
+      let done = 0;
+      for (const g of parsed.photoGroups) {
+        const slots: PhotoGroup["photos"] = [];
+        for (const img of g.slots) {
+          if (!img) { slots.push(null); continue; }
+          setImporting(`Đang tải ảnh ${++done}/${parsed.photoCount}…`);
+          try { slots.push(await api.uploadPhoto(created.id, new Blob([img.bytes as BlobPart], { type: `image/${img.ext}` }))); } catch { slots.push(null); }
+        }
+        photoGroups.push({ id: newId(), description: g.description, sourceGroupId: null, photos: slots, refPhotos: [] });
+      }
+      const saved = await api.saveReport(created.id, created.updatedAt, {
+        inspectionNo: parsed.inspectionNo ?? created.inspectionNo, reportDate: when,
+        checklist: parsed.rowCount ? parsed.checklist : created.checklist, photoGroups: photoGroups.length ? photoGroups : created.photoGroups,
+      });
+      if (!saved) throw new Error("Báo cáo vừa nhập bị sửa cùng lúc, mở lại để kiểm tra.");
+      setReports((list) => [saved, ...(list ?? [])].sort((a, b) => b.reportDate.localeCompare(a.reportDate)));
+      notify(`Đã nhập báo cáo lần ${saved.inspectionNo} ngày ${dmy(saved.reportDate)}.`, "success");
+    } catch (error) { notify(`Chưa nhập được: ${(error as Error).message}`, "error"); } finally { setImporting(null); }
+  };
+
   const create = async () => {
     if (!projectId) return;
     setBusy(true);
@@ -129,10 +220,13 @@ export function MaintenanceReportTool(props: { fixedProjectId?: string } = {}) {
               </select>
             </label>
           </div>}
+          {manager && project && <MembersBox projectId={project.projectId} />}
           {project && !project.customerName && <p className="mt-warn">Dự án chưa có tên khách hàng: dòng đầu báo cáo sẽ trống bên trái. Thêm khách hàng ở thông tin dự án.</p>}
           <div className="mt-row mt-new">
             <label className="field"><span>Ngày kiểm tra</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
             <button type="button" className="button primary" disabled={busy || !date || reports === null} onClick={() => void create()}><Plus size={16} aria-hidden="true" /> Lập báo cáo mới</button>
+            <button type="button" className="button" disabled={importing !== null || reports === null} onClick={() => importInput.current?.click()} title="Đưa báo cáo bảo trì đã làm trước đây (file Word đúng mẫu M&E) vào dự án"><Upload size={16} aria-hidden="true" /> {importing ?? "Nhập báo cáo cũ (Word)"}</button>
+            <input ref={importInput} type="file" hidden accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importOld(file); }} />
           </div>
           {reports === null ? <p className="muted">Đang tải báo cáo…</p> : reports.length === 0 ? <p className="muted">Chưa có báo cáo nào cho dự án này. Báo cáo đầu tiên dùng danh mục M&amp;E mẫu (HVAC, PCCC, hút khói, cấp thoát nước, điện, chiếu sáng, ổ cắm, báo cháy, âm thanh).</p> : (
             <ul className="mt-list">
@@ -143,7 +237,7 @@ export function MaintenanceReportTool(props: { fixedProjectId?: string } = {}) {
                     <small>{r.photoGroups.reduce((n, g) => n + takenPhotos(g.photos).length, 0)} ảnh · sửa bởi {r.updatedByName || r.createdByName || "—"}</small>
                   </button>
                   <button type="button" className="button" disabled={downloading !== null} onClick={() => void download(r)}><FileText size={15} aria-hidden="true" /> {downloading === r.id ? "Đang tạo…" : "Tải Word"}</button>
-                  <button type="button" className="button danger" aria-label="Xóa báo cáo" onClick={() => void remove(r)}><Trash2 size={15} aria-hidden="true" /></button>
+                  {manager && <button type="button" className="button danger" aria-label="Xóa báo cáo" onClick={() => void remove(r)}><Trash2 size={15} aria-hidden="true" /></button>}
                 </li>
               ))}
             </ul>

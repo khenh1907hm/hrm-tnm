@@ -19,7 +19,7 @@ import { MODAL_ORIENTATIONS } from "@/lib/layout";
 import { colors, fonts, radius, space, text } from "@/lib/theme";
 import { MAINTENANCE_TOOL_PATH, openWebTool } from "@/lib/webTool";
 import {
-  addMember, canExportWord, createReport, deleteReport, exportWord, getReport, inputOf, listMembers, listReports, maintenanceProjects, memberCandidates,
+  addMember, canExportWord, canManage, createReport, deleteReport, exportWord, getReport, inputOf, listMembers, listReports, maintenanceProjects, memberCandidates,
   photoUrls, readDraft, removeDropped, removeMember, uploadPending, watchReports, withUploads, writeDraft, writeReport,
   type AppPhoto, type AppPhotoGroup, type AppReport, type Member, type SaveInput,
 } from "@/lib/maintenance/api";
@@ -72,6 +72,8 @@ export default function MaintenanceScreen() {
   // Ảnh mình vừa chụp: giữ uri trên máy để xem ngay, khỏi chờ link từ kho
   const [localUris, setLocalUris] = useState<Record<string, string>>({});
   const [members, setMembers] = useState<Member[]>([]);
+  // PM của dự án (hoặc Admin): thấy, thêm, bỏ người làm bảo trì và xóa được báo cáo
+  const [manager, setManager] = useState(false);
   const [candidates, setCandidates] = useState<PickerItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -113,13 +115,17 @@ export default function MaintenanceScreen() {
   useEffect(() => {
     if (!projectId) return;
     let active = true;
-    setReports(null); setReportId(null); setMembers([]);
+    setReports(null); setReportId(null); setMembers([]); setManager(false);
     listReports(projectId).then((list) => {
       if (!active) return;
       setReports(list);
       setReportId(list[0]?.id ?? null);
     }, (error: unknown) => { if (active) { setReports([]); toast(errorText(error), "err"); } });
-    listMembers(projectId).then((list) => { if (active) setMembers(list); }, () => undefined);
+    canManage(projectId).then((ok) => {
+      if (!active) return;
+      setManager(ok);
+      if (ok) listMembers(projectId).then((list) => { if (active) setMembers(list); }, () => undefined);
+    }, () => undefined);
     return () => { active = false; };
   }, [projectId, toast]);
 
@@ -443,7 +449,7 @@ export default function MaintenanceScreen() {
         </Pressable>
       </FadeSlide>
 
-      {project ? (
+      {project && manager ? (
         <Card style={styles.memberCard}>
           <View style={styles.memberHead}>
             <Glyph name="users" size={20} color={colors.skyDeep} fillOpacity={0.15} />
@@ -593,7 +599,7 @@ export default function MaintenanceScreen() {
 
           <GradientButton label={dirty || unsent ? "Lưu ngay" : "Đã lưu · kiểm tra thiếu ảnh"} busy={Boolean(busy) || Boolean(saving)} busyLabel={busy ?? saving ?? "Đang lưu…"} onPress={trySave} />
           <SecondaryButton label={canExportWord ? "Xuất Word (đúng mẫu)" : "Xuất Word: mở trang web"} icon={<Glyph name="report" size={18} color={colors.skyDeep} fillOpacity={0.15} />} onPress={() => void doExport()} />
-          <SecondaryButton danger label="Xóa báo cáo này" onPress={() => setAskDelete(true)} />
+          {manager ? <SecondaryButton danger label="Xóa báo cáo này" onPress={() => setAskDelete(true)} /> : null}
         </>
       )}
 

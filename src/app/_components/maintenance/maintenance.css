@@ -120,3 +120,17 @@ input.mt-part-title{width:100%}
 .mt-thumbs figure.mt-slot-empty{border:1.5px dashed var(--line);background:var(--soft)}
 .mt-slot-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:28px 6px 6px}
 .mt-add-pair{justify-content:center;border-style:dashed}
+
+/* Người làm bảo trì (chỉ PM thấy) */
+.mt-members { border: 1px solid var(--line, #d9dee7); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.mt-members-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mt-members-head .button { margin-left: auto; }
+.mt-chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.mt-chips li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--brand-soft, #eef1f6); font-size: 0.9em; }
+.mt-chips button { border: 0; background: transparent; cursor: pointer; display: inline-flex; padding: 3px; border-radius: 999px; color: inherit; }
+.mt-chips button:hover { background: rgba(0, 0, 0, 0.08); }
+.mt-pick input { width: 100%; }
+.mt-pick ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 240px; overflow: auto; border: 1px solid var(--line, #d9dee7); border-radius: 8px; }
+.mt-pick li button { width: 100%; text-align: left; padding: 8px 10px; border: 0; background: transparent; cursor: pointer; font: inherit; }
+.mt-pick li button:hover { background: var(--brand-soft, #eef1f6); }
+.mt-pick li.muted { padding: 8px 10px; }

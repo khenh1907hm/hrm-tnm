@@ -95,11 +95,45 @@ export function watchReport(id: string, onChange: (updatedAt: string) => void): 
 }
 export async function deleteReport(id: string) {
   if (isDemo()) { demo.reports.delete(id); return; }
-  const { error } = await client().from("maintenance_reports").delete().eq("id", id);
+  const { data, error } = await client().from("maintenance_reports").delete().eq("id", id).select("id");
   fail(error);
+  if (!data?.length) throw new Error("Chỉ PM của dự án mới xóa được báo cáo bảo trì.");
+}
+/** PM của dự án (và Admin) xóa được: máy chủ chặn người khác (xóa 0 dòng). */
+export async function canManage(projectId: string): Promise<boolean> {
+  if (isDemo()) return true;
+  const { data, error } = await client().rpc("maintenance_can_manage", { pid: projectId });
+  return !error && data === true;
 }
 
 /** Thu nhỏ ảnh (cạnh dài 1600 px, JPEG) rồi tải lên; trả về đường dẫn + kích thước để xếp ảnh trong Word. */
+/** Người làm bảo trì của dự án: chỉ PM (và Admin) xem, thêm, bỏ được (máy chủ chặn người khác). */
+export type MaintenanceMember = { employeeId: string; name: string; code: string; addedBy: string };
+const demoMembers = new Map<string, MaintenanceMember[]>();
+export async function listMembers(projectId: string): Promise<MaintenanceMember[]> {
+  if (isDemo()) return demoMembers.get(projectId) ?? [];
+  const { data, error } = await client().rpc("maintenance_members_of", { pid: projectId });
+  fail(error);
+  return ((data ?? []) as Row[]).map((r) => ({ employeeId: str(r.employee_id), name: str(r.name), code: str(r.code), addedBy: str(r.added_by_name) }));
+}
+export async function memberCandidates(projectId: string): Promise<{ employeeId: string; name: string; code: string }[]> {
+  if (isDemo()) return [{ employeeId: "demo-1", name: "Nguyễn Văn An", code: "NV001" }, { employeeId: "demo-2", name: "Trần Thị Bình", code: "NV002" }]
+    .filter((c) => !(demoMembers.get(projectId) ?? []).some((m) => m.employeeId === c.employeeId));
+  const { data, error } = await client().rpc("maintenance_member_candidates", { pid: projectId, q: "" });
+  fail(error);
+  return ((data ?? []) as Row[]).map((r) => ({ employeeId: str(r.employee_id), name: str(r.name), code: str(r.code) }));
+}
+export async function addMember(projectId: string, employee: { employeeId: string; name: string; code: string }) {
+  if (isDemo()) { demoMembers.set(projectId, [...(demoMembers.get(projectId) ?? []), { ...employee, addedBy: "Demo" }]); return; }
+  const { error } = await client().rpc("maintenance_add_member", { pid: projectId, eid: employee.employeeId });
+  fail(error);
+}
+export async function removeMember(projectId: string, employeeId: string) {
+  if (isDemo()) { demoMembers.set(projectId, (demoMembers.get(projectId) ?? []).filter((m) => m.employeeId !== employeeId)); return; }
+  const { error } = await client().rpc("maintenance_remove_member", { pid: projectId, eid: employeeId });
+  fail(error);
+}
+
 export async function uploadPhoto(reportId: string, file: Blob): Promise<MaintenancePhoto> {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));

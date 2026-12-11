@@ -55,9 +55,16 @@ export async function createReport(projectId: string, reportDate: string, previo
   fail(error);
   return toReport(data as Row);
 }
+/** Chỉ PM của dự án (và Admin) xóa được: máy chủ chặn người khác (xóa 0 dòng). */
 export async function deleteReport(id: string) {
-  const { error } = await supabase.from("maintenance_reports").delete().eq("id", id);
+  const { data, error } = await supabase.from("maintenance_reports").delete().eq("id", id).select("id");
   fail(error);
+  if (!data?.length) throw new Error("Chỉ PM của dự án mới xóa được báo cáo bảo trì.");
+}
+/** PM của dự án (hoặc Admin): xem / thêm / bỏ người làm bảo trì, xóa báo cáo. */
+export async function canManage(projectId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("maintenance_can_manage", { pid: projectId });
+  return !error && data === true;
 }
 
 /** Thu nhỏ cạnh dài 1600 px, JPEG ~82% (giống bản web). */
