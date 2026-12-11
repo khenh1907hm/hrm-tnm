@@ -181,11 +181,11 @@ Gõ lại mã dự án để xác nhận:`);
             <h1>{project.name}</h1>
             <p>{[project.customerName, isLink(project.site) ? "" : project.site].filter(Boolean).join(" · ")}
               {mapUrl && <>{project.customerName || (project.site && !isLink(project.site)) ? " · " : ""}<a href={mapUrl} target="_blank" rel="noreferrer"><MapPin className="ico" size={14} aria-hidden="true" /> Bản đồ công trường</a></>}</p>
-            <p className="muted">
+            {!isMaintenance && <p className="muted">
               Dự kiến {formatDateVn(project.plannedStart)} – {formatDateVn(project.plannedEnd)}
               {duration && ` (${duration.planned.calendar} ngày, ${duration.planned.working} ngày làm việc)`}
               {project.actualStart && ` · Thực tế từ ${formatDateVn(project.actualStart)}${project.actualEnd ? ` đến ${formatDateVn(project.actualEnd)}` : ""}${duration?.actual ? ` (${duration.actual.working} ngày làm việc)` : ""}`}
-            </p>
+            </p>}
           </div>
           <div className="button-row">
             {viewer?.canEditProject && <button type="button" className="button" onClick={props.onEdit}><Pencil className="ico" size={16} aria-hidden="true" /> Sửa dự án</button>}

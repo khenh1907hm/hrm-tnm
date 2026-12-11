@@ -68,7 +68,8 @@ export function MaintenanceReportTool(props: { fixedProjectId?: string } = {}) {
     api.maintenanceProjects().then((list) => {
       if (!active) return;
       setProjects(list);
-      if (fixedProjectId) { setProjectId(list.some((p) => p.projectId === fixedProjectId) ? fixedProjectId : ""); return; }
+      // Chế độ demo chỉ có một dự án mẫu: mở trong trang dự án nào cũng dùng dự án mẫu đó
+      if (fixedProjectId) { setProjectId(list.some((p) => p.projectId === fixedProjectId) ? fixedProjectId : list[0]?.projectId === "demo-project" ? "demo-project" : ""); return; }
       const last = window.localStorage.getItem(LAST_PROJECT);
       setProjectId(list.find((p) => p.projectId === last)?.projectId ?? list[0]?.projectId ?? "");
     }).catch((error: Error) => { if (active) { setProjects([]); notify(error.message, "error"); } });

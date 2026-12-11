@@ -29,7 +29,7 @@ export async function maintenanceProjects(): Promise<MaintenanceProject[]> {
   if (isDemo()) return [DEMO_PROJECT];
   const { data, error } = await client().rpc("maintenance_report_projects");
   fail(error);
-  return ((data ?? []) as Row[]).map((row) => ({ projectId: str(row.project_id), code: str(row.code), name: str(row.name), customerName: str(row.customer_name), status: str(row.status) }));
+  return ((data ?? []) as Row[]).map((row) => ({ projectId: str(row.project_id), code: str(row.code), name: str(row.name), customerName: str(row.customer_name), status: str(row.status), kind: str(row.kind) || "construction" }));
 }
 export async function listReports(projectId: string): Promise<MaintenanceReport[]> {
   if (isDemo()) return [...demo.reports.values()].filter((r) => r.projectId === projectId).sort((a, b) => b.reportDate.localeCompare(a.reportDate) || b.createdAt.localeCompare(a.createdAt));
