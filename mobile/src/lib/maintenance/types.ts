@@ -52,13 +52,16 @@ export function parseChecklist(raw: unknown): Checklist {
     }),
   };
 }
+/** Mỗi mục ảnh tối đa 40 máy (mỗi máy một cặp Trước / Sau); quá số này ảnh sẽ bị bỏ khi đọc lại. */
+export const MAX_PAIRS = 40;
+export const MAX_SLOTS = MAX_PAIRS * 2;
 export function parsePhotoGroups(raw: unknown): PhotoGroup[] {
   const one = (p: unknown): MaintenancePhoto | null => {
     const photo = rec(p);
     const w = Number(photo.w), h = Number(photo.h);
     return typeof photo.path === "string" && photo.path ? { path: photo.path, w: w > 0 ? w : 4, h: h > 0 ? h : 3 } : null;
   };
-  const slots = (raw: unknown) => arr(raw).slice(0, 60).map(one);
+  const slots = (raw: unknown) => arr(raw).slice(0, MAX_SLOTS).map(one);
   const photos = (raw: unknown) => takenPhotos(slots(raw));
   return arr(raw).slice(0, 100).map((g) => {
     const group = rec(g);
@@ -261,6 +264,16 @@ export function firstEmptySlot(slots: readonly unknown[]): number {
 }
 /** Thêm một cặp Trước / Sau trống ở cuối (nút "+ Thêm máy"). */
 export const addPair = <T,>(slots: readonly (T | null)[]): (T | null)[] => [...putSlot(slots, pairCount(slots) * 2 - 1, slots[pairCount(slots) * 2 - 1] ?? null), null, null];
+/** Chuyển ảnh sang một ô trống (cùng mục hoặc mục khác). Ảnh chưa tải lên nhận theo uri; ô đích đã có ảnh: giữ nguyên. */
+export function movePhoto<P extends object, G extends { id: string; photos: (P | null)[] }>(groups: G[], key: (photo: P) => string, moving: string, toGroupId: string, toSlot: number): G[] {
+  const photo = groups.flatMap((g) => takenPhotos(g.photos)).find((p) => key(p) === moving);
+  const target = groups.find((g) => g.id === toGroupId);
+  if (!photo || !target || target.photos[toSlot] || toSlot >= MAX_SLOTS) return groups;
+  return groups.map((g) => {
+    const rest = g.photos.map((p) => (p && key(p) === moving ? null : p));
+    return { ...g, photos: g.id === toGroupId ? putSlot(rest, toSlot, photo) : rest };
+  });
+}
 /** Bỏ cặp thứ pair (cả ảnh Trước và Sau). */
 export const removePair = <T,>(slots: readonly (T | null)[], pair: number): (T | null)[] => slots.filter((_, i) => Math.floor(i / 2) !== pair);
 

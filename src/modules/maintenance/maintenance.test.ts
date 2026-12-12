@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { buildDocumentXml, buildMaintenanceDocx, fitPhoto, PHOTO_COLS, SUMMARY_COLS, xmlEscape } from "./docx";
-import { addPair, checklistFromPrevious, defaultPhotoGroups, firstEmptySlot, mergeEdits, movePhoto, nextFromPrevious, putSlot, removePair, printedPhotoGroups, defaultChecklist, itemSpans, landscapeCrop, ordinal, parseChecklist, parsePhotoGroups, photoRows, reportFileName, reportHeading, suggestDescription } from "./types";
+import { addPair, checklistFromPrevious, defaultPhotoGroups, firstEmptySlot, mergeEdits, movePhoto, parsePhotoGroups as parseGroups40, MAX_SLOTS, nextFromPrevious, putSlot, removePair, printedPhotoGroups, defaultChecklist, itemSpans, landscapeCrop, ordinal, parseChecklist, parsePhotoGroups, photoRows, reportFileName, reportHeading, suggestDescription } from "./types";
 
 const project = { code: "OVC01", name: "MUFG Office Relocation", customerName: "Obayashi Viet Nam Corporation" };
 const report = (photos = 3) => ({
@@ -229,5 +229,13 @@ describe("movePhoto", () => {
     const groups = [g("a", [p("1"), p("2")])];
     expect(movePhoto(groups, "1", "a", 1)).toBe(groups);
     expect(movePhoto(groups, "9", "a", 2)).toBe(groups);
+  });
+});
+
+describe("photo slot limit", () => {
+  it("keeps up to 40 machines (80 slots) per group", () => {
+    const photos = Array.from({ length: MAX_SLOTS + 2 }, (_, i) => ({ path: `p${i}`, w: 4, h: 3 }));
+    expect(MAX_SLOTS).toBe(80);
+    expect(parseGroups40([{ id: "g", photos }])[0]!.photos).toHaveLength(80);
   });
 });

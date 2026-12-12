@@ -147,6 +147,14 @@ async function toJpeg(file: Blob, maxSide: number, quality: number, landscape = 
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("Không đọc được ảnh.")), "image/jpeg", quality));
   return { blob, w: canvas.width, h: canvas.height };
 }
+/** Nén ảnh trước khi đưa vào Word / PDF: cạnh dài 1200 px (hơn 300 dpi ở khổ ô ảnh) nên in vẫn nét; không nhỏ hơn được thì giữ bản gốc. */
+export async function compactPhoto(bytes: Uint8Array, size: { w: number; h: number }): Promise<{ bytes: Uint8Array; w: number; h: number }> {
+  try {
+    const small = await toJpeg(new Blob([bytes as BlobPart]), 1200, 0.78);
+    if (small.blob.size < bytes.length) return { bytes: new Uint8Array(await small.blob.arrayBuffer()), w: small.w, h: small.h };
+  } catch { /* không nén được: dùng ảnh gốc */ }
+  return { bytes, w: size.w, h: size.h };
+}
 export async function uploadPhoto(reportId: string, file: Blob): Promise<MaintenancePhoto> {
   const { blob, w, h } = await toJpeg(file, 1600, 0.82, true);
   const canvas = { width: w, height: h };

@@ -5,7 +5,7 @@ import { systemClock, todayVN } from "../../../lib/clock";
 import { buildMaintenanceDocx, type DocxImage } from "../../../modules/maintenance/docx";
 import { parseMaintenanceDocx } from "../../../modules/maintenance/importDocx";
 import { buildMaintenanceBundle, buildMaintenancePdf } from "../../../modules/maintenance/pdf";
-import { addPair, defaultPhotoGroups, firstEmptySlot, mergeEdits, movePhoto, newId, pairCount, putSlot, removePair, reportFileName, sameData, suggestDescription, takenPhotos, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
+import { MAX_PAIRS, MAX_SLOTS, addPair, defaultPhotoGroups, firstEmptySlot, mergeEdits, movePhoto, newId, pairCount, putSlot, removePair, reportFileName, sameData, suggestDescription, takenPhotos, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
 import { downloadBytes } from "../purchases/FormExport";
 import { useToast } from "../Toast";
 import * as api from "./maintenanceApi";
@@ -69,7 +69,7 @@ async function collectImages(report: MaintenanceReport) {
   const all = report.photoGroups.flatMap((g) => takenPhotos(g.photos));
   for (let i = 0; i < all.length; i += 4) {
     await Promise.all(all.slice(i, i + 4).map(async (photo) => {
-      try { images[photo.path] = { bytes: await api.photoBytes(photo.path), ext: "jpeg", w: photo.w, h: photo.h }; } catch { /* thiếu ảnh: để ô trống */ }
+      try { images[photo.path] = { ext: "jpeg", ...(await api.compactPhoto(await api.photoBytes(photo.path), photo)) }; } catch { /* thiếu ảnh: để ô trống */ }
     }));
   }
   return { images, missing: all.length - Object.keys(images).length };
@@ -526,6 +526,8 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
     setUploading((n) => n + files.length);
     for (const [index, file] of files.entries()) {
       try {
+        const photos = latest.current?.photoGroups.find((g) => g.id === targetId)?.photos ?? [];
+        if ((index > 0 || slot === undefined) && firstEmptySlot(photos) >= MAX_SLOTS) { notify(`Mỗi mục tối đa ${MAX_PAIRS} máy, ảnh còn lại chưa được thêm. Hãy thêm mục ảnh mới.`, "warning"); setUploading((n) => n - (files.length - index)); break; }
         const photo = await api.uploadPhoto(report.id, file);
         setUrls((current) => ({ ...current, [photo.path]: URL.createObjectURL(file) }));
         // Ô được bấm (Trước / Sau của một máy); chọn nhiều ảnh thì xếp tiếp vào các ô trống
@@ -728,7 +730,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                       </div>
                     </div>
                   ))}
-                  <button type="button" className="button mt-add-pair" onClick={() => setPhotoGroups((groups) => groups.map((x) => (x.id === g.id ? { ...x, photos: addPair(x.photos) } : x)))}><Plus size={15} aria-hidden="true" /> Thêm máy (cặp Trước / Sau)</button>
+                  <button type="button" className="button mt-add-pair" disabled={pairCount(g.photos) >= MAX_PAIRS} onClick={() => setPhotoGroups((groups) => groups.map((x) => (x.id === g.id ? { ...x, photos: addPair(x.photos) } : x)))}><Plus size={15} aria-hidden="true" /> {pairCount(g.photos) >= MAX_PAIRS ? `Đã đủ ${MAX_PAIRS} máy` : "Thêm máy (cặp Trước / Sau)"}</button>
                 </div>
               ))}
               {report.photoGroups.length === 0 && <button type="button" className="button primary" onClick={() => setPhotoGroups(() => defaultPhotoGroups(report.checklist))}><Plus size={15} aria-hidden="true" /> Thêm 6 mục ảnh theo mẫu</button>}

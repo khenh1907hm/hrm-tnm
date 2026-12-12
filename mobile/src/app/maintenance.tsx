@@ -24,7 +24,7 @@ import {
   type AppPhoto, type AppPhotoGroup, type AppReport, type Member, type SaveInput,
 } from "@/lib/maintenance/api";
 import {
-  addPair, defaultPhotoGroups, firstEmptySlot, mergeEdits, newId, pairCount, putSlot, removePair, sameData, SIDES, suggestDescription, takenPhotos,
+  MAX_PAIRS, MAX_SLOTS, addPair, defaultPhotoGroups, firstEmptySlot, mergeEdits, movePhoto, newId, pairCount, putSlot, removePair, sameData, SIDES, suggestDescription, takenPhotos,
   type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenanceProject,
 } from "@/lib/maintenance/types";
 
@@ -80,6 +80,8 @@ export default function MaintenanceScreen() {
   const [pickingReport, setPickingReport] = useState(false);
   const [flow, setFlow] = useState<Flow | null>(null);
   const [menu, setMenu] = useState<SlotRef | null>(null);
+  // Ảnh đang chờ di chuyển (path, hoặc uri nếu chưa tải lên), đến khi chọn ô trống hoặc Hủy
+  const [movingKey, setMovingKey] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ groupId: string; index: number } | null>(null);
   const [showMissing, setShowMissing] = useState(false);
   const [askMissing, setAskMissing] = useState(false);
@@ -260,7 +262,18 @@ export default function MaintenanceScreen() {
   const mapGroup = (groupId: string, fn: (g: ChecklistGroup) => ChecklistGroup) => editChecklist((c) => ({ parts: c.parts.map((p) => ({ ...p, groups: p.groups.map((g) => (g.id === groupId ? fn(g) : g)) })) }));
   const patchRow = (groupId: string, rowId: string, patch: Partial<ChecklistRow>) => mapGroup(groupId, (g) => ({ ...g, rows: g.rows.map((r) => (r.id === rowId ? { ...r, ...patch } : r)) }));
   const mapPhotoGroup = (groupId: string, fn: (g: AppPhotoGroup) => AppPhotoGroup) => editGroups((list) => list.map((g) => (g.id === groupId ? fn(g) : g)));
-  const setSlot = (groupId: string, slot: number, photo: AppPhoto | null) => mapPhotoGroup(groupId, (g) => ({ ...g, photos: putSlot(g.photos, slot, photo) }));
+  const setSlot = (groupId: string, slot: number, photo: AppPhoto | null) => {
+    if (slot >= MAX_SLOTS) { toast(`Mỗi mục tối đa ${MAX_PAIRS} máy, hãy thêm mục ảnh mới.`, "warn"); return; }
+    mapPhotoGroup(groupId, (g) => ({ ...g, photos: putSlot(g.photos, slot, photo) }));
+  };
+
+  const photoKey = (p: AppPhoto) => p.path ?? p.uri ?? "";
+  const moving = movingKey && photoGroups.some((g) => takenPhotos(g.photos).some((p) => photoKey(p) === movingKey)) ? movingKey : null;
+  const moveTo = (groupId: string, slot: number) => {
+    if (!moving) return;
+    editGroups((list) => movePhoto(list, photoKey, moving, groupId, slot));
+    setMovingKey(null);
+  };
 
   const missing = photoGroups.filter((g) => g.refPhotos.length > 0 && takenPhotos(g.photos).length === 0);
   const photoCount = countPhotos(photoGroups);
@@ -523,6 +536,12 @@ export default function MaintenanceScreen() {
               <SecondaryButton label={`Chụp lần lượt ${missing.length} mục, xem ảnh lần trước`} icon={<Glyph name="camera" size={18} color={colors.skyDeep} fillOpacity={0.15} />} onPress={() => startSequence(missing.map((g) => g.id))} />
             </View>
           )}
+          {moving ? (
+            <Card style={styles.photoCard}>
+              <Text style={styles.muted}>Đang di chuyển ảnh. Chọn ô trống rồi bấm “Di chuyển vào đây”.</Text>
+              <SecondaryButton label="Hủy di chuyển" onPress={() => setMovingKey(null)} />
+            </Card>
+          ) : null}
           {photoGroups.map((group, index) => {
             const need = highlight && group.refPhotos.length > 0 && !takenPhotos(group.photos).length;
             const pairs = pairCount(group.photos);
@@ -559,8 +578,12 @@ export default function MaintenanceScreen() {
                             <Text style={[styles.sideLabel, side === 1 && styles.sideAfter]}>{side === 0 ? "TRƯỚC · Before" : "SAU · After"}</Text>
                             {photo ? (
                               <Pressable onPress={() => setMenu({ groupId: group.id, slot })} accessibilityRole="button" accessibilityLabel={`Ảnh ${slotName(slot)}`}>
-                                <Image source={{ uri: srcOf(photo) }} style={styles.tile} contentFit="cover" cachePolicy="memory-disk" recyclingKey={photo.path ?? photo.uri} />
+                                <Image source={{ uri: srcOf(photo) }} style={[styles.tile, photoKey(photo) === moving && styles.tileMoving]} contentFit="cover" cachePolicy="memory-disk" recyclingKey={photo.path ?? photo.uri} />
                                 {!photo.path ? <Text style={styles.newTag}>Đang tải</Text> : lost(photo) ? <Text style={[styles.newTag, styles.lostTag]}>Mất ảnh · bấm chụp lại</Text> : null}
+                              </Pressable>
+                            ) : moving ? (
+                              <Pressable onPress={() => moveTo(group.id, slot)} style={[styles.tile, styles.tileEmpty]} accessibilityRole="button" accessibilityLabel={`Di chuyển vào ${slotName(slot)}`}>
+                                <Text style={styles.addText}>Di chuyển vào đây</Text>
                               </Pressable>
                             ) : (
                               <Pressable onPress={() => void single(group.id, "camera", slot)} style={[styles.tile, styles.tileEmpty, need && styles.thumbNeed]} accessibilityRole="button" accessibilityLabel={`Chụp ${slotName(slot)}`}>
@@ -568,7 +591,7 @@ export default function MaintenanceScreen() {
                                 <Text style={[styles.addText, need && styles.needText]}>{side === 0 ? "Chụp ảnh trước" : "Chụp ảnh sau"}</Text>
                               </Pressable>
                             )}
-                            {!photo ? (
+                            {!photo && !moving ? (
                               <Pressable onPress={() => void single(group.id, "library", slot)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Chọn ảnh thư viện cho ${slotName(slot)}`}>
                                 <Text style={styles.libLink}>Chọn từ thư viện</Text>
                               </Pressable>
@@ -579,8 +602,8 @@ export default function MaintenanceScreen() {
                     </View>
                   </View>
                 ))}
-                <Pressable onPress={() => mapPhotoGroup(group.id, (g) => ({ ...g, photos: addPair(g.photos) }))} style={styles.addPair} accessibilityRole="button" accessibilityLabel="Thêm máy, cặp ảnh trước sau">
-                  <Text style={styles.addPairText}>+ Thêm máy (cặp Trước / Sau)</Text>
+                <Pressable disabled={pairs >= MAX_PAIRS} onPress={() => mapPhotoGroup(group.id, (g) => ({ ...g, photos: addPair(g.photos) }))} style={styles.addPair} accessibilityRole="button" accessibilityLabel="Thêm máy, cặp ảnh trước sau">
+                  <Text style={styles.addPairText}>{pairs >= MAX_PAIRS ? `Đã đủ ${MAX_PAIRS} máy` : "+ Thêm máy (cặp Trước / Sau)"}</Text>
                 </Pressable>
               </Card>
             );
@@ -633,6 +656,7 @@ export default function MaintenanceScreen() {
           mapPhotoGroup(menu.groupId, (g) => { const a = g.photos[menu.slot] ?? null, b = g.photos[other] ?? null; return { ...g, photos: putSlot(putSlot(g.photos, menu.slot, b), other, a) }; });
           setMenu(null);
         }} />
+        <SecondaryButton label="Di chuyển sang ô trống khác" onPress={() => { if (menuPhoto) setMovingKey(photoKey(menuPhoto)); setMenu(null); }} />
         <SecondaryButton danger label="Xóa ảnh này" onPress={() => { if (menu) setSlot(menu.groupId, menu.slot, null); setMenu(null); }} />
       </Sheet>
 
@@ -880,6 +904,7 @@ const styles = StyleSheet.create({
   sideAfter: { backgroundColor: "#0E9F6E" },
   tile: { width: "100%", aspectRatio: 4 / 3, borderRadius: 8, backgroundColor: colors.skyTint },
   lostTag: { backgroundColor: colors.bad, color: "#fff" },
+  tileMoving: { borderWidth: 3, borderColor: colors.skyDeep },
   tileEmpty: { borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.sky, alignItems: "center", justifyContent: "center", gap: 4 },
   libLink: { fontSize: 11, lineHeight: 16, fontFamily: fonts.semibold, color: colors.skyDeep, textAlign: "center" },
   addPair: { minHeight: 44, borderRadius: radius.control, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.sky, alignItems: "center", justifyContent: "center" },

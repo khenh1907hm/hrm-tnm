@@ -80,6 +80,19 @@ async function prepare(photo: AppPhoto): Promise<{ base64: string; w: number; h:
   return { base64: saved.base64, w: saved.width, h: saved.height };
 }
 
+/** Nén ảnh trước khi đưa vào Word (giống bản web): cạnh dài 1200 px, in vẫn nét; không nhỏ hơn được thì giữ bản gốc. */
+async function compact(blob: Blob, size: { w: number; h: number }): Promise<{ bytes: Uint8Array; w: number; h: number }> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const context = ImageManipulator.manipulate(url);
+    if (Math.max(size.w, size.h) > 1200) context.resize(size.w >= size.h ? { width: 1200 } : { height: 1200 });
+    const saved = await (await context.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.78 });
+    const small = await (await fetch(saved.uri)).blob();
+    if (small.size < blob.size) return { bytes: new Uint8Array(await small.arrayBuffer()), w: saved.width, h: saved.height };
+  } catch { /* không nén được: dùng ảnh gốc */ } finally { URL.revokeObjectURL(url); }
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), w: size.w, h: size.h };
+}
+
 export type SaveInput = { inspectionNo: number; reportDate: string; checklist: Checklist; photoGroups: AppPhotoGroup[] };
 export const inputOf = (r: Pick<AppReport, "inspectionNo" | "reportDate" | "checklist" | "photoGroups">): SaveInput => ({ inspectionNo: r.inspectionNo, reportDate: r.reportDate, checklist: r.checklist, photoGroups: r.photoGroups });
 /** Ô ảnh để ghi: ảnh chưa tải (chỉ có uri) thành ô trống. */
@@ -180,7 +193,7 @@ export async function exportWord(report: AppReport, project: MaintenanceProject 
       const { data, error } = await supabase.storage.from(BUCKET).download(path);
       if (error || !data) throw new Error("Không tải được ảnh.");
       const photo = report.photoGroups.flatMap((g) => takenPhotos(g.photos)).find((p) => p.path === path)!;
-      images[path] = { bytes: new Uint8Array(await data.arrayBuffer()), ext: "jpeg", w: photo.w, h: photo.h };
+      images[path] = { ext: "jpeg", ...(await compact(data, photo)) };
       onProgress?.(++done, paths.length);
     }));
   }

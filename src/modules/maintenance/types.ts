@@ -51,13 +51,16 @@ export function parseChecklist(raw: unknown): Checklist {
     }),
   };
 }
+/** Mỗi mục ảnh tối đa 40 máy (mỗi máy một cặp Trước / Sau); quá số này ảnh sẽ bị bỏ khi đọc lại. */
+export const MAX_PAIRS = 40;
+export const MAX_SLOTS = MAX_PAIRS * 2;
 export function parsePhotoGroups(raw: unknown): PhotoGroup[] {
   const one = (p: unknown): MaintenancePhoto | null => {
     const photo = rec(p);
     const w = Number(photo.w), h = Number(photo.h);
     return typeof photo.path === "string" && photo.path ? { path: photo.path, w: w > 0 ? w : 4, h: h > 0 ? h : 3 } : null;
   };
-  const slots = (raw: unknown) => arr(raw).slice(0, 60).map(one);
+  const slots = (raw: unknown) => arr(raw).slice(0, MAX_SLOTS).map(one);
   const photos = (raw: unknown) => takenPhotos(slots(raw));
   return arr(raw).slice(0, 100).map((g) => {
     const group = rec(g);
