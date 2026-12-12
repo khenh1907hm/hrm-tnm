@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Eye, FileStack, FileText, History, Paperclip, ImagePlus, ListChecks, Pencil, Plus, Trash2, Upload, UserPlus, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Eye, FileStack, FileText, History, Paperclip, ImagePlus, ListChecks, Move, Pencil, Plus, Trash2, Upload, UserPlus, X } from "lucide-react";
 import { systemClock, todayVN } from "../../../lib/clock";
 import { buildMaintenanceDocx, type DocxImage } from "../../../modules/maintenance/docx";
 import { parseMaintenanceDocx } from "../../../modules/maintenance/importDocx";
 import { buildMaintenanceBundle, buildMaintenancePdf } from "../../../modules/maintenance/pdf";
-import { addPair, defaultPhotoGroups, firstEmptySlot, mergeEdits, newId, pairCount, putSlot, removePair, reportFileName, sameData, suggestDescription, takenPhotos, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
+import { addPair, defaultPhotoGroups, firstEmptySlot, mergeEdits, movePhoto, newId, pairCount, putSlot, removePair, reportFileName, sameData, suggestDescription, takenPhotos, type Checklist, type ChecklistGroup, type ChecklistRow, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
 import { downloadBytes } from "../purchases/FormExport";
 import { useToast } from "../Toast";
 import * as api from "./maintenanceApi";
@@ -371,6 +371,8 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
   const [attachCount, setAttachCount] = useState<number | null>(null);
   const [manager, setManager] = useState(false);
   const [refView, setRefView] = useState<{ groupId: string; index: number } | null>(null);
+  /** Ảnh đang chờ di chuyển (đường dẫn), đến khi chọn ô trống hoặc Hủy */
+  const [movingPath, setMovingPath] = useState<string | null>(null);
   const known = useRef("");
   // base = bản trên máy chủ lần đồng bộ cuối; latest = bản đang sửa trên trình duyệt (để gộp với thay đổi của người khác)
   const base = useRef<MaintenanceReport | null>(null);
@@ -540,6 +542,13 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
     const a = g.photos[pair * 2] ?? null, b = g.photos[pair * 2 + 1] ?? null;
     return { ...g, photos: putSlot(putSlot(g.photos, pair * 2, b), pair * 2 + 1, a) };
   }));
+  // Người khác vừa xóa ảnh đang chọn thì thôi chế độ di chuyển
+  const moving = movingPath && report?.photoGroups.some((g) => g.photos.some((p) => p?.path === movingPath)) ? movingPath : null;
+  const moveTo = (groupId: string, slot: number) => {
+    if (!moving) return;
+    setPhotoGroups((groups) => movePhoto(groups, moving, groupId, slot));
+    setMovingPath(null);
+  };
   const moveGroup = <T,>(list: T[], index: number, delta: number) => {
     const to = index + delta;
     if (to < 0 || to >= list.length) return list;
@@ -655,6 +664,12 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
             </div>
           ) : (
             <div className="mt-photos">
+              {moving && (
+                <div className="mt-moving" role="status">
+                  <span>Đang di chuyển ảnh. Chọn ô trống rồi bấm <b>Di chuyển vào đây</b>.</span>
+                  <button type="button" className="button" onClick={() => setMovingPath(null)}>Hủy</button>
+                </div>
+              )}
               <p className="muted">Mỗi nhóm là một mục trong PHOTO REPORT. Mỗi máy một cặp ảnh: bên trái TRƯỚC (Before), bên phải SAU (After); bấm + Thêm máy để thêm cặp. Chụp trong tab Kiểm tra thì ảnh tự vào nhóm của hệ thống đó.</p>
               {report.photoGroups.map((g, index) => (
                 <div key={g.id} className="mt-pgroup">
@@ -687,16 +702,21 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                           const slot = pair * 2 + side;
                           const photo = g.photos[slot] ?? null;
                           return (
-                            <figure key={side} className={photo ? "" : "mt-slot-empty"}>
+                            <figure key={side} className={photo ? (photo.path === moving ? "mt-slot-moving" : "") : "mt-slot-empty"}>
                               <span className={`mt-side mt-side-${side ? "after" : "before"}`}>{side ? "SAU · After" : "TRƯỚC · Before"}</span>
                               {photo ? <>
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 {urls[photo.path] ? <img src={urls[photo.path]} alt={`Máy ${pair + 1} ${side ? "sau" : "trước"}`} loading="lazy" decoding="async" /> : <span className="mp-loading">{urls[photo.path] === "" ? "Mất ảnh, chụp lại" : "…"}</span>}
                                 <figcaption>
                                   <button type="button" aria-label="Chụp lại" onClick={() => void addPhotos({ photoGroupId: g.id }, true, slot)}><Camera size={16} aria-hidden="true" /></button>
+                                  <button type="button" aria-label={photo.path === moving ? "Hủy di chuyển" : "Di chuyển ảnh"} title="Di chuyển" aria-pressed={photo.path === moving} onClick={() => setMovingPath(photo.path === moving ? null : photo.path)}><Move size={16} aria-hidden="true" /></button>
                                   <button type="button" aria-label="Xóa ảnh" onClick={() => removePhoto(g.id, slot, photo.path)}><X size={16} aria-hidden="true" /></button>
                                 </figcaption>
-                              </> : (
+                              </> : moving ? (
+                                <div className="mt-slot-actions">
+                                  <button type="button" className="button primary" onClick={() => moveTo(g.id, slot)}><Move size={15} aria-hidden="true" /> Di chuyển vào đây</button>
+                                </div>
+                              ) : (
                                 <div className="mt-slot-actions">
                                   <button type="button" className="button primary" onClick={() => void addPhotos({ photoGroupId: g.id }, true, slot)}><Camera size={15} aria-hidden="true" /> Chụp</button>
                                   <button type="button" className="button" onClick={() => void addPhotos({ photoGroupId: g.id }, false, slot)}><ImagePlus size={15} aria-hidden="true" /> Chọn</button>

@@ -263,6 +263,17 @@ export const addPair = <T,>(slots: readonly (T | null)[]): (T | null)[] => [...p
 /** Bỏ cặp thứ pair (cả ảnh Trước và Sau). */
 export const removePair = <T,>(slots: readonly (T | null)[], pair: number): (T | null)[] => slots.filter((_, i) => Math.floor(i / 2) !== pair);
 
+/** Chuyển ảnh sang một ô trống (cùng mục hoặc mục khác). Ảnh không còn, hoặc ô đích đã có ảnh: giữ nguyên. */
+export function movePhoto(groups: PhotoGroup[], path: string, toGroupId: string, toSlot: number): PhotoGroup[] {
+  const photo = groups.flatMap((g) => takenPhotos(g.photos)).find((p) => p.path === path);
+  const target = groups.find((g) => g.id === toGroupId);
+  if (!photo || !target || target.photos[toSlot]) return groups;
+  return groups.map((g) => {
+    const rest = g.photos.map((p) => (p?.path === path ? null : p));
+    return { ...g, photos: g.id === toGroupId ? putSlot(rest, toSlot, photo) : rest };
+  });
+}
+
 /* ── Gộp khi nhiều người cùng sửa một báo cáo ── */
 const isObj = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const isPhoto = (value: unknown) => isObj(value) && ("path" in value || "uri" in value);

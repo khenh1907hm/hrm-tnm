@@ -122,6 +122,8 @@ input.mt-part-title{width:100%}
 .mt-thumbs figure.mt-slot-empty{border:1.5px dashed var(--line);background:var(--soft)}
 .mt-slot-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:28px 6px 6px}
 .mt-add-pair{justify-content:center;border-style:dashed}
+.mt-thumbs figure.mt-slot-moving{outline:3px solid var(--brand);outline-offset:-3px}
+.mt-moving{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--brand);border-radius:8px;background:var(--surface);font-size:13px}
 
 /* Người làm bảo trì (chỉ PM thấy) */
 .mt-members { border: 1px solid var(--line, #d9dee7); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }

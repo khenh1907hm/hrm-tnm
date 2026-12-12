@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { buildDocumentXml, buildMaintenanceDocx, fitPhoto, PHOTO_COLS, SUMMARY_COLS, xmlEscape } from "./docx";
-import { addPair, checklistFromPrevious, defaultPhotoGroups, firstEmptySlot, mergeEdits, nextFromPrevious, putSlot, removePair, printedPhotoGroups, defaultChecklist, itemSpans, landscapeCrop, ordinal, parseChecklist, parsePhotoGroups, photoRows, reportFileName, reportHeading, suggestDescription } from "./types";
+import { addPair, checklistFromPrevious, defaultPhotoGroups, firstEmptySlot, mergeEdits, movePhoto, nextFromPrevious, putSlot, removePair, printedPhotoGroups, defaultChecklist, itemSpans, landscapeCrop, ordinal, parseChecklist, parsePhotoGroups, photoRows, reportFileName, reportHeading, suggestDescription } from "./types";
 
 const project = { code: "OVC01", name: "MUFG Office Relocation", customerName: "Obayashi Viet Nam Corporation" };
 const report = (photos = 3) => ({
@@ -213,5 +213,21 @@ describe("gộp khi nhiều người cùng sửa", () => {
     mine.photoGroups[0]!.description = "mình";
     theirs.photoGroups[0]!.description = "người kia";
     expect(mergeEdits(base, mine, theirs).photoGroups[0]!.description).toBe("mình");
+  });
+});
+
+describe("movePhoto", () => {
+  const p = (path: string) => ({ path, w: 4, h: 3 });
+  const g = (id: string, photos: ({ path: string; w: number; h: number } | null)[]): Parameters<typeof movePhoto>[0][number] => ({ id, description: id, sourceGroupId: null, photos, refPhotos: [] });
+  const paths = (groups: ReturnType<typeof g>[]) => groups.map((x) => x.photos.map((y) => y?.path ?? null));
+  it("moves a photo to an empty slot, in the same group or another one", () => {
+    const groups = [g("a", [p("1"), null]), g("b", [])];
+    expect(paths(movePhoto(groups, "1", "a", 1))).toEqual([[null, "1"], []]);
+    expect(paths(movePhoto(groups, "1", "b", 1))).toEqual([[null, null], [null, "1"]]);
+  });
+  it("leaves everything as is when the target is taken or the photo is gone", () => {
+    const groups = [g("a", [p("1"), p("2")])];
+    expect(movePhoto(groups, "1", "a", 1)).toBe(groups);
+    expect(movePhoto(groups, "9", "a", 2)).toBe(groups);
   });
 });
