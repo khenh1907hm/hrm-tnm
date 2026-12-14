@@ -42,8 +42,8 @@ export function numberInWords(amount: number): string {
   return `${numberInWords(billions)} tỷ${rest ? ` ${belowBillion(rest, true)}` : ""}`;
 }
 
-/** "Bốn mươi triệu đồng chẵn" — viết hoa chữ đầu như cách ghi trên chứng từ. */
+/** "Bốn mươi triệu Việt Nam Đồng" — viết hoa chữ đầu như cách ghi trên chứng từ. */
 export function vndInWords(amount: number): string {
   const text = numberInWords(amount);
-  return `${amount < 0 ? "Âm " : ""}${text.charAt(0).toUpperCase()}${text.slice(1)} đồng chẵn`;
+  return `${amount < 0 ? "Âm " : ""}${text.charAt(0).toUpperCase()}${text.slice(1)} Việt Nam Đồng`;
 }

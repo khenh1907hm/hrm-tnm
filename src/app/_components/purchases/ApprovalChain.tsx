@@ -1,4 +1,5 @@
 "use client";
+import "./purchases.css";
 import { useCallback, useEffect, useState } from "react";
 import { BellRing, Check, ClipboardSignature, Crown, Undo2 } from "lucide-react";
 import { directorApprove, myAccount } from "../accountApi";

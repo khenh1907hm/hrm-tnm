@@ -48,7 +48,7 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
     expect(numberInWords(21_000)).toBe("hai mươi mốt nghìn");
     expect(numberInWords(105)).toBe("một trăm linh năm");
     expect(numberInWords(0)).toBe("không");
-    expect(vndInWords(40_000_000)).toBe("Bốn mươi triệu đồng chẵn");
+    expect(vndInWords(40_000_000)).toBe("Bốn mươi triệu Việt Nam Đồng");
   });
 
   it("PRC_71 P-COST-03: điền mã vào đúng dòng của mẫu, xóa số mẫu, giữ công thức", async () => {
@@ -76,7 +76,7 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
     expect(String(cell(book, "Y5"))).toContain("PM Trần B");
     expect(cell(book, "Y8")).toBe("2026-11-12");
     expect(cell(book, "J5")).toBeNull();
-    expect(cell(book, "B35")).toBe("Bốn mươi triệu đồng chẵn");
+    expect(cell(book, "B35")).toBe("Bốn mươi triệu Việt Nam Đồng");
     expect([cell(book, "U35"), cell(book, "J54"), cell(book, "J55"), cell(book, "J56"), cell(book, "J65")]).toEqual([40_000_000, "Pr25001-01-02", 100_000_000, 50_000_000, "X"]);
     expect(cell(book, "J59")).toBe("=J55-J58");
     expect(String(cell(book, "J41"))).toMatch(/^Tạm ứng 30%/);

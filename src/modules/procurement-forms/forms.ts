@@ -115,10 +115,10 @@ function merge(sheet: ExcelJS.Worksheet, range: string) {
   try { sheet.mergeCells(range); } catch { /* đã gộp sẵn trong mẫu */ }
 }
 /** Chữ trong ô ký: tên người duyệt; mẫu không có ô ngày riêng bên dưới thì thêm dòng thời gian duyệt. */
-const signText = (step: SignStep | undefined, withTime = true) => {
+const signText = (step: SignStep | undefined) => {
   if (!step) return "";
   const name = signerLabel(step.signerName);
-  if (step.result === "signed") return withTime ? `${name || "Đã ký"}\n${vnDateTime(step.actedAt)}`.trim() : name || "Đã ký";
+  if (step.result === "signed") return name || "Đã ký";
   if (step.result === "returned") return `${name}\n(trả về)`;
   if (step.result === "skipped") return "";
   return "";
@@ -178,18 +178,18 @@ function ensureHeight(sheet: ExcelJS.Worksheet, box: { top: number; bottom: numb
  *  - hồ sơ chưa có chữ ký: chỉ ghi họ tên (và giờ ký) vào ô;
  *  - bản in: để trống chỗ ký tay, chỉ ghi họ tên (và giờ ký) sát đáy khung.
  */
-function writeSign(sheet: ExcelJS.Worksheet, address: string, step: SignStep | undefined, options: { withTime: boolean; size: number; font?: string }) {
+function writeSign(sheet: ExcelJS.Worksheet, address: string, step: SignStep | undefined, options: { size: number; font?: string }) {
   const cell = sheet.getCell(address);
   const baseFont = { ...cell.font, size: options.size, ...(options.font ? { name: options.font } : {}) };
   cell.font = baseFont;
-  const plain = signText(step, options.withTime) || null;
+  const plain = signText(step) || null;
   if (!step || step.result !== "signed" || (step.signature === undefined && !step.printed)) {
     cell.value = plain;
     cell.alignment = { ...cell.alignment, wrapText: true, vertical: "middle", horizontal: "center" };
     return;
   }
   const name = signerLabel(step.signerName) || "Đã ký";
-  const below = options.withTime && step.actedAt ? `${name}\n${vnDateTime(step.actedAt)}` : name;
+  const below = name;
   const box = boxOf(sheet, address);
   let boxW = 0;
   for (let col = box.left; col <= box.right; col += 1) boxW += colPx(sheet, col);
@@ -202,7 +202,7 @@ function writeSign(sheet: ExcelJS.Worksheet, address: string, step: SignStep | u
     return;
   }
   if (!step.signature) {
-    // Chưa có chữ ký trong hồ sơ: chỉ ghi tên người ký vào ô (mẫu không có ô ngày riêng thì thêm giờ ký)
+    // Chưa có chữ ký trong hồ sơ: chỉ ghi tên người ký vào ô
     cell.value = below;
     cell.alignment = { ...cell.alignment, wrapText: true, vertical: "middle", horizontal: "center" };
     return;
@@ -233,8 +233,7 @@ function placeSignature(sheet: ExcelJS.Worksheet, signature: SignImage, box: { t
 function signBox(sheet: ExcelJS.Worksheet, steps: readonly SignStep[], boxes: readonly [ApprovalRole, string, string | null][]) {
   for (const [role, nameCell, dateCell] of boxes) {
     const step = stepOf(steps, role);
-    // Có ô ngày bên dưới thì ô tên chỉ ghi tên (không lặp lại ngày giờ)
-    writeSign(sheet, nameCell, step, { withTime: !dateCell, size: 8 });
+    writeSign(sheet, nameCell, step, { size: 8 });
     if (dateCell) putDate(sheet, dateCell, step?.result === "signed" ? vnDay(step.actedAt) : null);
   }
 }
@@ -361,6 +360,8 @@ function fillOrderHeader(ws: ExcelJS.Worksheet, input: OrderFormInput, issueIso:
   put(ws, "B29", input.quoteRef ?? "");
   putDate(ws, "P29", input.quoteDate ?? null);
   put(ws, "B35", vndInWords(order.totalEstimate));
+  // "Việt Nam Đồng" đã đứng cuối dòng chữ: bỏ nhãn đơn vị ở hàng tiêu đề (P-CC-07 ô F33, P-CC-08 ô H33)
+  for (const address of ["F33", "H33"]) if (/Việt Nam Đồng/.test(String(ws.getCell(address).value ?? ""))) put(ws, address, null);
   put(ws, "U35", order.totalEstimate);
 }
 
@@ -505,7 +506,15 @@ export async function fillExplanatory(template: ArrayBuffer | Uint8Array, input:
   text.alignment = { wrapText: true, vertical: "top" };
   const attachments: [keyof ExplanatoryReport["attachments"], number][] = [["customerRequest", 49], ["overQuote", 51], ["incident", 53], ["drawing", 55]];
   for (const [key, row] of attachments) { put(ws, `I${row}`, report.attachments[key] ? "X" : null); put(ws, `K${row}`, report.attachments[key] ? null : "X"); }
-  signBox(ws, input.steps, [["leader", "L7", null], ["accounting", "N7", null], ["material", "P7", null], ["technical", "R7", null], ["pic", "T7", null]]);
+  const boxes: [ApprovalRole, string][] = [["leader", "L"], ["accounting", "N"], ["material", "P"], ["technical", "R"], ["pic", "T"]];
+  // Hàng 10: ngày ký của từng ô
+  for (const [, col] of boxes) {
+    const range = `${col}10:${String.fromCharCode(col.charCodeAt(0) + 1)}10`;
+    merge(ws, range);
+    const cell = ws.getCell(`${col}10`);
+    cell.style = { font: { size: 8 }, numFmt: "dd/mm/yyyy", alignment: { horizontal: "center", vertical: "middle", shrinkToFit: true }, border: { top: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" }, bottom: { style: "thin" } } };
+  }
+  signBox(ws, input.steps, boxes.map(([role, col]) => [role, `${col}7`, `${col}10`] as [ApprovalRole, string, string]));
   return finish(workbook);
 }
 
@@ -569,7 +578,7 @@ export async function fillContract(template: ArrayBuffer | Uint8Array, input: Co
   for (const [role, col] of boxes) {
     merge(ws, `${col}6:${String.fromCharCode(col.charCodeAt(0) + 1)}9`);
     const step = stepOf(input.steps, role);
-    if (step?.result === "signed" || step?.result === "returned") writeSign(ws, `${col}6`, { ...step, signerName: step.signerName.split(", ").join("\n") }, { withTime: false, size: step.signerName.includes(", ") ? 7 : 8 });
+    if (step?.result === "signed" || step?.result === "returned") writeSign(ws, `${col}6`, { ...step, signerName: step.signerName.split(", ").join("\n") }, { size: step.signerName.includes(", ") ? 7 : 8 });
     else ws.getCell(`${col}6`).value = null;
     const time = ws.getCell(`${col}10`);
     time.value = step?.result === "signed" && step.actedAt ? vnDateTime(step.actedAt).replace(/\/(\d{2})(\d{2}) /, "/$2 ") : null;
@@ -646,15 +655,21 @@ export async function fillMaterialRequest(template: ArrayBuffer | Uint8Array, in
   const boxes: [string, SignStep | undefined | "requester"][] = [["B{r}:C{e}", stepOf(input.steps, "leader")], ["D{r}:E{e}", stepOf(input.steps, "technical")], ["F{r}:H{e}", vtKho], ["I{r}:I{e}", "requester"]];
   for (let row = labelRow + 1; row <= labelRow + 4; row += 1) ws.getRow(row).height = 16;
   for (const [range, step] of boxes) {
-    const address = range.replace("{r}", String(labelRow + 1)).replace("{e}", String(labelRow + 4));
+    const address = range.replace("{r}", String(labelRow + 1)).replace("{e}", String(labelRow + 3));
     merge(ws, address);
-    const cell = ws.getCell(address.split(":")[0]!);
+    const first = address.split(":")[0]!;
+    const cell = ws.getCell(first);
     if (step === "requester") {
-      cell.value = `${request.requesterName}
-${dmy(request.requestedOn)}`;
+      cell.value = request.requesterName;
       cell.alignment = { horizontal: "center", vertical: "bottom", wrapText: true };
       cell.font = { name: "Times New Roman", size: 9 };
-    } else writeSign(ws, address.split(":")[0]!, step?.result === "signed" ? step : undefined, { withTime: true, size: 9, font: "Times New Roman" });
+    } else writeSign(ws, first, step?.result === "signed" ? step : undefined, { size: 9, font: "Times New Roman" });
+    const dateRange = range.replace("{r}", String(labelRow + 4)).replace("{e}", String(labelRow + 4));
+    const [from, to] = dateRange.split(":");
+    if (from !== to) merge(ws, dateRange);
+    const date = ws.getCell(from!);
+    date.value = step === "requester" ? dmy(request.requestedOn) : step?.result === "signed" ? dmy(vnDay(step.actedAt)) : null;
+    date.style = { ...date.style, font: { name: "Times New Roman", size: 9 }, alignment: { horizontal: "center", vertical: "middle" } };
   }
   ws.pageSetup.printArea = `A1:I${labelRow + 4}`;
   if (input.quotes?.length) addComparisonSheet(workbook, request, project, input.quotes);
@@ -727,16 +742,21 @@ export async function buildMaterialRequest(input: MaterialFormInput): Promise<Ui
   for (const [col, label, step] of signs) {
     const end = col === "A" ? "B" : col === "D" ? "E" : col === "F" ? "H" : "I";
     ws.mergeCells(`${col}${row}:${end}${row}`);
-    ws.mergeCells(`${col}${row + 1}:${end}${row + 3}`);
+    ws.mergeCells(`${col}${row + 1}:${end}${row + 2}`);
+    ws.mergeCells(`${col}${row + 3}:${end}${row + 3}`);
+    const date = ws.getCell(`${col}${row + 3}`);
+    date.value = step === "requester" ? dmy(request.requestedOn) : step?.result === "signed" ? dmy(vnDay(step.actedAt)) : null;
+    date.font = { size: 9 };
+    date.alignment = { horizontal: "center", vertical: "middle" };
     ws.getCell(`${col}${row}`).value = label;
     ws.getCell(`${col}${row}`).font = { bold: true };
     ws.getCell(`${col}${row}`).alignment = { horizontal: "center" };
     const sign = ws.getCell(`${col}${row + 1}`);
     if (step === "requester") {
-      sign.value = `${request.requesterName}\n${dmy(request.requestedOn)}`;
+      sign.value = request.requesterName;
       sign.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
       sign.font = { size: 9 };
-    } else writeSign(ws, `${col}${row + 1}`, step?.result === "signed" ? step : undefined, { withTime: true, size: 9 });
+    } else writeSign(ws, `${col}${row + 1}`, step?.result === "signed" ? step : undefined, { size: 9 });
   }
   if (input.quotes?.length) addComparisonSheet(workbook, request, project, input.quotes);
   return finish(workbook);
