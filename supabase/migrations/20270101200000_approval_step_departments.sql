@@ -7,6 +7,7 @@ stable security definer
 set search_path = ''
 as $$
   select s.id, case
+      when s.assignee_name like 'Kiểm soát đầu vào:%' then 'accounting'
       when c.departments -> 'intake' ? p.employee_id or c.departments -> 'accounting' ? p.employee_id then 'accounting'
       when c.departments -> 'technical' ? p.employee_id then 'technical'
       when c.departments -> 'warehouse' ? p.employee_id or c.departments -> 'material' ? p.employee_id then 'material'
