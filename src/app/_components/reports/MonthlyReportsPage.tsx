@@ -128,12 +128,12 @@ function MonthlyRedirect() {
  * thiết bị pin, huấn luyện, tiến độ, kế hoạch). Tab xanh khi tháng đang chọn đã có phần đó; tab cuối Báo cáo tháng tổng hợp, xác nhận
  * và xuất PowerPoint. Phần đang mở ở ?phan=, phiếu ở ?phieu=. Không có projectId (đường dẫn cũ ngoài menu) thì chuyển vào dự án.
  */
-export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectStore; employees: EmployeeSource; setNotice: Notify; projectId?: string; toolsSlot?: ReactNode; initialTab?: Tab }) {
+export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectStore; employees: EmployeeSource; setNotice: Notify; projectId?: string; toolsSlot?: (onSaved: () => void) => ReactNode; initialTab?: Tab }) {
   if (!props.projectId) return <MonthlyRedirect />;
   return <ProjectMonthly {...props} projectId={props.projectId} />;
 }
 
-function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; employees: EmployeeSource; setNotice: Notify; projectId: string; toolsSlot?: ReactNode; initialTab?: Tab }) {
+function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; employees: EmployeeSource; setNotice: Notify; projectId: string; toolsSlot?: (onSaved: () => void) => ReactNode; initialTab?: Tab }) {
   const { setNotice, projectId } = props;
   const [tab, setTab] = useState<Tab>(() => tabFromUrl() ?? props.initialTab ?? defaultTab());
   const [openId, setOpenId] = useState<string | null>(openFromUrl);
@@ -176,10 +176,10 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
       {!openId && <nav aria-label="Phần báo cáo"><ol className="op-track op-nav mr-nav">
         {STEPS.map(({ key, label, sub }, index) => {
           const Icon = TAB_ICON[key];
-          const done = Boolean(m.done?.[key]);
+          const done = Boolean(m.saved?.[key]);
           return (
             <li key={key} className={`op-step ${tab === key ? "is-current" : done ? "is-done" : "is-todo"}`}>
-              <button type="button" className="op-nav-btn" aria-current={tab === key ? "page" : undefined} title={done ? "Đã có" : "Chưa có"} onClick={() => open(key)}>
+              <button type="button" className="op-nav-btn" aria-current={tab === key ? "page" : undefined} title={done ? "Đã lưu" : "Chưa có"} onClick={() => open(key)}>
                 <span className="op-num" aria-hidden="true">{done ? <Check size={13} /> : index + 1}</span>
                 <span className="op-text"><span className="op-label"><Icon size={13} aria-hidden="true" /> {label}</span><small className="op-dept">{sub}</small></span>
               </button>
@@ -188,8 +188,8 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
         })}
       </ol></nav>}
       {!live ? <p className="muted">Báo cáo hằng tháng cần đăng nhập (chế độ thật).</p>
-        : tab === "site" ? (viewer ? <SiteInspections viewer={viewer} projectId={projectId} openId={openId} onOpen={(id) => go("site", id)} setNotice={setNotice} /> : <SkeletonTable rows={4} />)
-          : tab === "tools" ? props.toolsSlot ?? <ToolReports setNotice={setNotice} />
+        : tab === "site" ? (viewer ? <SiteInspections viewer={viewer} projectId={projectId} openId={openId} onOpen={(id) => go("site", id)} onSaved={refresh} setNotice={setNotice} /> : <SkeletonTable rows={4} />)
+          : tab === "tools" ? (props.toolsSlot ? props.toolsSlot(refresh) : <ToolReports setNotice={setNotice} />)
             : tab === "manpower" ? (m.projectId ? <ManpowerCharts projectStore={props.projectStore} setNotice={setNotice} selection={{ projectId: m.projectId, month: m.month, pickProject: m.pickProject, pickMonth: m.pickMonth, onSaved: refresh }} /> : <SkeletonTable rows={4} />)
               : tab === "monthly" ? <MonthlySummary m={m} viewerName={viewer?.name ?? ""} go={open} />
                 : <MonthlyPart m={m} part={tab} />}

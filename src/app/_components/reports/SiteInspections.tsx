@@ -190,6 +190,7 @@ function InspectionDetail(props: { id: string; projects: readonly InspectionProj
           <button type="button" className="button primary" disabled={busy} onClick={() => void run(() => api.closeInspection(inspection.id), "Đã đóng báo cáo.")}><Check size={15} aria-hidden="true" /> Đồng ý, đóng báo cáo</button>
           <button type="button" className="button" disabled={busy} onClick={() => void run(() => api.closeInspection(inspection.id, true), "Đã trả lại cho trưởng dự án sửa tiếp.")}><Undo2 size={15} aria-hidden="true" /> Chưa đạt, trả lại</button>
         </>}
+        {(isReporter || viewer.isAdmin) && inspection.status === "closed" && <button type="button" className="button primary" disabled={busy} onClick={() => { if (window.confirm(`Mở lại ${inspection.number} để thêm / sửa? Người khắc phục sẽ được thông báo.`)) void run(() => api.closeInspection(inspection.id, true), "Đã mở lại báo cáo, thêm hoặc sửa lỗi được."); }}><Undo2 size={15} aria-hidden="true" /> Mở lại để thêm / sửa</button>}
         <button type="button" className="button" disabled={busy || !inspection.items.length} onClick={() => void exportExcel()}><FileSpreadsheet size={15} aria-hidden="true" /> Excel QHSE PHOTO REPORT</button>
         {canEdit && inspection.status === "draft" && <button type="button" className="button danger" disabled={busy} onClick={() => { if (window.confirm(`Xóa báo cáo nháp ${inspection.number}?`)) void run(async () => { await api.deleteInspection(inspection.id); props.onBack(); }, "Đã xóa báo cáo nháp."); }}><Trash2 size={15} aria-hidden="true" /> Xóa nháp</button>}
       </div>
@@ -214,21 +215,22 @@ function InspectionDetail(props: { id: string; projects: readonly InspectionProj
         </div>
       </details>
       {canFix && inspection.status === "open" && <p className="list-notice is-warn">Bạn là người khắc phục: với mỗi lỗi chụp ảnh sau khi sửa (khoanh được), ghi Comment; ngày hoàn thành mặc định hôm nay. Xong hết thì bấm “Báo đã khắc phục xong”.</p>}
-      {inspection.items.map((item, index) => <ItemCard key={item.id} inspection={inspection} item={item} index={index} urls={urls} canEdit={canEdit} canFix={canFix} viewer={viewer} onSaved={() => void load()} onRemoved={() => void load()} setNotice={setNotice} />)}
-      {Array.from({ length: adding }, (_, index) => <ItemCard key={`new-${index}`} inspection={inspection} item={null} index={inspection.items.length + index} urls={urls} canEdit={canEdit} canFix={false} viewer={viewer} onSaved={() => { setAdding(0); void load(); }} onRemoved={() => undefined} setNotice={setNotice} />)}
+      {inspection.items.map((item, index) => <ItemCard key={item.id} inspection={inspection} item={item} index={index} urls={urls} canEdit={canEdit} canFix={canFix} viewer={viewer} onSaved={() => { void load(); props.onChanged(); }} onRemoved={() => { void load(); props.onChanged(); }} setNotice={setNotice} />)}
+      {Array.from({ length: adding }, (_, index) => <ItemCard key={`new-${index}`} inspection={inspection} item={null} index={inspection.items.length + index} urls={urls} canEdit={canEdit} canFix={false} viewer={viewer} onSaved={() => { setAdding(0); void load(); props.onChanged(); }} onRemoved={() => undefined} setNotice={setNotice} />)}
       {canEdit && inspection.status !== "fixed" && <button type="button" className="button" onClick={() => setAdding((value) => value + 1)}><Plus size={15} aria-hidden="true" /> Thêm lỗi</button>}
     </section>
   );
 }
 
 /** Lập báo cáo mới: chọn dự án → người nhận mặc định là trưởng dự án (PM). */
-function NewInspection(props: { projects: readonly InspectionProject[]; lockedProjectId?: string | undefined; onCreated: (id: string) => void; onCancel: () => void; setNotice: Notify }) {
+function NewInspection(props: { projects: readonly InspectionProject[]; existing: readonly Inspection[]; onOpen: (id: string) => void; lockedProjectId?: string | undefined; onCreated: (id: string) => void; onCancel: () => void; setNotice: Notify }) {
   const creatable = props.projects.filter((item) => item.canCreate);
   const [projectId, setProjectId] = useState(props.lockedProjectId ?? creatable[0]?.projectId ?? "");
   const [checkDate, setCheckDate] = useState(() => todayVN(systemClock));
   const [cc, setCc] = useState("");
   const [busy, setBusy] = useState(false);
   const project = props.projects.find((item) => item.projectId === projectId) ?? null;
+  const same = props.existing.find((item) => item.projectId === projectId && item.checkDate.slice(0, 7) === checkDate.slice(0, 7));
   return (
     <div className="mr-form">
       <div className="bs-head">
@@ -237,16 +239,17 @@ function NewInspection(props: { projects: readonly InspectionProject[]; lockedPr
         <p className="field"><span>Giao cho ({project?.assigneeIsCommander || (project && project.pmEmployeeId && !project.assigneeEmployeeId) ? "chỉ huy trưởng" : "trưởng dự án"})</span><b>{project?.assigneeName || <span className="warn-text">{project?.pmEmployeeId ? "Dự án chưa có chỉ huy trưởng (thêm ở Org Chart & Members)" : "Dự án chưa có PM"}</span>}</b></p>
         <label className="field"><span>CC</span><input value={cc} placeholder="vd MR. AI & MR. DAN" onChange={(event) => setCc(event.target.value)} /></label>
       </div>
+      {same && <p className="list-notice is-warn">Tháng {checkDate.slice(5, 7)}/{checkDate.slice(0, 4)} dự án này đã có báo cáo <b>{same.number}</b>. Mỗi tháng chỉ một báo cáo: mở báo cáo đó để thêm hoặc sửa lỗi.</p>}
       <div className="button-row">
         <button type="button" className="button" onClick={props.onCancel}>Hủy</button>
-        <button type="button" className="button primary" disabled={busy || !project?.assigneeEmployeeId} onClick={() => { if (!project) return; setBusy(true); void api.createInspection({ projectId, checkDate, attentionEmployeeId: project.assigneeEmployeeId, attentionName: project.assigneeName, cc }).then(props.onCreated, (error: unknown) => { props.setNotice(error instanceof Error ? error.message : "Không tạo được.", "error"); setBusy(false); }); }}><Plus size={15} aria-hidden="true" /> Tạo báo cáo, thêm lỗi</button>
+        {same ? <button type="button" className="button primary" onClick={() => props.onOpen(same.id)}>Mở {same.number}</button> : <button type="button" className="button primary" disabled={busy || !project?.assigneeEmployeeId} onClick={() => { if (!project) return; setBusy(true); void api.createInspection({ projectId, checkDate, attentionEmployeeId: project.assigneeEmployeeId, attentionName: project.assigneeName, cc }).then(props.onCreated, (error: unknown) => { props.setNotice(error instanceof Error ? error.message : "Không tạo được.", "error"); setBusy(false); }); }}><Plus size={15} aria-hidden="true" /> Tạo báo cáo, thêm lỗi</button>}
       </div>
     </div>
   );
 }
 
 /** Tab Báo cáo công trình: danh sách theo dự án / tình trạng, lập mới (người được Sếp / Admin chỉ định), mở chi tiết. */
-export function SiteInspections(props: { viewer: InspectionViewer; openId: string | null; onOpen: (id: string | null) => void; setNotice: Notify; /** Chỉ một dự án (tab Monthly Report trong dự án). */ projectId?: string }) {
+export function SiteInspections(props: { viewer: InspectionViewer; openId: string | null; onOpen: (id: string | null) => void; onSaved?: () => void; setNotice: Notify; /** Chỉ một dự án (tab Monthly Report trong dự án). */ projectId?: string }) {
   const { setNotice } = props;
   const [list, setList] = useState<Inspection[] | null>(null);
   const [projects, setProjects] = useState<InspectionProject[]>([]);
@@ -263,18 +266,21 @@ export function SiteInspections(props: { viewer: InspectionViewer; openId: strin
     return () => { active = false; };
   }, [refresh, setNotice, props.projectId]);
   const byProject = useMemo(() => new Map(projects.map((item) => [item.projectId, item])), [projects]);
-  if (props.openId) return <InspectionDetail id={props.openId} projects={projects} viewer={props.viewer} onBack={() => { props.onOpen(null); setRefresh((value) => value + 1); }} onChanged={() => setRefresh((value) => value + 1)} setNotice={setNotice} />;
+  if (props.openId) return <InspectionDetail id={props.openId} projects={projects} viewer={props.viewer} onBack={() => { props.onOpen(null); setRefresh((value) => value + 1); }} onChanged={() => { setRefresh((value) => value + 1); props.onSaved?.(); }} setNotice={setNotice} />;
   if (!list) return <SkeletonTable rows={5} />;
+  const month = todayVN(systemClock).slice(0, 7);
+  const thisMonth = props.projectId ? list.find((item) => item.checkDate.slice(0, 7) === month) : undefined;
   const shown = list.filter((item) => (!projectFilter || item.projectId === projectFilter) && (!status || item.status === status));
   const mine = list.filter((item) => item.status === "open" && props.viewer.employeeId && item.attentionEmployeeId === props.viewer.employeeId).length;
   return (
     <section className="panel pj-section">
       <div className="pj-section-head">
         <h2>Báo cáo công trình <small className="muted">(QHSE PHOTO REPORT)</small></h2>
-        {canCreate && !creating && (props.projectId ? byProject.get(props.projectId)?.canCreate : projects.some((item) => item.canCreate)) && <button type="button" className="button primary" onClick={() => setCreating(true)}><Plus size={15} aria-hidden="true" /> Báo cáo mới</button>}
+        {canCreate && !creating && (props.projectId ? byProject.get(props.projectId)?.canCreate : projects.some((item) => item.canCreate)) && <button type="button" className="button primary" onClick={() => setCreating(true)}><Plus size={15} aria-hidden="true" /> {thisMonth ? "Báo cáo tháng khác" : "Lập báo cáo tháng này"}</button>}
+        {thisMonth && !creating && <button type="button" className="button primary" onClick={() => props.onOpen(thisMonth.id)}>Mở báo cáo tháng này để thêm / sửa</button>}
       </div>
       <p className="muted">Sếp kiểm tra công trường chụp lỗi, khoanh điểm cần sửa, ghi vấn đề, cách giải quyết, hạn hoàn thiện; báo cáo giao cho trưởng dự án. Trưởng dự án nhận thông báo, sửa xong chụp ảnh sau, ghi comment, ngày hoàn thành.{mine ? <> <b className="warn-text">Có {mine} báo cáo chờ bạn khắc phục.</b></> : null}</p>
-      {creating && <NewInspection projects={projects} lockedProjectId={props.projectId} onCancel={() => setCreating(false)} onCreated={(id) => { setCreating(false); props.onOpen(id); }} setNotice={setNotice} />}
+      {creating && <NewInspection projects={projects} existing={list} onOpen={(id) => { setCreating(false); props.onOpen(id); }} lockedProjectId={props.projectId} onCancel={() => setCreating(false)} onCreated={(id) => { setCreating(false); props.onSaved?.(); props.onOpen(id); }} setNotice={setNotice} />}
       <div className="pj-toolbar">
         {!props.projectId && <select aria-label="Dự án" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}><option value="">Mọi dự án</option>{projects.map((item) => <option key={item.projectId} value={item.projectId}>{item.code} · {item.name}</option>)}</select>}
         <select aria-label="Tình trạng" value={status} onChange={(event) => setStatus(event.target.value as typeof status)}><option value="">Mọi tình trạng</option>{(Object.keys(INSPECTION_STATUS_LABELS) as Inspection["status"][]).map((key) => <option key={key} value={key}>{INSPECTION_STATUS_LABELS[key]}</option>)}</select>

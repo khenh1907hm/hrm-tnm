@@ -57,20 +57,41 @@ export async function logoImage(url: string): Promise<{ bytes: Uint8Array; width
   return { bytes: new Uint8Array(await png.arrayBuffer()), width: canvas.width, height: canvas.height };
 }
 
+/** Nhà thầu / đối tác đã khai ở FORM Báo cáo (bảng partners, ảnh dạng data URL) chưa có trong thư viện logo. */
+async function listPartnerLogos(): Promise<{ id: string; name: string; image: string }[]> {
+  const { data, error } = await client().from("partners").select("id, name, image").order("name");
+  if (error) return [];
+  return ((data ?? []) as Row[]).map((row) => ({ id: String(row.id), name: String(row.name ?? ""), image: String(row.image ?? "") })).filter((row) => row.name && row.image.startsWith("data:image/"));
+}
+
 /** Chọn logo trong thư viện (bấm vào ô logo) hoặc tải logo mới. value null = không chèn logo. */
 export function LogoPicker(props: { value: string | null; onChange: (id: string | null) => void; disabled?: boolean; onError: (message: string) => void }) {
   const { onError } = props;
   const [logos, setLogos] = useState<CompanyLogo[] | null>(null);
   const [name, setName] = useState("");
+  const [partners, setPartners] = useState<{ id: string; name: string; image: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [me, setMe] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     void listLogos().then((list) => { if (active) setLogos(list); }, (error: unknown) => { if (active) { setLogos([]); onError(error instanceof Error ? error.message : "Không tải được thư viện logo."); } });
+    void listPartnerLogos().then((list) => { if (active) setPartners(list); }, () => undefined);
     void getSupabaseClient()?.auth.getUser().then(({ data }) => { if (active) setMe(data.user?.id ?? null); });
     return () => { active = false; };
   }, [onError]);
+  const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase("vi") === b.trim().toLocaleLowerCase("vi");
+  const extra = logos ? partners.filter((partner) => !logos.some((logo) => sameName(logo.name, partner.name))) : [];
+  /** Bấm một đối tác: chép logo vào thư viện rồi chọn. */
+  const pickPartner = async (partner: { name: string; image: string }) => {
+    setBusy(true);
+    try {
+      const blob = await (await fetch(partner.image)).blob();
+      const logo = await uploadLogo(partner.name, new File([blob], partner.name, { type: blob.type }));
+      setLogos((list) => [...(list ?? []), logo].sort((a, b) => a.name.localeCompare(b.name, "vi")));
+      props.onChange(logo.id);
+    } catch (error) { onError(error instanceof Error ? error.message : "Không dùng được logo đối tác."); } finally { setBusy(false); }
+  };
   const upload = async (file: File) => {
     const label = name.trim() || file.name.replace(/\.[^.]+$/, "");
     setBusy(true);
@@ -97,6 +118,13 @@ export function LogoPicker(props: { value: string | null; onChange: (id: string 
               void deleteLogo(logo).then(() => setLogos((list) => (list ?? []).filter((item) => item.id !== logo.id)), (error: unknown) => onError(error instanceof Error ? error.message : "Không xóa được."));
             }}><Trash2 size={13} aria-hidden="true" /></button>}
           </span>
+        ))}
+        {extra.map((partner) => (
+          <button key={partner.id} type="button" role="radio" aria-checked={false} className="logo-tile" disabled={props.disabled || busy} title={`${partner.name} (đối tác ở FORM Báo cáo)`} onClick={() => void pickPartner(partner)}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- ảnh data URL của đối tác */}
+            <img src={partner.image} alt={partner.name} />
+            <small>{partner.name}</small>
+          </button>
         ))}
         {logos === null && <small className="muted">Đang tải thư viện logo…</small>}
       </div>

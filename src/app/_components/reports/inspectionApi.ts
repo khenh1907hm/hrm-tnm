@@ -16,6 +16,7 @@ function client() {
 const fail = (error: { message: string } | null) => {
   if (!error) return;
   const known: Record<string, string> = {
+    site_inspections_project_month_key: "Tháng này dự án đã có báo cáo công trình. Mở báo cáo đó để thêm / sửa.",
     FORBIDDEN: "Bạn không có quyền với báo cáo này.", INSPECTION_NO_ITEMS: "Chưa có lỗi nào trong báo cáo.", INSPECTION_NO_ASSIGNEE: "Chưa chọn người khắc phục (trưởng dự án).",
     INSPECTION_ITEMS_NOT_FIXED: "Còn lỗi chưa có ảnh sau / ngày hoàn thành.", INSPECTION_NOT_DRAFT: "Báo cáo đã gửi.",
   };

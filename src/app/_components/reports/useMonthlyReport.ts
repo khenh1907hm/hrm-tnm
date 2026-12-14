@@ -29,7 +29,7 @@ const message = (error: unknown, fallback: string) => (error instanceof Error &&
 export type Loaded = {
   key: string; canEdit: boolean; profileSaved: boolean; saved: boolean; previous: MonthlyReport | null;
   manpower: ManpowerChart | null; manpowerPrev: ManpowerChart | null; actual: Record<number, number>;
-  orgChart: OrgChart | null; toolChecks: ToolCheck[]; inspections: Inspection[]; pmName: string;
+  orgChart: OrgChart | null; toolChecks: ToolCheck[]; inspections: Inspection[]; inspectionMonths: string[]; pmName: string;
 };
 
 /** Các mục của trang Báo cáo hằng tháng có trạng thái "đã có" theo dự án + tháng đang chọn. */
@@ -99,6 +99,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       setLoaded({
         key: now, canEdit: canEditValue, profileSaved: profileValue.saved, saved: Boolean(saved), previous, manpower, manpowerPrev, actual, orgChart,
         toolChecks: checks, inspections: inspections.filter((item) => item.status !== "draft" && item.checkDate.slice(0, 7) === prev).sort((a, b) => a.checkDate.localeCompare(b.checkDate)),
+        inspectionMonths: inspections.map((item) => item.checkDate.slice(0, 7)),
         pmName: pm?.name ?? "",
       });
       setProfile(profileValue.profile);
@@ -215,11 +216,18 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     site: ready.inspections.length > 0, tools: prevChecks.length > 0, manpower: Boolean(ready.manpower?.areas.length),
     ...parts, monthly: Boolean(report?.confirmed) && !isDirty,
   } : null;
+  // Màu tab: phần đã lưu dữ liệu (tháng báo cáo hoặc tháng trước) thì xanh; bảng tổng hợp vẫn dùng "done" để báo còn thiếu.
+  const saved: Record<Part, boolean> | null = ready && done ? {
+    ...done,
+    profile: ready.profileSaved,
+    site: ready.inspectionMonths.some((value) => value === month || value === P),
+    tools: ready.toolChecks.some((check) => [month, P].includes(check.date.slice(0, 7))),
+  } : null;
   const warnings = report && profile && canEdit ? reportWarnings(report, profile) : [];
 
   return {
     projects, project, projectId, month, P, mNo: monthNo(month), pNo: monthNo(P), ready, canEdit, profile, report, isDirty, busy, urls,
-    prevChecks, freshTools, done, warnings,
+    prevChecks, freshTools, done, saved, warnings,
     pickProject, pickMonth, editProfile, edit, upload, start, save, confirm, unconfirm, exportDeck, refresh,
   };
 }

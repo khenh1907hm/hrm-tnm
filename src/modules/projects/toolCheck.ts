@@ -36,6 +36,95 @@ export const missingCount = (check: ToolCheck) => check.rows.reduce((sum, r) => 
 /** Ảnh đã tải về (JPEG) kèm kích thước, theo đường dẫn trong bucket. */
 export type LoadedImage = { buffer: ArrayBuffer; width: number; height: number };
 
+/** Ảnh nhúng trong file nhập vào (chưa tải lên kho). */
+export type ImportedPhoto = { buffer: ArrayBuffer; extension: string };
+export type ImportedRow = Omit<ToolCheckRow, "photos"> & { images: Partial<Record<ItemKey, ImportedPhoto>> };
+export type ImportedCheck = { date: string | null; checkedBy: string; rows: ImportedRow[] };
+
+const cellString = (value: unknown): string => {
+  if (value === null || value === undefined) return "";
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (typeof value === "object") {
+    const record = value as Raw;
+    if (Array.isArray(record.richText)) return record.richText.map((part) => str((part as Raw).text)).join("").trim();
+    return cellString(record.result ?? record.text ?? null);
+  }
+  return String(value).trim();
+};
+const isoFrom = (text: string) => {
+  const vn = /(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/.exec(text);
+  if (vn) return `${vn[3]}-${vn[2]!.padStart(2, "0")}-${vn[1]!.padStart(2, "0")}`;
+  return /\d{4}-\d{2}-\d{2}/.exec(text)?.[0] ?? null;
+};
+
+/** Đọc file theo mẫu TOOL & MACHINE CHECK PHOTO REPORT (file đã xuất từ app, hoặc mẫu cùng cột), kèm ảnh nằm trong ô. */
+export async function parseToolCheckWorkbook(bytes: ArrayBuffer): Promise<ImportedCheck> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(bytes);
+  for (const ws of wb.worksheets) {
+    let header = 0, serialCol = 0, subconCol = 0, resultCol = 0, noteCol = 0, date: string | null = null, checkedBy = "";
+    for (let r = 1; r <= Math.min(ws.rowCount, 30) && !header; r += 1) {
+      ws.getRow(r).eachCell((cell, col) => {
+        const text = cellString(cell.value);
+        const by = /checked\s*by\s*:?\s*(.*)/i.exec(text);
+        if (by) checkedBy = by[1]!.trim() || cellString(ws.getCell(r, col + 1).value);
+        if (/checking\s*date|ngày kiểm tra/i.test(text)) date = isoFrom(text) ?? isoFrom(cellString(ws.getCell(r, col + 1).value));
+        if (/serial|mã thiết bị/i.test(text)) { header = r; serialCol = col; }
+      });
+    }
+    if (!header) continue;
+    const photoCols: Partial<Record<ItemKey, number>> = {};
+    let first = header + 1;
+    for (const r of [header, header + 1]) ws.getRow(r).eachCell((cell, col) => {
+      const text = cellString(cell.value).toLowerCase();
+      if (/sub\s*con|đội|thầu phụ/.test(text)) subconCol = col;
+      if (/result|kết quả/.test(text)) resultCol = col;
+      if (/remark|ghi chú/.test(text)) noteCol = col;
+      const key = /out\s*look|bên ngoài/.test(text) ? "outlook" : /earth|tiếp địa/.test(text) ? "earthing" : /resistance|cách điện/.test(text) ? "resistance" : /function|chạy thử/.test(text) ? "function" : null;
+      if (key) { photoCols[key] = col; if (r > header) first = r + 1; }
+    });
+    for (const key of ITEM_KEYS) photoCols[key] ??= serialCol + PHOTO_COL[key] - 2;
+
+    const images = new Map<string, ImportedPhoto>();
+    for (const placed of ws.getImages()) {
+      const media = wb.getImage(Number(placed.imageId));
+      if (!media?.buffer) continue;
+      const data = new Uint8Array(media.buffer as unknown as ArrayBuffer);
+      images.set(`${placed.range.tl.nativeRow + 1}:${placed.range.tl.nativeCol + 1}`, { buffer: data.slice().buffer, extension: media.extension });
+    }
+
+    const rows: ImportedRow[] = [];
+    for (let r = first; r <= ws.rowCount; r += 1) {
+      const serial = cellString(ws.getCell(r, serialCol).value);
+      if (/^total\b|^tổng/i.test(serial)) break;
+      if (!serial) continue;
+      const items = ITEM_KEYS.filter((key) => { const diagonal = ws.getCell(r, photoCols[key]!).border?.diagonal; return !(diagonal && (diagonal.up || diagonal.down)); });
+      const rowImages: Partial<Record<ItemKey, ImportedPhoto>> = {};
+      for (const key of items) { const image = images.get(`${r}:${photoCols[key]}`); if (image) rowImages[key] = image; }
+      rows.push({
+        serial, subcon: subconCol ? cellString(ws.getCell(r, subconCol).value) : "", typeName: "", items: items.length ? items : ["outlook"], images: rowImages,
+        result: resultCol && /ng|không đạt/i.test(cellString(ws.getCell(r, resultCol).value)) ? "NG" : "OK",
+        note: noteCol ? cellString(ws.getCell(r, noteCol).value) : "",
+      });
+    }
+    if (rows.length) return { date, checkedBy, rows };
+  }
+  throw new Error('Không đọc được file: cần bảng có cột "Serial/Code" và ít nhất một dụng cụ (dùng file xuất từ app làm mẫu).');
+}
+
+/** Gộp dòng nhập vào phiếu đã có của tháng: trùng Serial thì sửa (giữ ảnh cũ nếu file không có ảnh), Serial mới thì thêm. */
+export function mergeToolRows(current: readonly ToolCheckRow[], incoming: readonly ToolCheckRow[]): ToolCheckRow[] {
+  const key = (serial: string) => serial.trim().toLowerCase();
+  const out = [...current];
+  for (const row of incoming) {
+    const at = out.findIndex((item) => key(item.serial) === key(row.serial));
+    if (at < 0) { out.push(row); continue; }
+    const old = out[at]!;
+    out[at] = { ...row, subcon: row.subcon || old.subcon, typeName: row.typeName || old.typeName, note: row.note || old.note, photos: { ...old.photos, ...row.photos } };
+  }
+  return out;
+}
+
 const PHOTO_COL = { outlook: 4, earthing: 5, resistance: 6, function: 7 } as const satisfies Record<ItemKey, number>;
 const COL_WIDTH = [2, 22, 10, 34, 34, 34, 34, 10, 24];
 const ROW_PT = 150;

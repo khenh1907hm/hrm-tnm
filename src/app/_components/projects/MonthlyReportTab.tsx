@@ -16,6 +16,6 @@ export function MonthlyReportTab(props: TabProps & { section: MonthlySection }) 
   const { section, ...tabProps } = props;
   return (
     <MonthlyReportsPage actor={tabProps.actor} projectStore={tabProps.store} employees={tabProps.employees} setNotice={tabProps.setNotice}
-      projectId={tabProps.data.project.id} toolsSlot={<ToolChecksTab {...tabProps} />} {...(section === "tools" ? { initialTab: "tools" as const } : {})} />
+      projectId={tabProps.data.project.id} toolsSlot={(onSaved) => <ToolChecksTab {...tabProps} onSaved={onSaved} />} {...(section === "tools" ? { initialTab: "tools" as const } : {})} />
   );
 }
