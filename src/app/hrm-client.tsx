@@ -475,14 +475,25 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
     setExportInit(prepared.init);
   };
 
-  /** Xuất Excel toàn bộ thông tin các nhân sự đã chọn (mỗi người một dòng + sheet chứng chỉ). */
+  /** Cột "Dự án" của file xuất; không đọc được dự án thì để trống. */
+  const rosterProjects = async (ids: string[]): Promise<Record<string, string>> => {
+    if (!projectStore.ready) return {};
+    try {
+      const [members, projects] = await Promise.all([projectStore.store.listMembershipsFor(ids), projectStore.store.listProjects()]);
+      return Object.fromEntries(Object.entries(projectsByEmployee(members, projects, todayVN(systemClock))).map(([id, list]) => [id, list.map((project) => project.name).join(", ")]));
+    } catch { return {}; }
+  };
+
+  /** Xuất Excel các nhân sự đã chọn theo mẫu "Danh sách công nhân" của công ty. */
   const exportRoster = async () => {
     setRosterBusy(true);
     try {
       const result = await app.exports.employeeRoster(actor, { employeeIds: selectedIds });
       if (!result.ok) { setNotice(issueText(result.errors[0]?.code ?? "EXPORT_SELECTION_INVALID"), "error"); return; }
-      const [{ buildEmployeeRosterWorkbook }, { downloadXlsx }] = await Promise.all([import("../modules/exports/employeeRoster"), import("./_components/profileExport")]);
-      const bytes = await buildEmployeeRosterWorkbook(result.value);
+      const [{ buildEmployeeRosterWorkbook, ROSTER_TEMPLATE_URL }, { downloadXlsx }] = await Promise.all([import("../modules/exports/employeeRoster"), import("./_components/profileExport")]);
+      const response = await fetch(ROSTER_TEMPLATE_URL);
+      if (!response.ok) throw new Error("Không tải được mẫu danh sách nhân sự.");
+      const bytes = await buildEmployeeRosterWorkbook({ ...result.value, projects: await rosterProjects(selectedIds) }, new Uint8Array(await response.arrayBuffer()));
       downloadXlsx(bytes, `DanhSachNhanSu_${result.value.employees.length}nguoi_${result.value.today.replaceAll("-", "")}.xlsx`);
       setNotice(`Đã xuất Excel thông tin ${result.value.employees.length} nhân sự.`, "success");
     } catch (error) {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { fixedClock } from "../../lib/clock";
@@ -49,44 +50,30 @@ describe("buildEmployeeRosterWorkbook", () => {
     ],
   };
 
-  it("writes one row per employee with every profile field and a coloured column per certificate type", async () => {
-    const workbook = await read(await buildEmployeeRosterWorkbook(data));
-    const sheet = workbook.getWorksheet("Nhân sự")!;
-    const headers = (sheet.getRow(1).values as unknown[]).slice(1);
-    expect(headers).toEqual(["STT", "Mã NV", "Họ và tên", "Giới tính", "Ngày sinh", "Số CCCD", "Điện thoại", "Email", "Quê quán", "Nơi thường trú", "Địa chỉ hiện tại", "Chức danh", "Nhóm ATLĐ", "Ngày làm nghề", "Ngày vào TNM", "Tình trạng", "Ngày nghỉ việc", "Tình trạng chứng chỉ", "An toàn lao động", "Khám sức khỏe", "Chứng chỉ hàn"]);
-    const first = sheet.getRow(2);
-    expect(first.getCell(6).value).toBe("079090000001");
-    expect(first.getCell(6).numFmt).toBe("@");
-    expect((first.getCell(5).value as Date).toISOString().slice(0, 10)).toBe("1990-05-02");
-    expect(first.getCell(11).value).toBe("TP.HCM"); // không có địa chỉ hiện tại → lấy thường trú
-    expect(first.getCell(18).value).toBe("1 đã hết hạn; 1 sắp hết hạn");
-    expect(first.getCell(19).value).toBe("Nhóm 3 · Số ATLD-3 · HH 20/10/2026\nNhóm 1 · Số ATLD-1 · HH 01/05/2027");
-    expect((first.getCell(19).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFFFEDD5");
-    expect((first.getCell(20).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFFEE2E2");
-    expect(first.getCell(21).value).toBeNull();
+  const template = new Uint8Array(readFileSync("public/templates/DS_NHAN_SU.xlsx"));
+  const extra = [
+    certificate({ id: "i1", type: "ins", title: "Bao-Minh-BT", number: "AD01", issueDate: "2026-09-15", expiryDate: "2026-12-13" }),
+    certificate({ id: "c1", type: "custom-ctype-labor-contract", issueDate: "2026-10-01", expiryDate: null }),
+  ];
 
-    const second = sheet.getRow(3);
-    expect([second.getCell(11).value, second.getCell(13).value, second.getCell(16).value]).toEqual(["Đà Nẵng", "", "Đã nghỉ việc"]);
-    // CERT-14: đã nghỉ việc thì không bắt buộc chứng chỉ
-    expect(second.getCell(18).value).toBe("Không bắt buộc (không còn hoạt động)");
-    expect((second.getCell(21).fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFDCFCE7");
-
-    const third = sheet.getRow(4);
-    expect(third.getCell(16).value).toBe("Đã lưu trữ");
-    // CERT-14: đã lưu trữ thì không báo thiếu
-    expect(third.getCell(18).value).toBe("Không bắt buộc (không còn hoạt động)");
-    expect(third.getCell(19).value).toBeNull();
-    expect(sheet.getRow(5).getCell(18).value).toBe("1 sắp hết hạn");
-    expect(sheet.autoFilter).toBeTruthy();
+  it("fills the company roster form: working people and people who left on separate sheets", async () => {
+    const workbook = await read(await buildEmployeeRosterWorkbook({ ...data, certificates: [...data.certificates, ...extra], projects: { e1: "Công trình A" } }, template));
+    const sheet = workbook.getWorksheet("DS- dang lam viec")!;
+    expect(sheet.getCell("F6").value).toBe("DANH SÁCH CÔNG NHÂN - THIÊN NHẬT MINH");
+    const row = sheet.getRow(12);
+    expect(["C", "D", "F", "G", "H", "I", "J", "Q", "R", "S", "U", "AC", "AI"].map((column) => row.getCell(column).value))
+      .toEqual(["Active", "TNM001", 1, "Nguyễn Văn A", "02/05/1990", 36, "079090000001", "KXDTH", "Bao-Minh-BT", "AD01", 3, expect.any(Date), "Công trình A"]);
+    expect(row.getCell("Z").value).toBeInstanceOf(Date);
+    expect(sheet.getCell("G13").value).toBe("Nguyễn Văn A");
+    expect(sheet.getCell("D13").value).toBe("TNM004");
+    const off = workbook.getWorksheet("DS - OFF")!;
+    expect([off.getCell("C12").value, off.getCell("D12").value, off.getCell("D13").value]).toEqual(["Block", "TNM002", "TNM003"]);
+    expect(sheet.pageSetup.printArea).toBe("D1:AJ23");
   });
 
-  it("lists every current certificate on the second sheet", async () => {
-    const workbook = await read(await buildEmployeeRosterWorkbook(data));
-    const detail = workbook.getWorksheet("Chứng chỉ")!;
-    expect(detail.rowCount).toBe(7);
-    const health = detail.getRow(4);
-    expect([health.getCell(3).value, health.getCell(6).value, health.getCell(8).value, health.getCell(9).value, health.getCell(10).value]).toEqual(["Khám sức khỏe", null, -11, "Đã hết hạn", 2]);
-    expect(detail.getRow(6).getCell(3).value).toBe("legacy");
+  it("keeps no personal data inside the published template", async () => {
+    const workbook = await read(template);
+    for (const sheet of workbook.worksheets) expect(sheet.rowCount).toBeLessThanOrEqual(12);
   });
 });
 
