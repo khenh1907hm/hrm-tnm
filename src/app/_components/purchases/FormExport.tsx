@@ -2,11 +2,13 @@
 import { useState } from "react";
 import { FileDown, FileSpreadsheet, Files, Printer } from "lucide-react";
 import { getSupabaseClient } from "../../../lib/supabase/client";
+import type { ApprovalRole } from "../../../modules/purchases/approval";
 import type { SignImage } from "../../../modules/procurement-forms/forms";
 import { FORM_TITLES, type FormCode } from "../../../modules/procurement-forms/titles";
 import type { Notify } from "../Toast";
 import { errorMessage } from "../projects/projectShared";
-import { purchaseFiles } from "./purchaseFiles";
+import type { MergePart } from "../../../modules/exports/pdf/mergeProfilePdf";
+import { purchaseFiles, type Attachment, type AttachmentApi } from "./purchaseFiles";
 
 export type FormsModule = typeof import("../../../modules/procurement-forms/forms");
 
@@ -60,6 +62,15 @@ async function loadSignatures(stepIds: readonly string[]): Promise<Map<string, S
   }
   return map;
 }
+/** Gắn ô ký theo phòng ban của người ký vào các bước. */
+export async function withSignBoxes<T extends { id: string }>(steps: readonly T[]): Promise<(T & { box?: ApprovalRole | undefined })[]> {
+  const client = getSupabaseClient();
+  if (!client || !steps.length) return [...steps];
+  const { data, error } = await client.rpc("approval_step_departments", { p_ids: steps.map((step) => step.id) });
+  if (error) throw new Error("Không lấy được phòng ban của người ký, thử lại.");
+  const boxes = new Map(((data ?? []) as { step_id: string; department: ApprovalRole | null }[]).map((row) => [String(row.step_id), row.department]));
+  return steps.map((step) => ({ ...step, box: boxes.get(step.id) ?? undefined }));
+}
 /** Điền mẫu với ô ký theo cách xuất: bản điện tử có chữ ký (hoặc tên thay chữ ký), bản in để trống chỗ ký tay. */
 async function withSigns<T>(forms: FormsModule, print: boolean, work: () => Promise<T>): Promise<T> {
   forms.setSignContext({ print, load: loadSignatures });
@@ -72,7 +83,7 @@ const safeName = (text: string) => text.normalize("NFC").replace(/[\\/:*?"<>|]+/
  * Hai nút "Excel <tên biểu mẫu>" và "PDF": điền dữ liệu đang xem vào đúng mẫu công ty rồi tải về.
  * PDF chuyển từ chính file Excel đó trên máy chủ (cần máy chuyển PDF đã cài; chưa có thì báo rõ).
  */
-export function FormExportButtons(props: { code: FormCode; fileBase: string; build: (forms: FormsModule, template: ArrayBuffer | null) => Promise<Uint8Array>; setNotice: Notify; compact?: boolean }) {
+export function FormExportButtons(props: { code: FormCode; fileBase: string; build: (forms: FormsModule, template: ArrayBuffer | null) => Promise<Uint8Array>; setNotice: Notify; compact?: boolean; attachments?: (() => Promise<{ api: AttachmentApi; items: Attachment[] }>) | undefined }) {
   const [busy, setBusy] = useState<"xlsx" | "pdf" | "print" | null>(null);
   const run = async (format: "xlsx" | "pdf" | "print") => {
     setBusy(format);
@@ -84,7 +95,17 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
       if (format === "xlsx") downloadBytes(bytes, `${name}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       else {
         const { convertXlsxToPdf } = await import("../profileExport");
-        downloadBytes(await convertXlsxToPdf(bytes), `${name}.pdf`, "application/pdf");
+        let pdf = await convertXlsxToPdf(bytes);
+        const attached = await props.attachments?.();
+        if (attached?.items.length) {
+          const { parts, skipped } = await attachmentParts(attached.api, attached.items, convertXlsxToPdf);
+          const { mergeProfilePdf } = await import("../../../modules/exports/pdf/mergeProfilePdf");
+          const merged = await mergeProfilePdf(pdf, parts);
+          pdf = merged.bytes;
+          const warnings = [...merged.warnings, ...skipped];
+          if (warnings.length) props.setNotice(`Đã tạo PDF (${merged.pageCount} trang). ${warnings.join("; ")}.`, "warning");
+        }
+        downloadBytes(pdf, `${name}.pdf`, "application/pdf");
       }
     } catch (error) {
       props.setNotice(error instanceof Error && !/^[A-Z][A-Z0-9_]+$/.test(error.message) ? error.message : errorMessage(error), "error");
@@ -106,6 +127,22 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
 }
 
 const extOf = (name: string) => name.toLowerCase().split(".").pop() ?? "";
+
+/** Tệp đính kèm → phần ghép sau phiếu: PDF, ảnh giữ nguyên; Excel chuyển sang PDF; loại khác báo lại. */
+async function attachmentParts(api: AttachmentApi, items: readonly Attachment[], toPdf: (bytes: Uint8Array) => Promise<Uint8Array>): Promise<{ parts: MergePart[]; skipped: string[] }> {
+  const parts: MergePart[] = [], skipped: string[] = [];
+  for (const item of items) {
+    const ext = extOf(item.fileName), title = item.fileName;
+    if (!["pdf", "jpg", "jpeg", "png", "xlsx"].includes(ext)) { skipped.push(`${title}: không phải PDF / ảnh / Excel, chưa gộp được`); continue; }
+    try {
+      const bytes = await api.download(item);
+      if (ext === "pdf") parts.push({ title, kind: "pdf", bytes });
+      else if (ext === "xlsx") parts.push({ title, kind: "pdf", bytes: await toPdf(bytes) });
+      else parts.push({ title, kind: "image", bytes, extension: ext === "png" ? "png" : "jpeg" });
+    } catch { skipped.push(`${title}: không tải hoặc chuyển được, chưa gộp`); }
+  }
+  return { parts, skipped };
+}
 
 /**
  * Một file PDF gửi NCC ở bước PO: trang PO (P-CC-08) + file PDF Điều khoản & Điều kiện của công ty (PO's condition, giữ nguyên trang)

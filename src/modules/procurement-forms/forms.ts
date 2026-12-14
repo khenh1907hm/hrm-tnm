@@ -26,7 +26,11 @@ export type ProjectInfo = { code: string; name: string; site?: string; plannedSt
  * ghi tên thay chữ ký); `printed` = bản in để ký tay (để trống chỗ ký, chỉ ghi họ tên ở dưới). Không có cả hai: ghi tên như trước.
  */
 export type SignImage = { bytes: Uint8Array; width: number; height: number; extension: "png" | "jpeg" };
-export type SignStep = Pick<ApprovalStep, "role" | "result" | "signerName" | "actedAt" | "targetDate"> & { id?: string; signature?: SignImage | null; printed?: boolean };
+export type SignStep = Pick<ApprovalStep, "role" | "result" | "signerName" | "actedAt" | "targetDate"> & { id?: string; signature?: SignImage | null; printed?: boolean;
+  /** Ô ký theo phòng ban của người ký, khi khác vai trò của bước. */
+  box?: ApprovalRole | undefined;
+  /** Ảnh chữ ký của những người ký chung một ô. */
+  signatures?: SignImage[] };
 
 /** Cách xuất ô ký của lần xuất đang chạy: bản điện tử (lấy chữ ký trong hồ sơ) hoặc bản in (để trống chỗ ký). */
 export type SignContext = { print: boolean; load: (stepIds: readonly string[]) => Promise<Map<string, SignImage>> };
@@ -68,6 +72,11 @@ async function open(template: ArrayBuffer | Uint8Array) {
 async function finish(workbook: ExcelJS.Workbook): Promise<Uint8Array> {
   workbook.creator = "Quản trị Online TNM";
   for (const sheet of workbook.worksheets) {
+    // Bỏ nền vàng đánh dấu ô nhập liệu của mẫu
+    sheet.eachRow({ includeEmpty: true }, (row) => row.eachCell({ includeEmpty: true }, (cell) => {
+      const fill = cell.fill;
+      if (fill?.type === "pattern" && fill.fgColor?.argb === "FFFFFF00") cell.style = { ...cell.style, fill: { type: "pattern", pattern: "none" } };
+    }));
     // Bỏ kết quả công thức còn lưu từ số mẫu để Excel / LibreOffice tính lại theo số mới
     sheet.eachRow({ includeEmpty: false }, (row) => row.eachCell({ includeEmpty: false }, (cell) => {
       const value = cell.value;
@@ -126,7 +135,8 @@ export const stepOf = (steps: readonly SignStep[], role: ApprovalRole): SignStep
   if (!signed.length) return list.find((step) => step.result === "pending") ?? list[0];
   const last = [...signed].sort((a, b) => String(a.actedAt).localeCompare(String(b.actedAt))).at(-1)!;
   // Đã có người ký thì in tên những người đã ký (kể cả khi cấp sau chưa ký)
-  return { ...last, signerName: signed.map((step) => step.signerName).filter(Boolean).join(", ") };
+  const signatures = signed.flatMap((step) => step.signature ? [step.signature] : []);
+  return { ...last, signerName: signed.map((step) => step.signerName).filter(Boolean).join(", "), ...(signatures.length ? { signature: signatures[0], signatures } : {}) };
 };
 /** Khung (ô gộp) chứa một ô; ô không gộp thì chính nó. */
 function boxOf(sheet: ExcelJS.Worksheet, address: string): { top: number; left: number; bottom: number; right: number } {
@@ -201,16 +211,21 @@ function writeSign(sheet: ExcelJS.Worksheet, address: string, step: SignStep | u
   cell.alignment = { ...cell.alignment, wrapText: true, vertical: "bottom", horizontal: "center" };
   // Chỗ cho ảnh chữ ký phía trên họ tên
   ensureHeight(sheet, box, belowH + 46);
-  const widths = (index: number) => colPx(sheet, index);
-  const heights = (index: number) => rowPx(sheet, index);
   let boxH = 0;
-  for (let row = box.top; row <= box.bottom; row += 1) boxH += heights(row);
-  const areaW = boxW * 0.9, areaH = Math.max(12, boxH - belowH - 2);
-  const scale = Math.min(areaW / step.signature.width, areaH / step.signature.height);
-  const width = Math.max(1, Math.round(step.signature.width * scale)), height = Math.max(1, Math.round(step.signature.height * scale));
-  const image = sheet.workbook.addImage({ buffer: step.signature.bytes.slice().buffer as ArrayBuffer, extension: step.signature.extension });
+  for (let row = box.top; row <= box.bottom; row += 1) boxH += rowPx(sheet, row);
+  // Nhiều người ký chung ô: chữ ký xếp cạnh nhau
+  const images = step.signatures?.length ? step.signatures : [step.signature];
+  const slot = boxW / images.length;
+  images.forEach((signature, index) => placeSignature(sheet, signature, box, { left: slot * index, width: slot, height: boxH - belowH - 2 }));
+}
+
+function placeSignature(sheet: ExcelJS.Worksheet, signature: SignImage, box: { top: number; left: number; bottom: number; right: number }, area: { left: number; width: number; height: number }) {
+  const areaH = Math.max(12, area.height);
+  const scale = Math.min((area.width * 0.9) / signature.width, areaH / signature.height);
+  const width = Math.max(1, Math.round(signature.width * scale)), height = Math.max(1, Math.round(signature.height * scale));
+  const image = sheet.workbook.addImage({ buffer: signature.bytes.slice().buffer as ArrayBuffer, extension: signature.extension });
   sheet.addImage(image, {
-    tl: { col: anchorAt(box.left, box.right, (boxW - width) / 2, widths), row: anchorAt(box.top, box.bottom, Math.max(2, (areaH - height) / 2), heights) } as ExcelJS.Anchor,
+    tl: { col: anchorAt(box.left, box.right, area.left + (area.width - width) / 2, (index) => colPx(sheet, index)), row: anchorAt(box.top, box.bottom, Math.max(2, (areaH - height) / 2), (index) => rowPx(sheet, index)) } as ExcelJS.Anchor,
     ext: { width, height }, editAs: "oneCell",
   });
 }
@@ -510,7 +525,8 @@ function splitLines(text: string, width: number, count: number): string[] {
 }
 
 export async function fillContract(template: ArrayBuffer | Uint8Array, input: ContractFormInput): Promise<Uint8Array> {
-  input = { ...input, steps: await prepareSteps(input.steps) };
+  // Ô ký theo người ký; bước Lập phiếu và bước Lãnh đạo giữ nguyên ô
+  input = { ...input, steps: (await prepareSteps(input.steps)).map((step) => step.box && step.role !== "pic" && step.role !== "leader" ? { ...step, role: step.box } : step) };
   const { workbook, sheet: ws } = await open(template);
   const { contract, project } = input;
   const attach = contract.attachments;
@@ -553,12 +569,20 @@ export async function fillContract(template: ArrayBuffer | Uint8Array, input: Co
   for (const [role, col] of boxes) {
     merge(ws, `${col}6:${String.fromCharCode(col.charCodeAt(0) + 1)}9`);
     const step = stepOf(input.steps, role);
-    if (step?.result === "signed" || step?.result === "returned") writeSign(ws, `${col}6`, step, { withTime: false, size: 8 });
+    if (step?.result === "signed" || step?.result === "returned") writeSign(ws, `${col}6`, { ...step, signerName: step.signerName.split(", ").join("\n") }, { withTime: false, size: step.signerName.includes(", ") ? 7 : 8 });
     else ws.getCell(`${col}6`).value = null;
     const time = ws.getCell(`${col}10`);
     time.value = step?.result === "signed" && step.actedAt ? vnDateTime(step.actedAt).replace(/\/(\d{2})(\d{2}) /, "/$2 ") : null;
     time.font = { ...time.font, size: 7 };
     time.alignment = { horizontal: "center", vertical: "middle", shrinkToFit: true };
+    // Gộp ô làm mất viền phải / viền đáy của khung: kẻ lại
+    const left = col.charCodeAt(0);
+    for (let row = 6; row <= 9; row += 1) {
+      for (const [code, side] of [[left, "left"], [left + 1, "right"]] as const) {
+        const cell = ws.getCell(`${String.fromCharCode(code)}${row}`);
+        cell.style = { ...cell.style, border: { [side]: { style: "thin" }, ...(row === 9 ? { bottom: { style: "thin" } } : {}) } };
+      }
+    }
   }
   return finish(workbook);
 }

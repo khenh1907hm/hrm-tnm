@@ -155,6 +155,23 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
   });
 });
 
+describe("ô ký Confirm Contract", () => {
+  it("PRC_78 xếp ô theo phòng ban người ký: đầu vào vào KT, hai kỹ sư chung ô Kỹ thuật; đủ viền, không nền vàng", async () => {
+    const contract: ProjectContract = {
+      id: "c1", projectId: "p1", revision: 1, status: "approved", confirmation: "confirmed", issuedOn: "2026-12-14", description: "Demo", quoteNo: "", quoteDate: null, quoteValue: 0, confirmedValue: 1, customerDocNo: "", customerDocDate: null,
+      paymentTerms: "", customerName: "A", ownerName: "", startOn: null, endOn: null, attachments: noContractAttachments(), note: "", createdAt: "2026-12-14T01:00:00Z", submittedAt: null, approvedAt: null,
+    };
+    const book = await reopen(await fillContract(template("P-COST-01"), { contract, project, steps: [
+      { ...signed("technical", "Trịnh Đăng Hòa"), box: "accounting" }, { ...signed("material", "Kiên"), box: "technical" }, { ...signed("material", "Thi"), box: "technical" },
+    ] }));
+    expect([cell(book, "N6"), cell(book, "R6")]).toEqual(["Trịnh Đăng Hòa", null]);
+    expect(String(cell(book, "T6"))).toBe("Kiên\nThi");
+    const sheet = book.worksheets[0]!;
+    expect(sheet.getCell("W7").border?.right?.style).toBe("thin");
+    expect(JSON.stringify(sheet.getCell("F12").fill)).not.toContain("FFFFFF00");
+  });
+});
+
 describe("chữ ký trên phiếu xuất ra", () => {
   // PNG 1x1 hợp lệ, khai kích thước như ảnh chữ ký thật
   const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
