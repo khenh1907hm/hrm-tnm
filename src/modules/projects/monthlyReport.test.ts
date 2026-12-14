@@ -5,8 +5,7 @@ import { newArea, type ManpowerChart } from "./manpowerChart";
 import { buildMonthlyDeck, monthlyDeckFileName, type DeckImage } from "./monthlyDeck";
 import {
   batteryRatio, emptyProfile, emptyReport, equipmentOn, newToolsIn, nextMonth, parseProfile, parseReport, percentText,
-  planFromManpower, previousMonth, progressFromManpower, projectPeriod, reportFromPrevious, reportWarnings, partsDone,
-} from "./monthlyReport";
+  planFromManpower, previousMonth, progressFromManpower, projectPeriod, reportFromPrevious, reportWarnings, partsDone, fillFromManpower } from "./monthlyReport";
 import type { ToolCheck } from "./toolCheck";
 
 let seq = 0;
@@ -128,5 +127,24 @@ describe("thời gian công trình lấy từ dự án", () => {
     expect(projectPeriod({ plannedStart: "2026-10-01", plannedEnd: "2027-04-30", actualStart: null, actualEnd: null })).toEqual({ start: "10/2026", end: "4/2027" });
     expect(projectPeriod({ plannedStart: "2026-10-01", plannedEnd: "2027-04-30", actualStart: "2026-11-03", actualEnd: "2027-05-20" })).toEqual({ start: "11/2026", end: "5/2027" });
     expect(projectPeriod({ plannedStart: "", plannedEnd: "", actualStart: null, actualEnd: null })).toEqual({ start: "", end: "" });
+  });
+});
+
+describe("tự điền Tiến độ, Kế hoạch từ Manpower Chart", () => {
+  const chart = { id: "c", projectId: "p", month: "2026-12", rev: "00", issuedOn: "2026-12-01", areas: [{ id: "a", name: "Tầng 1", count: 4, days: {}, tasks: [{ id: "t", name: "Kéo dây", from: null, to: null }] }] } as never;
+  let n = 0;
+  const id = () => String(++n);
+
+  it("chưa có tháng trước thì Tiến độ lấy tháng báo cáo; dòng trống được thay", () => {
+    const blank = { ...emptyReport("2026-12", id), progress: [{ id: "x", area: "", text: "", photos: [] }], plan: [] };
+    const out = fillFromManpower(blank, null, chart, id);
+    expect(out.filled).toBe(true);
+    expect(out.report.progress.map((item) => [item.area, item.text])).toEqual([["Tầng 1", "- Đã kéo dây"]]);
+    expect(out.report.plan.map((item) => item.area)).toEqual(["Tầng 1"]);
+  });
+
+  it("mục đã nhập thì giữ nguyên", () => {
+    const typed = { ...emptyReport("2026-12", id), progress: [{ id: "x", area: "Kho", text: "xong", photos: [] }], plan: [{ id: "y", area: "Kho", text: "", workers: 1, photos: [] }] };
+    expect(fillFromManpower(typed, null, chart, id)).toEqual({ report: typed, filled: false });
   });
 });

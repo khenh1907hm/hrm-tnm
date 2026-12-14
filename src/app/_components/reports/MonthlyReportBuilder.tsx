@@ -4,7 +4,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Copy, ImagePlus, 
 import { addMonths } from "../../../lib/dates";
 import { monthDays } from "../../../modules/projects/manpowerChart";
 import {
-  BATTERY_TARGET, EQUIPMENT_LABEL, MAX_PHOTOS, batteryRatio, equipmentOn, percentText, progressFromManpower, planFromManpower, projectPeriod, rowRatio,
+  BATTERY_TARGET, EQUIPMENT_LABEL, MAX_PHOTOS, batteryRatio, equipmentOn, percentText, progressFromManpower, progressSource, monthNo, planFromManpower, projectPeriod, rowRatio,
   type EquipmentKind, type EquipmentRow, type InputPart,
 } from "../../../modules/projects/monthlyReport";
 import { SkeletonTable } from "../Skeleton";
@@ -122,9 +122,9 @@ export function MonthlyPicker(props: { m: MonthlyState; showSave: boolean; /** T
         <input type="month" aria-label="Tháng báo cáo" value={m.month} onChange={(event) => m.pickMonth(event.target.value)} />
         <button type="button" className="button" aria-label="Tháng sau" onClick={() => step(1)}><ChevronRight size={15} aria-hidden="true" /></button>
       </span>
-      {m.isDirty && <span className="pill warn">Chưa lưu</span>}
+      {(m.isDirty || m.autoFilled) && <span className="pill warn">{m.isDirty ? "Chưa lưu" : "Tự điền từ Manpower Chart, chưa lưu"}</span>}
       {m.ready && !m.canEdit && <span className="pill">Chỉ xem</span>}
-      {props.showSave && m.canEdit && <button type="button" className="button primary" disabled={!m.isDirty || Boolean(m.busy)} onClick={() => void m.save()}><Save size={15} aria-hidden="true" /> {m.busy === "save" ? "Đang lưu…" : "Lưu"}</button>}
+      {props.showSave && m.canEdit && <button type="button" className="button primary" disabled={(!m.isDirty && !m.autoFilled) || Boolean(m.busy)} onClick={() => void m.save()}><Save size={15} aria-hidden="true" /> {m.busy === "save" ? "Đang lưu…" : "Lưu"}</button>}
       <small className="muted mr-picker-note">Tab xanh: đã có dữ liệu cho tháng {m.mNo}. Tiến độ, đo thiết bị, huấn luyện, BGĐ kiểm tra lấy tháng {m.pNo}.</small>
     </div>
   );
@@ -226,9 +226,10 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart }) {
     </Panel>
   );
 
+  const source = progressSource(ready.manpowerPrev, ready.manpower);
   if (part === "progress") return (
-    <Panel title={`V. Tiến độ công việc tháng ${pNo}`} hint="Mỗi khu vực một trang trong file, kèm ảnh thực tế.">
-      {canEdit && ready.manpowerPrev?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={() => { if (!report.progress.length || window.confirm("Thay danh sách tiến độ bằng Manpower Chart tháng trước?")) edit({ progress: progressFromManpower(ready.manpowerPrev!, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy từ Manpower Chart tháng {pNo}</button></div> : null}
+    <Panel title={`V. Tiến độ công việc tháng ${pNo}`} hint={`Tự lấy từ Manpower Chart tháng ${pNo}; tháng đó chưa lập thì lấy tháng ${mNo}. Mỗi khu vực một trang trong file, kèm ảnh thực tế.`}>
+      {canEdit && source?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={() => { if (!report.progress.length || window.confirm("Thay danh sách tiến độ bằng dữ liệu Manpower Chart?")) edit({ progress: progressFromManpower(source, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy lại từ Manpower Chart tháng {monthNo(source.month)}</button></div> : null}
       {report.progress.map((item) => {
         const set = (patch: Partial<typeof item>) => edit({ progress: report.progress.map((row) => (row.id === item.id ? { ...row, ...patch } : row)) });
         return <div key={item.id} className="mrb-item">
@@ -247,7 +248,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart }) {
   return (
     <>
       <Panel title={`VI. Kế hoạch thi công tháng ${mNo}`} hint="Mỗi công việc một trang trong file, kèm bản vẽ khu vực.">
-        {canEdit && ready.manpower?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={() => { if (!report.plan.length || window.confirm("Thay kế hoạch bằng Manpower Chart tháng này? Ảnh bản vẽ đã thêm sẽ bỏ.")) edit({ plan: planFromManpower(ready.manpower!, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy từ Manpower Chart tháng {mNo}</button></div> : null}
+        {canEdit && ready.manpower?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={() => { if (!report.plan.length || window.confirm("Thay kế hoạch bằng Manpower Chart tháng này? Ảnh bản vẽ đã thêm sẽ bỏ.")) edit({ plan: planFromManpower(ready.manpower!, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy lại từ Manpower Chart tháng {mNo}</button></div> : null}
         {report.plan.map((item, index) => {
           const set = (patch: Partial<typeof item>) => edit({ plan: report.plan.map((row) => (row.id === item.id ? { ...row, ...patch } : row)) });
           return <div key={item.id} className="mrb-item">

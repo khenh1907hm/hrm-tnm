@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyDetails, type ManpowerDetail } from "../../../modules/projects/manpowerDetail";
 import type { ManpowerChart, ManpowerSetup } from "../../../modules/projects/manpowerChart";
 import {
-  emptyReport, monthNo, projectPeriod, newToolsIn, partsDone, planFromManpower, previousMonth, progressFromManpower, reportFromPrevious, reportWarnings,
+  emptyReport, fillFromManpower, monthNo, projectPeriod, newToolsIn, partsDone, previousMonth, reportFromPrevious, reportWarnings,
   type InputPart, type MonthlyProfile, type MonthlyReport,
 } from "../../../modules/projects/monthlyReport";
 import type { Inspection } from "../../../modules/inspections/types";
@@ -50,6 +50,8 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
   const [report, setReport] = useState<MonthlyReport | null>(null);
   const [dirty, setDirty] = useState({ profile: false, report: false });
   const [busy, setBusy] = useState("");
+  // Tiến độ / Kế hoạch vừa tự điền từ Manpower Chart, chưa lưu (tải lại vẫn lấy theo Manpower Chart mới nhất)
+  const [autoFilled, setAutoFilled] = useState(false);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const wanted = useRef("");
   const project = projects?.find((item) => item.id === projectId);
@@ -103,7 +105,10 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
         pmName: pm?.name ?? "",
       });
       setProfile(profileValue.profile);
-      setReport(saved);
+      const base = saved ?? (previous ? reportFromPrevious(value, previous, uid) : emptyReport(value, uid));
+      const auto = canEditValue ? fillFromManpower(base, manpowerPrev, manpower, uid) : { report: base, filled: false };
+      setReport(auto.filled ? auto.report : saved);
+      setAutoFilled(auto.filled);
       setDirty({ profile: false, report: false });
     } catch (error) {
       if (wanted.current === now) setNotice(message(error, "Không tải được báo cáo tháng."), "error");
@@ -152,11 +157,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
   const start = (copy: boolean) => {
     if (!ready) return;
     const base = copy && ready.previous ? reportFromPrevious(month, ready.previous, uid) : emptyReport(month, uid);
-    setReport({
-      ...base,
-      plan: ready.manpower ? planFromManpower(ready.manpower, uid) : [],
-      progress: ready.manpowerPrev ? progressFromManpower(ready.manpowerPrev, uid) : [],
-    });
+    setReport(fillFromManpower({ ...base, plan: [], progress: [] }, ready.manpowerPrev, ready.manpower, uid).report);
     setDirty((value) => ({ ...value, report: true }));
   };
 
@@ -168,11 +169,12 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       if (reportChanged && nextReport) await api.saveReport(projectId, nextReport);
       setReport(nextReport);
       setDirty({ profile: false, report: false });
+      if (reportChanged) setAutoFilled(false);
       setLoaded((value) => (value ? { ...value, profileSaved: true, saved: value.saved || Boolean(nextReport) } : value));
       setNotice(done, "success");
     } catch (error) { setNotice(message(error, "Chưa lưu được."), "error"); } finally { setBusy(""); }
   };
-  const save = () => persist(report, dirty.report, "Đã lưu báo cáo tháng.");
+  const save = () => persist(report, dirty.report || autoFilled, "Đã lưu báo cáo tháng.");
   const confirm = (by: string) => report ? persist({ ...report, confirmed: { by, at: new Date().toISOString() } }, true, "Đã xác nhận báo cáo tháng.") : Promise.resolve();
   const unconfirm = () => report ? persist({ ...report, confirmed: null }, true, "Đã bỏ xác nhận; sửa xong xác nhận lại.") : Promise.resolve();
 
@@ -227,7 +229,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
 
   return {
     projects, project, projectId, month, P, mNo: monthNo(month), pNo: monthNo(P), ready, canEdit, profile, report, isDirty, busy, urls,
-    prevChecks, freshTools, done, saved, warnings,
+    prevChecks, freshTools, done, saved, autoFilled, warnings,
     pickProject, pickMonth, editProfile, edit, upload, start, save, confirm, unconfirm, exportDeck, refresh,
   };
 }

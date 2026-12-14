@@ -182,6 +182,24 @@ export function progressFromManpower(chart: ManpowerChart, newId: () => string):
   }));
 }
 
+/** Manpower Chart làm nguồn cho Tiến độ: tháng trước; chưa lập thì lấy tháng báo cáo. */
+export const progressSource = (previous: ManpowerChart | null, current: ManpowerChart | null): ManpowerChart | null =>
+  previous?.areas.some((area) => area.name.trim()) ? previous : current;
+
+/**
+ * Tự điền Tiến độ, Kế hoạch từ Manpower Chart khi mục còn trống (chưa có chữ, chưa có ảnh); mục đã nhập thì giữ nguyên.
+ * filled = có điền thêm (cần lưu).
+ */
+export function fillFromManpower(report: MonthlyReport, previous: ManpowerChart | null, current: ManpowerChart | null, newId: () => string): { report: MonthlyReport; filled: boolean } {
+  const source = progressSource(previous, current);
+  const noProgress = !report.progress.some((item) => item.area.trim() || item.text.trim() || item.photos.length);
+  const noPlan = !report.plan.some((item) => item.area.trim() || item.text.trim() || item.photos.length);
+  const progress = noProgress && source ? progressFromManpower(source, newId) : [];
+  const plan = noPlan && current ? planFromManpower(current, newId) : [];
+  if (!progress.length && !plan.length) return { report, filled: false };
+  return { report: { ...report, confirmed: null, ...(progress.length ? { progress } : {}), ...(plan.length ? { plan } : {}) }, filled: true };
+}
+
 /** Thiết bị lần đầu có trong Báo cáo thiết bị trong tháng (theo tên / mã), so với các lần kiểm tra trước đó. */
 export function newToolsIn(checks: readonly ToolCheck[], month: string): string[] {
   const key = (serial: string) => serial.trim().toLowerCase();
