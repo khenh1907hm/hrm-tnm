@@ -208,7 +208,7 @@ Gõ lại mã dự án để xác nhận:`);
       {!data || !viewer ? <SkeletonDetail label="Đang tải dữ liệu dự án…" /> : (() => {
         const tabProps: TabProps = { store, data, viewer, actor, employees: props.employees, reload: async () => { await reload(); props.onChanged(); }, setNotice };
         if (tab === "maintenance") return <MaintenanceReportTool fixedProjectId={project.id} />;
-        if (tab === "overview") return <OverviewTab {...tabProps} />;
+        if (tab === "overview") return <OverviewTab {...tabProps} showBudget={actor.role === "admin" || approverAccess.isDirector} />;
         // Confirm Contract, Ngân sách, Đặt hàng: bên phải là khung người duyệt (Admin, Giám đốc sửa được)
         const withApprovers = (content: ReactNode, docType: "contract" | "budget" | "explanatory" | "material" | "purchase" | "payment") => store.mode !== "live" ? content : (
           <div className="pj-with-aside">

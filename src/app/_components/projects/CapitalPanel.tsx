@@ -9,7 +9,7 @@ import { errorMessage, moneyInput, parseMoney } from "./projectShared";
 
 /**
  * Vốn dự án (PRJ-16): nhập vốn, xem đã chi và vốn còn lại; chi phí đã duyệt theo ngày / tháng / năm trừ dần vào vốn.
- * Chỉ Admin, PM và Chỉ huy trưởng thấy (RLS bảng project_finance và các bảng tiền).
+ * Trên màn hình chỉ Admin và Giám đốc thấy (OverviewTab showBudget).
  */
 export function CapitalPanel({ store, data, reload, setNotice }: Pick<TabProps, "store" | "data" | "reload" | "setNotice">) {
   const capital = data.finance?.capital ?? 0;

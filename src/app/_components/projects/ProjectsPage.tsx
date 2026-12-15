@@ -1,4 +1,5 @@
 "use client";
+import { myAccount } from "../accountApi";
 import { openingHoursOf } from "../../../modules/projects/openingHours";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FolderKanban, Plus, Search } from "lucide-react";
@@ -66,10 +67,18 @@ export function ProjectsPage(props: Props) {
       && tokens.every((token) => normalizeText(`${project.code} ${project.name} ${project.customerName} ${project.site}`).includes(token)));
   }, [projects, query, status]);
 
+  // Ngân sách trên thẻ chỉ Admin và Giám đốc thấy
+  const [isDirector, setIsDirector] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void myAccount().then((account) => { if (active) setIsDirector(Boolean(account?.isDirector)); });
+    return () => { active = false; };
+  }, []);
+  const showBudget = actor.role === "admin" || isDirector;
   // % ngân sách trên thẻ tải sau, chỉ cho thẻ đang hiện và chưa tải (mỗi dự án vài truy vấn); mở /du-an/<id> thì không tải
   const fetchedUsage = useRef(new Set<string>());
   const [usageRound, setUsageRound] = useState(0);
-  const usageIds = props.projectId ? "" : shown.filter((project) => project.status !== "archived").map((project) => project.id).join(",");
+  const usageIds = props.projectId || !showBudget ? "" : shown.filter((project) => project.status !== "archived").map((project) => project.id).join(",");
   useEffect(() => {
     if (!usageIds || !projects) return;
     const wanted = new Set(usageIds.split(",").filter((id) => !fetchedUsage.current.has(id)));
@@ -94,7 +103,7 @@ export function ProjectsPage(props: Props) {
   return (
     <section className="pj-page">
       <div className="page-head">
-        <div><h1>Dự án</h1><p>Ngày bắt đầu, kết thúc, sơ đồ nhân sự, chấm công và ngân sách của từng dự án.</p></div>
+        <div><h1>Dự án</h1><p>Ngày bắt đầu, kết thúc, sơ đồ nhân sự, chấm công{showBudget ? " và ngân sách" : ""} của từng dự án.</p></div>
         {canCreateProject(actor) && <button type="button" className="button primary" onClick={() => setForm("new")}><Plus className="ico" size={16} aria-hidden="true" /> Tạo dự án</button>}
       </div>
       <div className="pj-toolbar">
@@ -124,7 +133,7 @@ export function ProjectsPage(props: Props) {
       ) : (
         <div className="pj-cards">
           {shown.map((project) => {
-            const money = usage[project.id];
+            const money = showBudget ? usage[project.id] : undefined;
             const pct = money ? money.used / money.budget : 0;
             const level = pct >= 1 ? "over" : pct >= 0.8 ? "warn" : "";
             return (
