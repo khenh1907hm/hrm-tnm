@@ -7,7 +7,7 @@ import { draftIssue, estimateTotal, lineTotal, paymentSplit, paymentTermsLabel, 
 import type { PurchaseStore } from "../../../modules/purchases/store";
 import { PURCHASE_KIND_LABELS, type PurchaseDraft, type PurchaseKind, type PurchaseOrder } from "../../../modules/purchases/types";
 import { errorMessage, moneyInput, parseMoney, projectText } from "../projects/projectShared";
-import { activeSheet, budgetCheck, costCodeLabel, type BudgetSheet, type CostCode } from "../../../modules/purchases/budget";
+import { budgetCheck, costCodeLabel, type BudgetStatus, type CostCode } from "../../../modules/purchases/budget";
 import { BudgetCheckBox } from "./BudgetCheckBox";
 import { AttachmentsField, type PendingFile } from "./AttachmentsField";
 import { filesAvailable, listAttachments, uploadAttachment, type PurchaseAttachment } from "./purchaseFiles";
@@ -130,41 +130,36 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
   const usable = props.projects.filter((project) => project.status !== "archived" && project.status !== "done");
   const lockedProject = props.lockProject ? props.projects.find((project) => project.id === draft.projectId) ?? null : null;
   // Đơn dự án: chọn mã ngân sách trong lần ngân sách đã duyệt, xem ngay A–E (PRC-01..03)
-  const [sheets, setSheets] = useState<{ projectId: string; list: BudgetSheet[] } | null>(null);
+  const [status, setStatus] = useState<{ key: string; found: BudgetStatus | null } | null>(null);
   const [codes, setCodes] = useState<CostCode[]>([]);
-  const [ordered, setOrdered] = useState<{ key: string; b: number } | null>(null);
   const projectId = draft.kind === "project" ? draft.projectId : null;
   useEffect(() => {
     let active = true;
     void props.store.costCodes().then((list) => { if (active) setCodes(list); }, () => undefined);
     return () => { active = false; };
   }, [props.store]);
+  const amount = estimateTotal(items);
   useEffect(() => {
     if (!projectId) return;
     let active = true;
-    void props.store.listBudgetSheets(projectId).then((list) => { if (active) setSheets({ projectId, list }); }, () => { if (active) setSheets({ projectId, list: [] }); });
-    return () => { active = false; };
-  }, [props.store, projectId]);
-  const sheet = sheets && sheets.projectId === projectId ? activeSheet(sheets.list) : null;
-  const codeOptions = sheet?.lines.filter((line) => line.budget > 0) ?? [];
-  const checkKey = projectId && draft.budgetCode ? `${projectId}:${draft.budgetCode}` : null;
-  useEffect(() => {
-    if (!projectId || !draft.budgetCode) return;
-    let active = true;
-    const key = `${projectId}:${draft.budgetCode}`;
-    void props.store.checkBudget(projectId, draft.budgetCode, start?.id ?? null).then((found) => { if (active) setOrdered({ key, b: found?.b ?? 0 }); }, () => undefined);
-    return () => { active = false; };
-  }, [props.store, projectId, draft.budgetCode, start?.id]);
-  const check = sheet && draft.budgetCode && checkKey && ordered?.key === checkKey
-    ? budgetCheck(draft.budgetCode, sheet.number, sheet.lines.find((line) => line.code === draft.budgetCode)?.budget ?? 0, ordered.b, estimateTotal(items))
-    : null;
+    const code = draft.budgetCode || null;
+    const key = `${projectId}:${code ?? ""}`;
+    // Chờ ngừng gõ rồi mới hỏi máy chủ
+    const timer = window.setTimeout(() => void props.store.budgetStatus(projectId, code, amount, start?.id ?? null).then((found) => { if (active) setStatus({ key, found }); }, () => { if (active) setStatus({ key, found: null }); }), 300);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [props.store, projectId, draft.budgetCode, start?.id, amount]);
+  const budget = status && status.key.startsWith(`${projectId}:`) ? status.found : null;
+  const codeOptions = budget?.codes ?? [];
+  const current = status?.key === `${projectId}:${draft.budgetCode}` ? budget : null;
+  // Admin, Giám đốc thấy đủ A–E; người khác chỉ biết trong hay vượt ngân sách
+  const check = current && draft.budgetCode && current.a !== null && current.b !== null ? budgetCheck(draft.budgetCode, current.sheetNumber, current.a, current.b, amount) : null;
 
   const save = async (submit: boolean) => {
     const cleaned = items.filter((item) => item.name.trim() || item.unitPrice > 0);
     const problem = draftIssue({ ...draft, items: cleaned }, submit);
     if (problem) { setError(projectText(problem)); return; }
     if (submit && draft.kind === "project" && !draft.budgetCode) { setError(projectText("PO_BUDGET_CODE_REQUIRED")); return; }
-    if (submit && check?.over) { setError(projectText("PO_OVER_BUDGET")); return; }
+    if (submit && current?.over) { setError(projectText("PO_OVER_BUDGET")); return; }
     // Điều kiện thanh toán: % hợp lệ, tạm ứng + trước nhận hàng không quá 100% (phần sau nhận hàng tự đủ 100%)
     const terms = termsIssue(draft);
     if (terms) { setError(projectText(terms)); return; }
@@ -208,8 +203,8 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
           {draft.kind === "project"
             ? <label className="field"><span>Mã ngân sách *</span><select value={draft.budgetCode ?? ""} disabled={!projectId} onChange={(event) => set("budgetCode", event.target.value || null)}>
               <option value="">— Chọn mã chi phí —</option>
-              {codeOptions.map((line) => <option key={line.code} value={line.code}>{costCodeLabel(line.code, codes)}</option>)}
-            </select>{projectId && sheets?.projectId === projectId && !sheet && <small className="field-hint">Dự án chưa có ngân sách theo mã được duyệt (tab Ngân sách trong dự án).</small>}</label>
+              {codeOptions.map((code) => <option key={code} value={code}>{costCodeLabel(code, codes)}</option>)}
+            </select>{projectId && status?.key.startsWith(`${projectId}:`) && !budget && <small className="field-hint">Dự án chưa có ngân sách theo mã được duyệt (tab Ngân sách trong dự án).</small>}</label>
             : <label className="field"><span>Bộ phận</span><input value={draft.department} placeholder="vd: Hành chính – Nhân sự" onChange={(event) => set("department", event.target.value)} /></label>}
           <label className="field" style={{ gridColumn: "1 / -1" }}><span>Nội dung đơn *</span><input className={ai("title")} value={draft.title} maxLength={300} autoFocus placeholder="vd: Mua ống đồng đợt 2 / Mua giấy in, mực máy in tháng 11" onChange={(event) => set("title", event.target.value)} /></label>
           <label className="field"><span>Cần hàng trước ngày</span><input type="date" value={draft.neededBy ?? ""} onChange={(event) => set("neededBy", event.target.value || null)} /></label>
@@ -271,6 +266,7 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
           </div>
           )}
           {check && <div style={{ gridColumn: "1 / -1" }}><BudgetCheckBox check={check} /></div>}
+          {!check && current && draft.budgetCode && <p className={current.over ? "warn-text" : "muted"} role={current.over ? "alert" : undefined} style={{ gridColumn: "1 / -1", margin: 0 }}>{current.over ? "Vượt ngân sách của mã. Không gửi duyệt được: cần Lãnh đạo duyệt bổ sung ngân sách trước." : "Trong ngân sách."}</p>}
           <fieldset className={`po-terms${imported?.fields.has("terms") ? " po-ai-box" : ""}`} style={{ gridColumn: "1 / -1" }}>
             <legend>Điều kiện thanh toán của nhà cung cấp</legend>
             {/* Chia 100% giá trị đơn: tạm ứng + trước nhận hàng (chọn cả hai được, nhập %); phần sau nhận hàng tự tính = 100% − hai phần kia */}
@@ -341,7 +337,7 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
         <footer>
           {!props.inline && <button type="button" className="button" onClick={props.onClose}>Hủy</button>}
           <button type="button" className="button" disabled={busy} onClick={() => void save(false)}>Lưu nháp</button>
-          <button type="button" className="button primary" disabled={busy || Boolean(check?.over)} onClick={() => void save(true)}>{busy ? "Đang gửi…" : draft.kind === "project" ? "Lập đơn, gửi ký duyệt" : "Lập đơn, gửi sếp duyệt"}</button>
+          <button type="button" className="button primary" disabled={busy || Boolean(current?.over)} onClick={() => void save(true)}>{busy ? "Đang gửi…" : draft.kind === "project" ? "Lập đơn, gửi ký duyệt" : "Lập đơn, gửi sếp duyệt"}</button>
         </footer>
       </section>
     </div>

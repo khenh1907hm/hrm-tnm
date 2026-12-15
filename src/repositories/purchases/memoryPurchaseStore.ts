@@ -334,6 +334,12 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
       const found = check(projectId, code, orderId);
       return found ? { sheetNumber: found.sheet.number, a: found.a, b: found.b } : null;
     },
+    async budgetStatus(projectId, code, amount, orderId) {
+      const sheet = activeSheet(projectSheets(projectId));
+      if (!sheet) return null;
+      const found = code ? check(projectId, code, orderId) : null;
+      return { sheetNumber: sheet.number, codes: sheet.lines.filter((line) => line.budget > 0).map((line) => line.code), over: found ? found.a - found.b - amount < 0 : false, a: found?.a ?? null, b: found?.b ?? null };
+    },
     async listSteps(docType, docId) {
       const steps = docSteps(docType, docId);
       const current = currentStep(steps);

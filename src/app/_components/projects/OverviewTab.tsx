@@ -14,7 +14,7 @@ import { CapitalPanel } from "./CapitalPanel";
 const LEVEL_TEXT = { ok: "Trong ngân sách", warn: "Sắp chạm ngân sách", over: "Đã vượt ngân sách" } as const;
 
 /** showBudget: chỉ Admin và Giám đốc thấy ngân sách, vốn còn lại và chi phí của dự án ở Tổng quan. */
-export function OverviewTab({ store, data, reload, setNotice, showBudget }: TabProps & { showBudget: boolean }) {
+export function OverviewTab({ store, data, reload, setNotice, showBudget }: TabProps) {
   const { project, today } = data;
   const [editing, setEditing] = useState(false);
   const duration = projectDuration(project, data.holidays, today);

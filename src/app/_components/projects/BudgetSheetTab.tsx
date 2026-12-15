@@ -31,7 +31,7 @@ const pctText = (value: number | null) => value === null ? "—" : `${(value * 1
  * Tab Ngân sách của dự án theo mẫu P-COST-03: các lần lập (số ngân sách -01, -02…), bảng mã #100–#400,
  * giá gốc, ngân sách, nhà cung cấp, dự phòng, lợi nhuận A / B; gửi ký Phụ trách → P. Kỹ thuật → Lãnh đạo.
  */
-export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, reload }: TabProps) {
+export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, reload, showBudget }: TabProps) {
   // Chuỗi ký đưa sang khung bên phải của tab (nếu có), không thì để tại chỗ
   const asideSlot = useContext(AsideSlotContext);
   const inAside = (node: ReactNode) => asideSlot ? createPortal(node, asideSlot) : node;
@@ -43,6 +43,8 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Số ngân sách đã duyệt đang dùng (người không xem được ngân sách vẫn cần biết là đã có)
+  const [approvedNumber, setApprovedNumber] = useState<string | null>(null);
   const projectId = data.project.id;
   // Chỉ lấy số từ Confirm Contract (P-COST-01) đã được duyệt; lần đang chờ ký thì chỉ báo
   const [contract, setContract] = useState<ProjectContract | null>(null);
@@ -53,6 +55,12 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
     void fetchAll().then(([list, catalog, contracts]) => { if (active) { setSheets(list); setCodes(catalog); setContract(contracts.find((item) => item.status === "approved") ?? null); setPendingContract(contracts.find((item) => item.status === "submitted" || item.status === "draft" || item.status === "rejected") ?? null); } }, (error: unknown) => { if (active) { setNotice(errorMessage(error), "error"); setSheets([]); } });
     return () => { active = false; };
   }, [fetchAll, setNotice, attempt]);
+
+  useEffect(() => {
+    let active = true;
+    void store.budgetStatus(data.project.id, null, 0, null).then((found) => { if (active) setApprovedNumber(found?.sheetNumber ?? null); }, () => undefined);
+    return () => { active = false; };
+  }, [store, data.project.id, attempt]);
 
   const current = sheets?.find((sheet) => sheet.id === selected) ?? sheets?.[0] ?? null;
   const canEdit = viewer.isLead || viewer.canEditProject;
@@ -97,7 +105,7 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
         <div className="pj-section-head">
           <h2>Ngân sách dự án theo mã <small className="muted">(P-COST-03)</small></h2>
           <div className="button-row">
-            {canEdit && !open && <button type="button" className="button primary" disabled={busy} onClick={() => void run(async () => {
+            {canEdit && !open && (showBudget || !approvedNumber) && <button type="button" className="button primary" disabled={busy} onClick={() => void run(async () => {
               const id = await store.newBudgetSheet(projectId);
               // Lấy sẵn giá trị hợp đồng, báo giá, loại xác nhận từ Confirm Contract đã duyệt
               // Lần đầu: tỷ giá mặc định 26.500
@@ -139,8 +147,9 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
         </div>
         {working && contract && <p className="muted">Loại, số báo giá, giá báo khách và giá trị hợp đồng lấy theo Confirm Contract lần {contract.revision} đã duyệt (sửa ở tab Confirm Contract).</p>}
         {canEdit && !contract && pendingContract && <p className="muted">Confirm Contract lần {pendingContract.revision} chưa được duyệt: ngân sách chỉ lấy số khi Confirm Contract đã duyệt.</p>}
+        {!showBudget && approvedNumber && <p className="muted">Ngân sách đã duyệt (số {approvedNumber}) chỉ Admin và Giám đốc xem.</p>}
         {!sheets.length
-          ? <p className="muted">Dự án chưa có ngân sách theo mã. {canEdit ? "Bấm Lập ngân sách để bắt đầu. Đơn đặt hàng của dự án chỉ gửi duyệt được khi đã có ngân sách được Lãnh đạo duyệt." : "PM, CHT hoặc P. Kỹ thuật lập ngân sách."}</p>
+          ? approvedNumber ? null : <p className="muted">Dự án chưa có ngân sách theo mã. {canEdit ? "Bấm Lập ngân sách để bắt đầu. Đơn đặt hàng của dự án chỉ gửi duyệt được khi đã có ngân sách được Lãnh đạo duyệt." : "PM, CHT hoặc P. Kỹ thuật lập ngân sách."}</p>
           : (
             <div className="pj-tabs" role="tablist" aria-label="Các lần lập ngân sách">
               {sheets.map((sheet) => <button key={sheet.id} type="button" role="tab" aria-selected={current?.id === sheet.id} onClick={() => { setSelected(sheet.id); setDraft(null); }}>{sheet.number} <span className={`pill ${TONE[sheet.status]}`}>{BUDGET_SHEET_STATUS_LABELS[sheet.status]}</span></button>)}

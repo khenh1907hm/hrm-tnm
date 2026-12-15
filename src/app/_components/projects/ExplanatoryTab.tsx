@@ -8,7 +8,7 @@ import type { TabProps } from "./ProjectDetail";
 import { errorMessage } from "./projectShared";
 
 /** Tab Explanatory Report (P-COST-05): báo cáo giải thích khi vượt ngân sách, đổi mã, bảo hành. */
-export function ExplanatoryTab({ store: projectStore, data, viewer, setNotice, reload }: TabProps) {
+export function ExplanatoryTab({ store: projectStore, data, viewer, setNotice, reload, showBudget }: TabProps) {
   const store = useMemo(() => getPurchaseStore(projectStore.mode), [projectStore.mode]);
   const [codes, setCodes] = useState<CostCode[] | null>(null);
   useEffect(() => {
@@ -17,5 +17,5 @@ export function ExplanatoryTab({ store: projectStore, data, viewer, setNotice, r
     return () => { active = false; };
   }, [store, setNotice]);
   if (!codes) return <SkeletonLines label="Đang tải…" />;
-  return <ExplanatoryPanel store={store} project={data.project} codes={codes} canEdit={viewer.isLead || viewer.canEditProject || viewer.isPm} setNotice={setNotice} onApproved={() => void reload()} />;
+  return <ExplanatoryPanel store={store} project={data.project} codes={codes} showBudget={showBudget} canEdit={viewer.isLead || viewer.canEditProject || viewer.isPm} setNotice={setNotice} onApproved={() => void reload()} />;
 }

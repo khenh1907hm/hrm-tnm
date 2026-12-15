@@ -235,6 +235,10 @@ export function createSupabasePurchaseStore(client: SupabaseClient): PurchaseSto
       const row = ((await rpc("purchase_budget_check", { p_project: projectId, p_code: code, p_order: orderId })) as Row[] | null)?.[0];
       return row && row.sheet_id ? { sheetNumber: str(row.sheet_number), a: num(row.budget_a), b: num(row.ordered_b) } : null;
     },
+    async budgetStatus(projectId, code, amount, orderId) {
+      const data = await rpc("purchase_budget_status", { p_project: projectId, p_code: code, p_amount: amount, p_order: orderId }) as Row | null;
+      return data ? { sheetNumber: str(data.sheetNumber), codes: (data.codes as string[] | null) ?? [], over: Boolean(data.over), a: data.a == null ? null : num(data.a), b: data.b == null ? null : num(data.b) } : null;
+    },
     async listSteps(docType, docId) {
       return (((await rpc("approval_steps_of", { p_type: docType, p_doc: docId })) ?? []) as Row[]).map((row) => ({
         id: str(row.id), docType, docId, seq: num(row.seq), role: row.role as ApprovalStep["role"], targetDate: str(row.target_date), result: row.result as ApprovalStep["result"],

@@ -64,6 +64,8 @@ export type TabProps = {
   store: ProjectStore;
   data: ProjectData;
   viewer: ProjectViewer;
+  /** Chỉ Admin và Giám đốc xem vốn, ngân sách, chi phí của dự án. */
+  showBudget: boolean;
   actor: Actor;
   employees: EmployeeSource;
   reload: () => Promise<void>;
@@ -206,9 +208,9 @@ Gõ lại mã dự án để xác nhận:`);
         {visibleTabs.map(([key, label, form]) => <button key={key} type="button" role="tab" aria-selected={tab === key || (key === "reports" && REPORT_TABS.has(tab)) || (key === "materials" && PROCUREMENT.has(tab))} aria-label={label} title={form ? `${label} · ${form}` : undefined} onClick={() => setTab(key === "materials" && PROCUREMENT.has(tab) ? tab : key)}>{label}</button>)}
       </div>
       {!data || !viewer ? <SkeletonDetail label="Đang tải dữ liệu dự án…" /> : (() => {
-        const tabProps: TabProps = { store, data, viewer, actor, employees: props.employees, reload: async () => { await reload(); props.onChanged(); }, setNotice };
+        const tabProps: TabProps = { store, data, viewer, showBudget: actor.role === "admin" || approverAccess.isDirector, actor, employees: props.employees, reload: async () => { await reload(); props.onChanged(); }, setNotice };
         if (tab === "maintenance") return <MaintenanceReportTool fixedProjectId={project.id} />;
-        if (tab === "overview") return <OverviewTab {...tabProps} showBudget={actor.role === "admin" || approverAccess.isDirector} />;
+        if (tab === "overview") return <OverviewTab {...tabProps} />;
         // Confirm Contract, Ngân sách, Đặt hàng: bên phải là khung người duyệt (Admin, Giám đốc sửa được)
         const withApprovers = (content: ReactNode, docType: "contract" | "budget" | "explanatory" | "material" | "purchase" | "payment") => store.mode !== "live" ? content : (
           <div className="pj-with-aside">

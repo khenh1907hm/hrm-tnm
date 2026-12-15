@@ -96,7 +96,7 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
   const summary = paymentSummary(order, payments);
   /** Dữ liệu chung cho P-CC-07 / P-CC-08 / P-CF-03: dự án, số ngân sách đang dùng, chuỗi ký. */
   const orderFormInput = async () => {
-    const check = order.projectId && order.budgetCode ? await store.checkBudget(order.projectId, order.budgetCode, order.id).catch(() => null) : null;
+    const check = order.projectId && order.budgetCode ? await store.budgetStatus(order.projectId, order.budgetCode, 0, order.id).catch(() => null) : null;
     return {
       order, budgetNumber: check?.sheetNumber ?? "",
       hasComparison: /YCVT-/.test(order.note) || (store.mode === "live" && (await listAttachments(order.id).catch(() => [])).some((item) => item.kind === "price_comparison")),

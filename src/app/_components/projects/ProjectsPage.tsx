@@ -229,7 +229,8 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
       if (!props.initial) {
         // Dự án Bảo trì không lập ngân sách
         const empty: ProjectBudget[] = (["labor", "subcontract", "material", "other"] as const).map((category) => ({ category, amount: 0, warnPct: 80, plannedHours: null }));
-        if (!maintenance) await props.store.saveBudgets(saved.id, empty, "Tạo dự án");
+        // Ngân sách chỉ Admin / Giám đốc ghi được; người khác tạo dự án thì để Giám đốc nhập sau
+        if (!maintenance && (await myAccount())?.isDirector !== false) await props.store.saveBudgets(saved.id, empty, "Tạo dự án");
         if (saved.pmEmployeeId && pmName) {
           await props.store.saveMember({ projectId: saved.id, employeeId: saved.pmEmployeeId, displayName: pmName.split(" · ")[1] ?? pmName, employeeCode: pmName.split(" · ")[0] ?? "", role: "pm", parentId: null, team: "", subcontractId: null, joinedOn: saved.plannedStart, leftOn: null });
         }

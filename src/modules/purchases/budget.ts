@@ -121,6 +121,8 @@ export function sheetIssue(sheet: Pick<BudgetSheet, "lines" | "exchangeRate" | "
   return null;
 }
 
+export type BudgetStatus = { sheetNumber: string; codes: string[]; over: boolean; a: number | null; b: number | null };
+
 /** Ngân sách đang dùng của dự án: lần lập mới nhất đã duyệt. */
 export const activeSheet = (sheets: readonly BudgetSheet[]) => sheets.filter((sheet) => sheet.status === "approved").sort((a, b) => b.revision - a.revision)[0] ?? null;
 

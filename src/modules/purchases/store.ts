@@ -1,6 +1,6 @@
 import type { ApprovalDocType, ApprovalStep, Department, DepartmentMembers } from "./approval";
 import type { EnforcedStage, StageDepartments } from "./flow";
-import type { BudgetLine, BudgetSheet, BudgetSheetHeader, CostCode } from "./budget";
+import type { BudgetLine, BudgetSheet, BudgetSheetHeader, CostCode, BudgetStatus } from "./budget";
 import type { ContractDraft, ProjectContract } from "./contract";
 import type { ExplanatoryDraft, ExplanatoryReport } from "./explanatory";
 import type { MaterialQuote, MaterialQuoteDraft, MaterialRequest, MaterialRequestDraft } from "./materials";
@@ -83,6 +83,8 @@ export interface PurchaseStore {
   deleteBudgetSheet(id: string): Promise<void>;
   /** A (ngân sách của mã) và B (đã đặt, trừ đơn đang xét) theo lần ngân sách đã duyệt mới nhất; null khi dự án chưa có ngân sách duyệt. */
   checkBudget(projectId: string, code: string, orderId: string | null): Promise<{ sheetNumber: string; a: number; b: number } | null>;
+  /** Cho người đặt hàng: số ngân sách đang dùng, các mã chọn được, đơn `amount` có vượt không. a, b chỉ Admin / Giám đốc có (người khác null). */
+  budgetStatus(projectId: string, code: string | null, amount: number, orderId: string | null): Promise<BudgetStatus | null>;
   listSteps(docType: ApprovalDocType, docId: string): Promise<(ApprovalStep & { canSign: boolean })[]>;
   sign(stepId: string, approve: boolean, note: string): Promise<void>;
   /** Nhắc gấp người đang đến lượt ký (chuông + email); trả về số người được nhắc. */
