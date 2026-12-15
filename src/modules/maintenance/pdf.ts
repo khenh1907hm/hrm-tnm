@@ -1,6 +1,6 @@
 import fontkit from "@pdf-lib/fontkit";
 import { clip, endPath, PDFDocument, popGraphicsState, pushGraphicsState, rectangle, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
-import { fitPhoto, PHOTO_COLS, SUMMARY_COLS, type MaintenanceDocxInput } from "./docx";
+import { fitPhoto, PHOTO_BOX_H_PT, PHOTO_COLS, PHOTO_ROW_PT, SUMMARY_COLS, type MaintenanceDocxInput } from "./docx";
 import { itemSpans, photoRows, printedPhotoGroups, reportHeading } from "./types";
 
 /**
@@ -20,7 +20,7 @@ const SIZE = 9, SIZE_PHOTO = 8.6, LINE = 1.2;
 const THIN = 0.5, OUTER = 1.3;
 const BLACK = rgb(0, 0, 0), SHADE = rgb(0.949, 0.949, 0.949);
 /** Khung ảnh như file Word: cột ảnh trừ lề ô, tỉ lệ 4:3. */
-const BOX_W = PHO_W[2]! - 7, BOX_H = BOX_W * 0.75;
+const BOX_H = PHOTO_BOX_H_PT, BOX_W = BOX_H * 4 / 3;
 
 type Ctx = { doc: PDFDocument; regular: PDFFont; bold: PDFFont; page: PDFPage; y: number; unicode: boolean };
 
@@ -199,7 +199,7 @@ async function photos(ctx: Ctx, input: MaintenanceDocxInput) {
     return cache.get(path) ?? null;
   };
   header();
-  const ROW_H = BOX_H + 5;
+  const ROW_H = PHOTO_ROW_PT;
   for (const [index, g] of groups.entries()) {
     const pairs = photoRows(g.photos);
     const lines = pairs.length ? pairs : [[null, null] as [null, null]];

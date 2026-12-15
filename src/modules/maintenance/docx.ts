@@ -28,6 +28,10 @@ export const SUMMARY_COLS = scale([1961, 2504, 905, 2693, 1517, 1376]);
 /** Item, Description, Photo 1, Photo 2. */
 export const PHOTO_COLS = scale([1038, 2805, 3440, 3416]);
 const EMU_PER_DXA = 635;
+const EMU_PER_PT = 12700;
+/** Dòng ảnh cao 117pt, khung ảnh 111pt, ô không chừa lề trên/dưới: 6 dòng + hàng tiêu đề (~724pt) vừa vùng in 734pt của trang A4. */
+export const PHOTO_ROW_PT = 117, PHOTO_BOX_H_PT = 111;
+const PHOTO_ROW_H = PHOTO_ROW_PT * 20;
 
 export const xmlEscape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
   // Bỏ ký tự điều khiển XML không cho phép
@@ -144,17 +148,18 @@ function photoTable(report: MaintenanceDocxInput["report"], place: (path: string
       const vMerge = lines.length > 1 ? (lineIndex === 0 ? "restart" : "continue") : undefined;
       const photoCell = (photo: { path: string } | null, width: number) => {
         const placed = photo ? place(photo.path) : null;
-        return cell(placed ? para(drawing(placed), { align: "center" }) : "", { width, ...all });
+        // Dấu đoạn cỡ 1pt để dòng không cao hơn ảnh (không bị chừa chỗ cho phần chân chữ)
+        return cell(placed ? para(drawing(placed), { align: "center" }).replace("</w:pPr>", '<w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>') : "", { width, ...all });
       };
       rows += tr(
         cell(lineIndex === 0 ? para(run(String(index + 1), { size: 19 }), { align: "center" }) : "", { width: c[0]!, ...all, vMerge })
         + cell(lineIndex === 0 ? paras(g.description, { size: 19, after: 20 }) : "", { width: c[1]!, ...all, vMerge, vAlign: "center" })
         + photoCell(a, c[2]!) + photoCell(b, c[3]!),
-        { height: 2402, cantSplit: true },
+        { height: PHOTO_ROW_H, cantSplit: true },
       );
     });
   });
-  return table(c, rows, '<w:top w:w="46" w:type="dxa"/><w:left w:w="60" w:type="dxa"/><w:bottom w:w="46" w:type="dxa"/><w:right w:w="60" w:type="dxa"/>');
+  return table(c, rows, '<w:top w:w="0" w:type="dxa"/><w:left w:w="60" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="60" w:type="dxa"/>');
 }
 
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
@@ -165,7 +170,7 @@ export function buildDocumentXml(input: MaintenanceDocxInput): { xml: string; me
   const media: { rid: string; file: string; bytes: Uint8Array }[] = [];
   const byPath = new Map<string, { rid: string; file: string }>();
   let docId = 1;
-  const boxW = PHOTO_COLS[2]! * EMU_PER_DXA - 140 * EMU_PER_DXA, boxH = Math.round(boxW * 0.75);
+  const boxH = PHOTO_BOX_H_PT * EMU_PER_PT, boxW = Math.round(boxH * 4 / 3);
   const place = (path: string): Placed | null => {
     const image = input.images[path];
     if (!image) return null;
