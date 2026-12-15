@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { chartFromPrevious, chartFromSetup, chartWarnings, countOn, missingAreas, monthDays, newArea, parseAreas, planTotal, roman, taskPrefix, withDay, withRange, type ManpowerArea, type ManpowerSetup } from "./manpowerChart";
+import { chartFromPrevious, chartFromSetup, chartWarnings, countOn, missingAreas, monthDays, newArea, parseAreas, planTotal, roman, taskPrefix, withDay, withRange, type ManpowerArea, type ManpowerSetup, holidaySpans, withHolidays, parseHolidays } from "./manpowerChart";
 import { buildManpowerWorkbook } from "./manpowerWorkbook";
 
 const setup: ManpowerSetup = { mainContractor: "NHÀ THẦU A", projectTitle: "DỰ ÁN A", workItem: "Electrical Works", subcontractor: "THIEN NHAT MINH Co. Ltd", areas: [{ id: "a", name: "Khu vực ngoài nhà xưởng", count: 4, tasks: [] }, { id: "b", name: "Khu vực tầng 1F", count: 12, tasks: [{ id: "s1", name: "Kéo dây đèn" }] }] };
@@ -76,5 +76,17 @@ describe("manpower chart", () => {
     expect(ws.getCell("D24").value).toBe("TOTAL WORKER DAYS PLAN");
     expect(ws.getCell("O24").value).toMatchObject({ formula: "SUBTOTAL(9,O14:O23)", result: 14 });
     expect(ws.getCell("K25").value).toBe(15);
+  });
+});
+
+describe("ngày nghỉ", () => {
+  const chart = { month: "2026-12", issuedOn: "", rev: "00", holidays: [{ from: 3, to: 4, note: "" }, { from: 4, to: 5, note: "Nghỉ lễ" }], areas: [{ id: "a", name: "A", count: 2, days: {}, tasks: [{ id: "t", name: "x", from: 1, to: 6 }] }] };
+
+  it("gộp đợt chồng nhau, ngày nghỉ không có người và không tô việc", () => {
+    expect(holidaySpans(chart)).toEqual([{ from: 3, to: 5, note: "Nghỉ lễ" }]);
+    const off = withHolidays(chart);
+    expect([planTotal(off.areas, 2), planTotal(off.areas, 4)]).toEqual([2, 0]);
+    expect(off.areas[0]!.tasks[0]!.on).toEqual([1, 2, 6]);
+    expect(parseHolidays([{ from: 30, to: 32 }, { from: 1, to: 2, note: "n" }], "2026-12")).toEqual([{ from: 1, to: 2, note: "n" }]);
   });
 });

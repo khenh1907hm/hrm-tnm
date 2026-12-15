@@ -6,7 +6,7 @@
  */
 import PptxGenJS from "pptxgenjs";
 import type { Inspection } from "../inspections/types";
-import { countOn, monthDays, planTotal, roman, taskCovers, type ManpowerChart } from "./manpowerChart";
+import { countOn, holidayOn, holidaySpans, monthDays, planTotal, roman, taskCovers, withHolidays, type ManpowerChart } from "./manpowerChart";
 import {
   BATTERY_TARGET, batteryRatio, equipmentOn, monthNo, newToolsIn, percentText, previousMonth, rowRatio,
   type MonthlyProfile, type MonthlyReport,
@@ -286,7 +286,8 @@ type PhotosFn = (s: PptxGenJS.Slide, paths: readonly string[], box: { x: number;
 /** III. Manpower Chart: bảng khu vực / công việc theo ngày (tô màu ngày làm) và biểu đồ cột kế hoạch / thực tế. */
 function manpowerSlides(input: DeckInput, slide: SlideFn, para: ParaFn, mNo: number) {
   const title = `III. KẾ HOẠCH NHÂN SỰ THÁNG ${mNo}`;
-  const data = input.manpower;
+  const spans = input.manpower ? holidaySpans(input.manpower.chart) : [];
+  const data = input.manpower ? { ...input.manpower, chart: withHolidays(input.manpower.chart) } : null;
   if (!data || !data.chart.areas.length) { para(slide(title), `Chưa có Manpower Chart tháng ${mNo}.`, { x: 0.5, y: 0.7, w: 9, h: 0.5 }, 13, "7F7F7F"); return; }
   const days = monthDays(data.chart.month);
   const dayW = (W - 0.4 - 2.6) / days.length;
@@ -301,15 +302,34 @@ function manpowerSlides(input: DeckInput, slide: SlideFn, para: ParaFn, mNo: num
   rows.push([cell("", {}), cell("TOTAL MAN POWER (Kế hoạch)", { bold: true, align: "left", color: "0070C0" }), ...days.map((day) => cell(String(planTotal(data.chart.areas, day.day) || ""), { bold: true, color: "0070C0" }))]);
   const rowH = 0.17;
   const together = rows.length * rowH <= 2.5;
-  const s = slide(title);
-  s.addTable(rows, { x: 0.2, y: 0.5, w: W - 0.4, colW: [0.3, 2.3, ...days.map(() => dayW)], rowH, fontFace: FONT, fontSize: 5.5, border: { type: "solid", pt: 0.3, color: "A6A6A6" }, autoPage: !together, autoPageRepeatHeader: true, margin: 0.01 });
+  const table = { x: 0.2, y: 0.5, w: W - 0.4, colW: [0.3, 2.3, ...days.map(() => dayW)], rowH, fontFace: FONT, fontSize: 5.5, border: { type: "solid" as const, pt: 0.3, color: "A6A6A6" }, margin: 0.01 };
+  let s: PptxGenJS.Slide;
+  if (!spans.length) {
+    s = slide(title);
+    s.addTable(rows, { ...table, autoPage: !together, autoPageRepeatHeader: true });
+  } else {
+    // Có ngày nghỉ: tự chia trang để mỗi trang có một khối gộp dọc ghi chú ngày nghỉ (tự chia trang của thư viện làm vỡ ô gộp)
+    const perSlide = Math.max(1, Math.floor((H - 0.8) / (rowH + 0.01)) - 1);
+    const body = rows.slice(1);
+    s = slide(title);
+    for (let at = 0, page = 0; at < body.length; at += perSlide, page += 1) {
+      if (page) s = slide(`${title} (TT)`);
+      const chunk = body.slice(at, at + perSlide).map((row, line) => row.flatMap((value, col) => {
+        const span = col >= 2 ? holidayOn(spans, col - 1) : undefined;
+        if (!span) return [value];
+        if (line || col - 1 !== span.from) return [];
+        return [cell(span.note, { bold: true, fontSize: 9, color: "0070C0", fill: { color: "F8CBAD" }, textDirection: "vert270", colspan: span.to - span.from + 1, rowspan: Math.min(perSlide, body.length - at) })];
+      }));
+      s.addTable([rows[0]!, ...chunk], table);
+    }
+  }
   const chartSlide = together ? s : slide(`${title} (TT)`);
   const top = together ? 0.6 + rows.length * rowH : 0.55;
   const labels = days.map((day) => String(day.day));
   const series = [{ name: "Kế hoạch", labels, values: days.map((day) => planTotal(data.chart.areas, day.day)) }];
   if (Object.keys(data.actual).length) series.push({ name: "Thực tế", labels, values: days.map((day) => data.actual[day.day] ?? 0) });
   chartSlide.addChart("bar", series, {
-    x: 0.3, y: top, w: W - 0.6, h: H - top - 0.2, barDir: "col", barGrouping: "clustered", chartColors: ["92D050", "2E75B6"],
+    x: 0.3, y: top, w: W - 0.6, h: H - top - 0.2, barDir: "col", barGrouping: "clustered", chartColors: series.length > 1 ? ["92D050", "2E75B6"] : ["92D050"],
     showLegend: true, legendPos: "b", legendFontSize: 8, catAxisLabelFontSize: 7, valAxisLabelFontSize: 7, showValue: false,
     showTitle: true, title: "MANPOWER CHART", titleFontSize: 10,
   });

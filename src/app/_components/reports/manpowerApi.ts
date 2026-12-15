@@ -1,7 +1,7 @@
 "use client";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import { parseDetails, type ManpowerDetail } from "../../../modules/projects/manpowerDetail";
-import { monthDays, parseAreas, parseSetupAreas, type ManpowerChart, type ManpowerSetup } from "../../../modules/projects/manpowerChart";
+import { monthDays, parseAreas, parseHolidays, parseSetupAreas, type ManpowerChart, type ManpowerSetup } from "../../../modules/projects/manpowerChart";
 
 /** Gọi Supabase cho Manpower Chart (bảng manpower_setups, manpower_charts, manpower_details; người thực tế lấy từ project_daily_reports). */
 type Row = Record<string, unknown>;
@@ -16,7 +16,7 @@ const fail = (error: { message: string } | null) => {
   if (!error) return;
   throw new Error(error.message.includes("row-level security") ? "Chỉ người phụ trách dự án, chỉ huy trưởng hoặc Admin được sửa Manpower Chart." : error.message);
 };
-const toChart = (row: Row): ManpowerChart => ({ month: str(row.month), issuedOn: str(row.issued_on), rev: str(row.rev), areas: parseAreas(row.areas, str(row.month)) });
+const toChart = (row: Row): ManpowerChart => ({ month: str(row.month), issuedOn: str(row.issued_on), rev: str(row.rev), areas: parseAreas(row.areas, str(row.month)), holidays: parseHolidays(row.holidays, str(row.month)) });
 
 export async function canEdit(projectId: string): Promise<boolean> {
   const { data } = await client().rpc("manpower_can_edit", { p_project: projectId });
@@ -67,7 +67,7 @@ export async function previousChart(projectId: string, month: string): Promise<M
 export async function saveChart(projectId: string, chart: ManpowerChart): Promise<void> {
   const { data: auth } = await client().auth.getUser();
   const { error } = await client().from("manpower_charts").upsert({
-    project_id: projectId, month: chart.month, issued_on: chart.issuedOn || null, rev: chart.rev.trim(), areas: chart.areas, updated_by: auth.user?.id ?? null,
+    project_id: projectId, month: chart.month, issued_on: chart.issuedOn || null, rev: chart.rev.trim(), areas: chart.areas, ...(chart.holidays ? { holidays: chart.holidays } : {}), updated_by: auth.user?.id ?? null,
   }, { onConflict: "project_id,month" });
   fail(error);
 }

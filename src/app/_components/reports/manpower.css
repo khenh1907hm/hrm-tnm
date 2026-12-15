@@ -95,3 +95,10 @@
   .mp-grid .mp-name { position: static; }
   .mp-setup-tasks { padding-left: 8px; }
 }
+/* Ngày nghỉ */
+.mp-holidays { display: grid; gap: 6px; justify-items: start; margin-bottom: 10px; font-size: 13px; }
+.mp-holiday { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mp-holiday input { width: 280px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font: inherit; }
+.mp-grid th.mp-day.is-holiday, .mp-grid td.mp-day.is-holiday, .mp-area td.is-holiday { background: var(--warn-bg) !important; }
+.mp-grid .mp-holiday-note { vertical-align: middle; }
+.mp-grid .mp-holiday-note span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); max-height: 88px; overflow: hidden; font-size: 11px; font-weight: 700; color: var(--brand-hover); white-space: nowrap; }

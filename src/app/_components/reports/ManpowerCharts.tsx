@@ -3,8 +3,8 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Copy, FileSpreadsheet, FileText, FileUp, Plus, Save, Settings2, Trash2, X } from "lucide-react";
 import { addMonths } from "../../../lib/dates";
 import {
-  DEFAULT_SUBCONTRACTOR, areaFromSetup, chartFromPrevious, chartFromSetup, chartWarnings, countOn, missingAreas, monthDays, newArea, pastedTasks, planTotal, roman, taskCovers, taskPrefix, wholeNumber, withDay, withRange,
-  type ManpowerArea, type ManpowerChart, type ManpowerSetup, type ManpowerSetupTask, type ManpowerTask,
+  DEFAULT_SUBCONTRACTOR, areaFromSetup, chartFromPrevious, chartFromSetup, chartWarnings, countOn, holidayOn, holidaySpans, withHolidays, missingAreas, monthDays, newArea, pastedTasks, planTotal, roman, taskCovers, taskPrefix, wholeNumber, withDay, withRange,
+  type ManpowerArea, type ManpowerChart, type ManpowerHoliday, type ManpowerSetup, type ManpowerSetupTask, type ManpowerTask,
 } from "../../../modules/projects/manpowerChart";
 import { MAX_DETAILS, applyDetails, detailMonths, detailsOfTask, ensureTask, missingTasks, monthsBetween, pruneDetails, type ManpowerDetail } from "../../../modules/projects/manpowerDetail";
 import type { DetailMapping, ParsedFile } from "../../../modules/projects/manpowerImport";
@@ -115,21 +115,45 @@ function ChartGrid(props: {
   // Số người, ngày làm hiện ra: lấy từ detail nếu có; phần nhập tay giữ nguyên trong chart
   const shown = useMemo(() => applyDetails(chart, setup, details), [chart, setup, details]);
   const days = useMemo(() => monthDays(chart.month), [chart.month]);
+  const spans = holidaySpans(chart);
+  const off = (day: number) => holidayOn(spans, day);
+  const total = (day: number) => (off(day) ? 0 : planTotal(shown.areas, day));
+  const dayClass = (day: { day: number; sunday: boolean }) => (off(day.day) ? " is-holiday" : day.sunday ? " is-sunday" : "");
+  const holidays = chart.holidays ?? [];
+  const setHolidays = (next: ManpowerHoliday[]) => props.onChange({ ...chart, holidays: next });
   const setAreas = (areas: ManpowerArea[]) => props.onChange({ ...chart, areas });
   const setArea = (id: string, next: (area: ManpowerArea) => ManpowerArea) => setAreas(chart.areas.map((area) => (area.id === id ? next(area) : area)));
   const setTask = (areaId: string, taskId: string, next: (task: ManpowerTask) => ManpowerTask) => setArea(areaId, (area) => ({ ...area, tasks: area.tasks.map((task) => (task.id === taskId ? next(task) : task)) }));
-  const top = Math.max(1, ...days.map((day) => Math.max(planTotal(shown.areas, day.day), actual[day.day] ?? 0)));
+  const top = Math.max(1, ...days.map((day) => Math.max(total(day.day), actual[day.day] ?? 0)));
   const daySelect = (label: string, value: number | null, onPick: (day: number | null) => void) => (
     <select aria-label={label} value={value ?? ""} disabled={!canEdit} onChange={(event) => onPick(event.target.value ? Number(event.target.value) : null)}>
       <option value="">—</option>
       {days.map((day) => <option key={day.day} value={day.day}>{day.day}</option>)}
     </select>
   );
+  const holidayDay = (label: string, value: number, onPick: (day: number) => void) => (
+    <select aria-label={label} value={value} disabled={!canEdit} onChange={(event) => onPick(Number(event.target.value))}>
+      {days.map((day) => <option key={day.day} value={day.day}>{day.day}</option>)}
+    </select>
+  );
   return (
+    <>
+    {(canEdit || holidays.length > 0) && <div className="mp-holidays">
+      <b>Ngày nghỉ trong tháng</b>
+      {holidays.map((item, index) => {
+        const set = (patch: Partial<ManpowerHoliday>) => setHolidays(holidays.map((row, at) => (at === index ? { ...row, ...patch } : row)));
+        return <div key={index} className="mp-holiday">
+          <span className="mp-range">từ {holidayDay("Nghỉ từ ngày", item.from, (from) => set({ from, to: Math.max(from, item.to) }))} đến {holidayDay("Nghỉ đến ngày", item.to, (to) => set({ to, from: Math.min(to, item.from) }))}</span>
+          <input aria-label="Ghi chú ngày nghỉ" placeholder="Ghi chú, vd TET HOLIDAY, Nghỉ lễ 2/9" value={item.note} maxLength={60} readOnly={!canEdit} onChange={(event) => set({ note: event.target.value })} />
+          {canEdit && <span className="mp-actions"><button type="button" aria-label="Bỏ đợt nghỉ" onClick={() => setHolidays(holidays.filter((_, at) => at !== index))}><Trash2 size={14} aria-hidden="true" /></button></span>}
+        </div>;
+      })}
+      {canEdit && <button type="button" className="mp-add" onClick={() => setHolidays([...holidays, { from: 1, to: 1, note: "" }])}><Plus size={13} aria-hidden="true" /> Thêm ngày nghỉ</button>}
+    </div>}
     <div className="table-scroll mp-scroll"><table className="mp-grid">
       <thead><tr>
         <th className="mp-no">STT</th><th className="mp-name">Khu vực / Công việc</th>
-        {days.map((day) => <th key={day.day} className={`mp-day${day.sunday ? " is-sunday" : ""}`} title={day.sunday ? "Chủ nhật" : undefined}>{day.day}<small>{day.sunday ? "CN" : ""}</small></th>)}
+        {days.map((day) => <th key={day.day} className={`mp-day${dayClass(day)}`} title={off(day.day)?.note ?? (day.sunday ? "Chủ nhật" : undefined)}>{day.day}<small>{off(day.day) ? "Nghỉ" : day.sunday ? "CN" : ""}</small></th>)}
       </tr></thead>
       {shown.areas.map((area, index) => {
         const more = canEdit ? missingTasks(setup, area) : [];
@@ -147,6 +171,7 @@ function ChartGrid(props: {
               </span>}
             </div></td>
             {days.map((day) => {
+              if (off(day.day)) return <td key={day.day} className="mp-day is-holiday" title={off(day.day)!.note} />;
               const own = !area.auto && area.days[String(day.day)] !== undefined;
               return <td key={day.day} className={`mp-day${day.sunday ? " is-sunday" : ""}${own ? " is-own" : ""}`}>
                 <input type="number" min={0} inputMode="numeric" aria-label={`${area.name}, ngày ${day.day}`} title={own ? "Số người riêng của ngày này" : area.auto ? "Cộng từ detail" : undefined} value={countOn(area, day.day)} readOnly={!canEdit || area.auto} onFocus={(event) => event.target.select()} onChange={(event) => { const count = wholeNumber(event.target.value); setArea(area.id, (item) => withDay(item, day.day, count)); }} />
@@ -170,7 +195,7 @@ function ChartGrid(props: {
                   <button type="button" aria-label="Xóa công việc" onClick={() => setArea(area.id, (item) => ({ ...item, tasks: item.tasks.filter((other) => other.id !== task.id) }))}><Trash2 size={14} aria-hidden="true" /></button>
                 </span>}
               </div></td>
-              {days.map((day) => <td key={day.day} className={`mp-day${taskCovers(task, day.day) ? " is-on" : day.sunday ? " is-sunday" : ""}`} aria-label={taskCovers(task, day.day) ? `Ngày ${day.day}: có làm` : undefined} />)}
+              {days.map((day) => { const on = !off(day.day) && taskCovers(task, day.day); return <td key={day.day} className={`mp-day${on ? " is-on" : dayClass(day)}`} aria-label={on ? `Ngày ${day.day}: có làm` : undefined} />; })}
             </tr>
             {expanded && rows.map((detail) => <DetailRow key={detail.id} detail={detail} days={days} canEdit={canEdit} edit={props.editDetail} onCopy={props.onCopyDetail} />)}
             {expanded && (canEdit || !rows.length) && <tr className="mp-detail"><td className="mp-no" /><td className="mp-name">{canEdit
@@ -185,16 +210,19 @@ function ChartGrid(props: {
         </tbody>
       ); })}
       <tfoot>
-        <tr><td className="mp-no">A</td><td className="mp-name">TOTAL WORKER DAYS PLAN <small className="muted">(kế hoạch)</small></td>{days.map((day) => <td key={day.day} className={`mp-day${day.sunday ? " is-sunday" : ""}`}>{planTotal(shown.areas, day.day)}</td>)}</tr>
-        <tr className="mp-actual"><td className="mp-no">B</td><td className="mp-name">TOTAL WORKER DAYS ACTUAL <small>(theo Báo cáo ngày)</small></td>{days.map((day) => <td key={day.day} className={`mp-day${day.sunday ? " is-sunday" : ""}`}>{actual[day.day] ?? ""}</td>)}</tr>
-        <tr className="mp-bars"><td className="mp-no">C</td><td className="mp-name">MANPOWER CHART <small className="muted">(xanh: kế hoạch, đỏ: thực tế)</small></td>{days.map((day) => (
-          <td key={day.day} className="mp-day"><span className="mp-bar-box">
-            <i className="plan" style={{ height: `${(planTotal(shown.areas, day.day) / top) * 100}%` }} />
+        <tr><td className="mp-no">A</td><td className="mp-name">TOTAL WORKER DAYS PLAN <small className="muted">(kế hoạch)</small></td>{days.map((day) => <td key={day.day} className={`mp-day${dayClass(day)}`}>{off(day.day) ? "" : total(day.day)}</td>)}</tr>
+        <tr className="mp-actual"><td className="mp-no">B</td><td className="mp-name">TOTAL WORKER DAYS ACTUAL <small>(theo Báo cáo ngày)</small></td>{days.map((day) => <td key={day.day} className={`mp-day${dayClass(day)}`}>{actual[day.day] ?? ""}</td>)}</tr>
+        <tr className="mp-bars"><td className="mp-no">C</td><td className="mp-name">MANPOWER CHART <small className="muted">(xanh: kế hoạch, đỏ: thực tế)</small></td>{days.map((day) => {
+          const span = off(day.day);
+          if (span) return day.day === span.from ? <td key={day.day} className="mp-day is-holiday mp-holiday-note" colSpan={span.to - span.from + 1}><span>{span.note}</span></td> : null;
+          return <td key={day.day} className="mp-day"><span className="mp-bar-box">
+            <i className="plan" style={{ height: `${(total(day.day) / top) * 100}%` }} />
             {actual[day.day] !== undefined && <i className="actual" style={{ height: `${(actual[day.day]! / top) * 100}%` }} />}
-          </span></td>
-        ))}</tr>
+          </span></td>;
+        })}</tr>
       </tfoot>
     </table></div>
+    </>
   );
 }
 
@@ -252,7 +280,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
       const waiting = pending.current?.key === now ? pending.current : null;
       pending.current = null;
       clearDrafts();
-      setChart(waiting?.chart ?? saved);
+      setChart(waiting ? { ...waiting.chart, holidays: saved?.holidays } : saved);
       if (waiting) { setDirty(true); setDraftSetup(waiting.setup); }
     } catch (error) {
       if (wanted.current === now) setNotice(message(error, "Không tải được Manpower Chart."), "error");
@@ -369,7 +397,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
         pending.current = { key: `${projectId}|${parsed.month}`, setup: done.setup, chart: next };
         if (!setMonth(parsed.month)) { pending.current = null; return; }
         clearDrafts();
-      } else { setDraftSetup(done.setup); change(next); }
+      } else { setDraftSetup(done.setup); change({ ...next, holidays: chart?.holidays }); }
       setView("month");
     }
     setImported(null);
@@ -402,7 +430,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
   const copyPrevious = () => {
     if (!ready?.previous) return;
     if (chart?.areas.length && !window.confirm(`Thay bảng tháng ${monthLabel(month)} bằng khu vực và công việc của tháng ${monthLabel(ready.previous.month)}?`)) return;
-    change(chartFromPrevious(month, ready.previous, dateIn()));
+    change({ ...chartFromPrevious(month, ready.previous, dateIn()), holidays: chart?.holidays ?? [] });
     setNotice(`Đã chép tháng ${monthLabel(ready.previous.month)}; chọn lại khoảng ngày của từng công việc rồi bấm Lưu.`, "info");
   };
 

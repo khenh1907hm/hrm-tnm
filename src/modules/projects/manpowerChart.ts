@@ -8,7 +8,9 @@ export type ManpowerSetup = { mainContractor: string; projectTitle: string; work
 export type ManpowerTask = { id: string; name: string; from: number | null; to: number | null; on?: number[] };
 /** days: số người của riêng từng ngày khác với count. auto: số người cộng từ detail (không lưu). */
 export type ManpowerArea = { id: string; name: string; count: number; days: Record<string, number>; tasks: ManpowerTask[]; auto?: boolean };
-export type ManpowerChart = { month: string; issuedOn: string; rev: string; areas: ManpowerArea[] };
+/** Đợt nghỉ trong tháng (lễ, Tết, công trường tạm ngưng): ngày từ–đến và ghi chú hiện dọc trên bảng. */
+export type ManpowerHoliday = { from: number; to: number; note: string };
+export type ManpowerChart = { month: string; issuedOn: string; rev: string; areas: ManpowerArea[]; holidays?: ManpowerHoliday[] | undefined };
 export type ManpowerDay = { day: number; iso: string; sunday: boolean };
 
 export const DEFAULT_SUBCONTRACTOR = "THIEN NHAT MINH Co. Ltd";
@@ -74,6 +76,46 @@ export function chartFromPrevious(month: string, previous: ManpowerChart, today:
 export function missingAreas(setup: ManpowerSetup, areas: readonly ManpowerArea[]): ManpowerSetupArea[] {
   const have = new Set(areas.flatMap((area) => [area.id, area.name.trim().toLowerCase()]));
   return setup.areas.filter((area) => !have.has(area.id) && !have.has(area.name.trim().toLowerCase()));
+}
+
+export const DEFAULT_HOLIDAY_NOTE = "NGHỈ";
+
+/** Các đợt nghỉ đã gộp (đợt chồng hoặc liền nhau thành một), theo thứ tự ngày. */
+export function holidaySpans(chart: Pick<ManpowerChart, "holidays">): ManpowerHoliday[] {
+  const out: ManpowerHoliday[] = [];
+  for (const item of [...(chart.holidays ?? [])].sort((a, b) => a.from - b.from || a.to - b.to)) {
+    const note = item.note.trim();
+    const last = out.at(-1);
+    if (last && item.from <= last.to + 1 && (item.from <= last.to || !note || note === last.note || last.note === DEFAULT_HOLIDAY_NOTE)) {
+      last.to = Math.max(last.to, item.to);
+      if (note && note !== last.note) last.note = last.note === DEFAULT_HOLIDAY_NOTE ? note : `${last.note}, ${note}`;
+    } else out.push({ from: item.from, to: item.to, note: note || DEFAULT_HOLIDAY_NOTE });
+  }
+  return out;
+}
+export const holidayOn = (spans: readonly ManpowerHoliday[], day: number) => spans.find((item) => day >= item.from && day <= item.to);
+
+/** Bảng dùng để xuất file: ngày nghỉ không có người, không tô công việc. */
+export function withHolidays(chart: ManpowerChart): ManpowerChart {
+  const spans = holidaySpans(chart);
+  if (!spans.length) return chart;
+  const days = monthDays(chart.month).map((item) => item.day);
+  const off = days.filter((day) => holidayOn(spans, day));
+  return {
+    ...chart,
+    areas: chart.areas.map((area) => ({
+      ...area,
+      days: { ...area.days, ...Object.fromEntries(off.map((day) => [String(day), 0])) },
+      tasks: area.tasks.map((task) => ({ ...task, on: days.filter((day) => taskCovers(task, day) && !holidayOn(spans, day)) })),
+    })),
+  };
+}
+
+/** Đọc ngày nghỉ đã lưu, bỏ đợt ngoài tháng. */
+export function parseHolidays(value: unknown, month: string): ManpowerHoliday[] {
+  const last = monthDays(month).length;
+  return list(value).map((row) => ({ from: Math.trunc(Number(row.from)), to: Math.trunc(Number(row.to)), note: String(row.note ?? "").slice(0, 60) }))
+    .filter((row) => row.from >= 1 && row.to >= row.from && row.to <= last);
 }
 
 /** Số người nhập vào: số nguyên 0–9999. */

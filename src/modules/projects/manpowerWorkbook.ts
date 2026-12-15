@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
-import { countOn, monthDays, planTotal, roman, taskCovers, taskPrefix, type ManpowerChart, type ManpowerSetup } from "./manpowerChart";
+import { countOn, holidaySpans, monthDays, planTotal, roman, taskCovers, taskPrefix, withHolidays, type ManpowerChart, type ManpowerSetup } from "./manpowerChart";
 
 /** Xuất Manpower Chart theo mẫu (sheet Schedule, A4 ngang, một trang) kèm biểu đồ cột thật của Excel. */
 
@@ -12,13 +12,16 @@ const LABEL = "FF0000FF";
 const RED = "FFFF0000";
 const SUNDAY = "FFE7E6E6";
 const HEAD = "FFEBF1DE";
+const HOLIDAY = "FFF8CBAD";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 type Side = ExcelJS.BorderStyle | undefined;
 const colName = (index: number): string => (index > 26 ? colName(Math.floor((index - 1) / 26)) : "") + String.fromCharCode(65 + ((index - 1) % 26));
 const fill = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
 
 export async function buildManpowerWorkbook(input: { setup: ManpowerSetup; chart: ManpowerChart; actual: Readonly<Record<number, number>> }): Promise<Uint8Array> {
-  const { setup, chart, actual } = input;
+  const { setup, actual } = input;
+  const chart = withHolidays(input.chart);
+  const spans = holidaySpans(input.chart);
   const days = monthDays(chart.month);
   const last = FIRST + days.length - 1;
   const remark = last + 1;
@@ -131,6 +134,19 @@ export async function buildManpowerWorkbook(input: { setup: ManpowerSetup; chart
       if (cell.fill?.type !== "pattern") cell.fill = fill(SUNDAY);
     }
   });
+
+  // Ngày nghỉ: gộp cả khối thân bảng, ghi chú viết dọc như mẫu "TET HOLIDAY"
+  for (const span of spans) {
+    const from = FIRST + span.from - 1, to = FIRST + span.to - 1;
+    for (let line = firstBody; line <= lastBody; line += 1) for (let col = from; col <= to; col += 1) ws.getCell(line, col).value = null;
+    ws.mergeCells(firstBody, from, lastBody, to);
+    const cell = ws.getCell(firstBody, from);
+    cell.value = span.note;
+    cell.font = { name: FONT, size: 11, bold: true, color: { argb: BLUE } };
+    cell.alignment = { horizontal: "center", vertical: "middle", textRotation: 90 };
+    cell.fill = fill(HOLIDAY);
+    for (const line of [11, 12, plan, actualRow]) for (let col = from; col <= to; col += 1) ws.getCell(line, col).fill = fill(HOLIDAY);
+  }
 
   // Kẻ khung
   for (let line = 9; line <= bottom; line += 1) {
