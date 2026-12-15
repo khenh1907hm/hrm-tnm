@@ -14,7 +14,7 @@ import { CapitalPanel } from "./CapitalPanel";
 const LEVEL_TEXT = { ok: "Trong ngân sách", warn: "Sắp chạm ngân sách", over: "Đã vượt ngân sách" } as const;
 
 /** showBudget: chỉ Admin và Giám đốc thấy ngân sách, vốn còn lại và chi phí của dự án ở Tổng quan. */
-export function OverviewTab({ store, data, reload, setNotice, showBudget }: TabProps) {
+export function OverviewTab({ store, data, viewer, reload, setNotice, showBudget }: TabProps) {
   const { project, today } = data;
   const [editing, setEditing] = useState(false);
   const duration = projectDuration(project, data.holidays, today);
@@ -28,6 +28,7 @@ export function OverviewTab({ store, data, reload, setNotice, showBudget }: TabP
   return (
     <div className="pj-page">
       <div className="pj-kpis">
+        {viewer.canSeeMoney && !showBudget && <Kpi label="Tổng ngân sách" value={formatVnd(summary.total.budget)} hint="Theo các khoản đã lập" level="ok" />}
         {showBudget && <>
           <Kpi label="Đã dùng / tổng ngân sách" value={formatPct(summary.total.pct)} hint={`${formatVnd(summary.total.used)} / ${formatVnd(summary.total.budget)}`} level={summary.total.level} />
           <Kpi label="Còn lại" value={formatVnd(summary.total.remaining)} hint={summary.total.pending ? `Chờ duyệt ${formatVnd(summary.total.pending)}` : "Không có khoản chờ duyệt"} level={summary.total.remaining < 0 ? "over" : "ok"} />
@@ -38,9 +39,9 @@ export function OverviewTab({ store, data, reload, setNotice, showBudget }: TabP
         <Kpi label="Thành viên" value={String(data.members.filter((member) => member.leftOn === null || member.leftOn >= today).length)} hint={pendingSheets ? `${pendingSheets} phiếu công chờ duyệt` : "Không có phiếu chờ duyệt"} level={pendingSheets ? "warn" : "ok"} />
       </div>
 
-      {showBudget && <CapitalPanel store={store} data={data} reload={reload} setNotice={setNotice} />}
+      {viewer.canSeeMoney && <CapitalPanel store={store} data={data} showBalance={showBudget} reload={reload} setNotice={setNotice} />}
 
-      {showBudget && (
+      {viewer.canSeeMoney && (
         <section className="panel pj-section" aria-labelledby="pj-budget-title">
           <div className="pj-section-head">
             <h2 id="pj-budget-title">Ngân sách theo khoản</h2>
@@ -49,7 +50,7 @@ export function OverviewTab({ store, data, reload, setNotice, showBudget }: TabP
           {editing ? <BudgetForm budgets={data.budgets} onCancel={() => setEditing(false)} onSave={async (budgets, reason) => {
             try { await store.saveBudgets(project.id, budgets, reason); setEditing(false); setNotice("Đã lưu ngân sách.", "success"); await reload(); }
             catch (error) { setNotice(errorMessage(error), "error"); }
-          }} /> : <BudgetTable lines={summary.lines} total={summary.total} />}
+          }} /> : <BudgetTable lines={summary.lines} total={summary.total} showBalance={showBudget} />}
         </section>
       )}
 
@@ -62,7 +63,16 @@ function Kpi(props: { label: string; value: string; hint: string; level: "ok" | 
   return <div className={`pj-kpi ${props.level === "ok" ? "" : props.level}`}><span>{props.label}</span><b>{props.value}</b><small>{props.hint}</small></div>;
 }
 
-function BudgetTable({ lines, total }: { lines: BudgetLine[]; total: BudgetLine }) {
+function BudgetTable({ lines, total, showBalance }: { lines: BudgetLine[]; total: BudgetLine; showBalance: boolean }) {
+  if (!showBalance) return (
+    <div className="table-scroll">
+      <table className="pj-table">
+        <thead><tr><th>Khoản</th><th className="pj-num">Ngân sách</th></tr></thead>
+        <tbody>{lines.map((line) => <tr key={line.category}><td>{BUDGET_CATEGORY_LABELS[line.category]}</td><td className="pj-num">{formatVnd(line.budget)}</td></tr>)}</tbody>
+        <tfoot><tr><td>Tổng</td><td className="pj-num">{formatVnd(total.budget)}</td></tr></tfoot>
+      </table>
+    </div>
+  );
   return (
     <div className="table-scroll">
       <table className="pj-table">

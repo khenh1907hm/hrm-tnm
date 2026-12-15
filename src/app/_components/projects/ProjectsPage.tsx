@@ -67,7 +67,7 @@ export function ProjectsPage(props: Props) {
       && tokens.every((token) => normalizeText(`${project.code} ${project.name} ${project.customerName} ${project.site}`).includes(token)));
   }, [projects, query, status]);
 
-  // Ngân sách trên thẻ chỉ Admin và Giám đốc thấy
+  // Số đã dùng so với ngân sách trên thẻ chỉ Admin và Giám đốc thấy (từ đó tính ra số dư)
   const [isDirector, setIsDirector] = useState(false);
   useEffect(() => {
     let active = true;
@@ -78,7 +78,7 @@ export function ProjectsPage(props: Props) {
   // % ngân sách trên thẻ tải sau, chỉ cho thẻ đang hiện và chưa tải (mỗi dự án vài truy vấn); mở /du-an/<id> thì không tải
   const fetchedUsage = useRef(new Set<string>());
   const [usageRound, setUsageRound] = useState(0);
-  const usageIds = props.projectId || !showBudget ? "" : shown.filter((project) => project.status !== "archived").map((project) => project.id).join(",");
+  const usageIds = props.projectId ? "" : shown.filter((project) => project.status !== "archived").map((project) => project.id).join(",");
   useEffect(() => {
     if (!usageIds || !projects) return;
     const wanted = new Set(usageIds.split(",").filter((id) => !fetchedUsage.current.has(id)));
@@ -103,7 +103,7 @@ export function ProjectsPage(props: Props) {
   return (
     <section className="pj-page">
       <div className="page-head">
-        <div><h1>Dự án</h1><p>Ngày bắt đầu, kết thúc, sơ đồ nhân sự, chấm công{showBudget ? " và ngân sách" : ""} của từng dự án.</p></div>
+        <div><h1>Dự án</h1><p>Ngày bắt đầu, kết thúc, sơ đồ nhân sự, chấm công và ngân sách của từng dự án.</p></div>
         {canCreateProject(actor) && <button type="button" className="button primary" onClick={() => setForm("new")}><Plus className="ico" size={16} aria-hidden="true" /> Tạo dự án</button>}
       </div>
       <div className="pj-toolbar">
@@ -133,7 +133,7 @@ export function ProjectsPage(props: Props) {
       ) : (
         <div className="pj-cards">
           {shown.map((project) => {
-            const money = showBudget ? usage[project.id] : undefined;
+            const money = usage[project.id];
             const pct = money ? money.used / money.budget : 0;
             const level = pct >= 1 ? "over" : pct >= 0.8 ? "warn" : "";
             return (
@@ -147,7 +147,8 @@ export function ProjectsPage(props: Props) {
                   {project.customerName && <span>{project.customerName}</span>}
                   <span>{formatDateVn(project.plannedStart)} – {formatDateVn(project.plannedEnd)}</span>
                 </div>
-                {money && <>
+                {money && !showBudget && <small className="muted">Ngân sách {formatVnd(money.budget)}</small>}
+                {money && showBudget && <>
                   <div className={`pj-bar ${level}`} role="img" aria-label={`Đã dùng ${formatPct(pct)} ngân sách`}><span style={{ width: `${Math.min(100, pct * 100)}%` }} /></div>
                   <small className="muted">Đã dùng {formatVnd(money.used)} / {formatVnd(money.budget)} ({formatPct(pct)})</small>
                 </>}
@@ -229,8 +230,7 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
       if (!props.initial) {
         // Dự án Bảo trì không lập ngân sách
         const empty: ProjectBudget[] = (["labor", "subcontract", "material", "other"] as const).map((category) => ({ category, amount: 0, warnPct: 80, plannedHours: null }));
-        // Ngân sách chỉ Admin / Giám đốc ghi được; người khác tạo dự án thì để Giám đốc nhập sau
-        if (!maintenance && (await myAccount())?.isDirector !== false) await props.store.saveBudgets(saved.id, empty, "Tạo dự án");
+        if (!maintenance) await props.store.saveBudgets(saved.id, empty, "Tạo dự án");
         if (saved.pmEmployeeId && pmName) {
           await props.store.saveMember({ projectId: saved.id, employeeId: saved.pmEmployeeId, displayName: pmName.split(" · ")[1] ?? pmName, employeeCode: pmName.split(" · ")[0] ?? "", role: "pm", parentId: null, team: "", subcontractId: null, joinedOn: saved.plannedStart, leftOn: null });
         }

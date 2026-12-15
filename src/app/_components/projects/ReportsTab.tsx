@@ -15,7 +15,7 @@ import { teamLabel } from "./TimesheetEntry";
 type Mode = "day" | "week" | "month";
 
 /** Báo cáo ngày, tuần, tháng (spec mục 6). Cột tiền chỉ hiện với Admin và PM. */
-export function ReportsTab({ store, data, viewer, reload, setNotice, showBudget }: TabProps) {
+export function ReportsTab({ store, data, viewer, reload, setNotice }: TabProps) {
   const [mode, setMode] = useState<Mode>("month");
   const [date, setDate] = useState(data.today);
   const [month, setMonth] = useState(data.today.slice(0, 7));
@@ -23,7 +23,7 @@ export function ReportsTab({ store, data, viewer, reload, setNotice, showBudget 
   const teams = teamsOf(data.members);
   const allRows = useMemo(() => flattenTimesheets(data.timesheets, data.costs), [data.timesheets, data.costs]);
   const rows = team === "*" ? allRows : allRows.filter((row) => row.team === team);
-  const money = showBudget;
+  const money = viewer.canSeeMoney;
 
   const range = mode === "day" ? { from: date, to: date } : mode === "week" ? { from: weekStart(date), to: addDays(weekStart(date), 6) } : monthRange(month);
   const scoped = inRange(rows, range.from, range.to);

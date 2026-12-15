@@ -151,7 +151,7 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
   const budget = status && status.key.startsWith(`${projectId}:`) ? status.found : null;
   const codeOptions = budget?.codes ?? [];
   const current = status?.key === `${projectId}:${draft.budgetCode}` ? budget : null;
-  // Admin, Giám đốc thấy đủ A–E; người khác chỉ biết trong hay vượt ngân sách
+  // Admin, Giám đốc thấy đủ A–E; người khác thấy ngân sách của mã (A) và trong hay vượt, không thấy số dư
   const check = current && draft.budgetCode && current.a !== null && current.b !== null ? budgetCheck(draft.budgetCode, current.sheetNumber, current.a, current.b, amount) : null;
 
   const save = async (submit: boolean) => {
@@ -266,7 +266,7 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
           </div>
           )}
           {check && <div style={{ gridColumn: "1 / -1" }}><BudgetCheckBox check={check} /></div>}
-          {!check && current && draft.budgetCode && <p className={current.over ? "warn-text" : "muted"} role={current.over ? "alert" : undefined} style={{ gridColumn: "1 / -1", margin: 0 }}>{current.over ? "Vượt ngân sách của mã. Không gửi duyệt được: cần Lãnh đạo duyệt bổ sung ngân sách trước." : "Trong ngân sách."}</p>}
+          {!check && current && draft.budgetCode && <p className={current.over ? "warn-text" : "muted"} role={current.over ? "alert" : undefined} style={{ gridColumn: "1 / -1", margin: 0 }}>{current.a !== null ? `Ngân sách của mã: ${formatVnd(current.a)}. ` : ""}{current.over ? "Vượt ngân sách của mã. Không gửi duyệt được: cần Lãnh đạo duyệt bổ sung ngân sách trước." : "Trong ngân sách."}</p>}
           <fieldset className={`po-terms${imported?.fields.has("terms") ? " po-ai-box" : ""}`} style={{ gridColumn: "1 / -1" }}>
             <legend>Điều kiện thanh toán của nhà cung cấp</legend>
             {/* Chia 100% giá trị đơn: tạm ứng + trước nhận hàng (chọn cả hai được, nhập %); phần sau nhận hàng tự tính = 100% − hai phần kia */}

@@ -73,7 +73,7 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
     return () => { active = false; };
   }, [load, setNotice, attempt, props.refreshKey]);
 
-  // Người lập (bản nháp) không xem ngân sách: máy chủ tự điền A, B khi lưu
+  // Số đã đặt và số dư (B, D, E) chỉ Admin, Giám đốc; máy chủ tự điền B khi lưu
   const money = (value: number) => (props.showBudget ? formatVnd(value) : "—");
 
   if (!reports) return null;
@@ -81,13 +81,13 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
 
   /** Dòng mới cho một mã: A, B theo ngân sách đang dùng; C = tổng các đơn nháp của mã đó. */
   const lineFor = async (code: string): Promise<ExplanatoryLine> => {
-    const check = await store.checkBudget(project.id, code, null);
+    const check = await store.budgetStatus(project.id, code, 0, null);
     const neededC = drafts.filter((order) => order.budgetCode === code).reduce((sum, order) => sum + order.totalEstimate, 0);
     return { code, budgetA: check?.a ?? 0, orderedB: check?.b ?? 0, neededC };
   };
   const refreshAB = async () => {
     if (!editing) return;
-    const lines = await Promise.all(editing.lines.map(async (line) => { const check = await store.checkBudget(project.id, line.code, null); return { ...line, budgetA: check?.a ?? 0, orderedB: check?.b ?? 0 }; }));
+    const lines = await Promise.all(editing.lines.map(async (line) => { const check = await store.budgetStatus(project.id, line.code, 0, null); return { ...line, budgetA: check?.a ?? 0, orderedB: check?.b ?? 0 }; }));
     setEditing({ ...editing, lines });
   };
   const run = async (action: () => Promise<unknown>, done: string) => {
@@ -147,7 +147,7 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
                 {editing.lines.map((line, index) => (
                   <tr key={line.code}>
                     <td>{costCodeLabel(line.code, props.codes)}</td>
-                    <td className="pj-num">{money(line.budgetA)}</td>
+                    <td className="pj-num">{formatVnd(line.budgetA)}</td>
                     <td className="pj-num">{money(line.orderedB)}</td>
                     <td><input aria-label={`Cần đặt hàng ${line.code}`} inputMode="numeric" value={moneyInput(line.neededC)} onChange={(event) => setEditing({ ...editing, lines: editing.lines.map((item, i) => i === index ? { ...item, neededC: parseMoney(event.target.value) } : item) })} /></td>
                     <td className="pj-num">{money(lineD(line))}</td>
@@ -156,7 +156,7 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><td>Tổng</td><td className="pj-num">{money(totals.a)}</td><td className="pj-num">{money(totals.b)}</td><td className="pj-num">{formatVnd(totals.c)}</td><td className="pj-num">{money(totals.d)}</td><td className="pj-num"><b>{money(totals.e)}</b></td><td /></tr></tfoot>
+              <tfoot><tr><td>Tổng</td><td className="pj-num">{formatVnd(totals.a)}</td><td className="pj-num">{money(totals.b)}</td><td className="pj-num">{formatVnd(totals.c)}</td><td className="pj-num">{money(totals.d)}</td><td className="pj-num"><b>{money(totals.e)}</b></td><td /></tr></tfoot>
             </table>
           </div>
           <div className="button-row">

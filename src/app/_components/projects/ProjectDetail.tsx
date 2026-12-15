@@ -64,7 +64,7 @@ export type TabProps = {
   store: ProjectStore;
   data: ProjectData;
   viewer: ProjectViewer;
-  /** Chỉ Admin và Giám đốc xem vốn, ngân sách, chi phí của dự án. */
+  /** Chỉ Admin và Giám đốc xem số dư còn lại (và số đã dùng, từ đó tính ra số dư). */
   showBudget: boolean;
   actor: Actor;
   employees: EmployeeSource;

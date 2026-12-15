@@ -9,9 +9,9 @@ import { errorMessage, moneyInput, parseMoney } from "./projectShared";
 
 /**
  * Vốn dự án (PRJ-16): nhập vốn, xem đã chi và vốn còn lại; chi phí đã duyệt theo ngày / tháng / năm trừ dần vào vốn.
- * Trên màn hình chỉ Admin và Giám đốc thấy (OverviewTab showBudget).
+ * Người xem được tiền thấy vốn; đã chi và vốn còn lại chỉ Admin, Giám đốc (showBalance).
  */
-export function CapitalPanel({ store, data, reload, setNotice }: Pick<TabProps, "store" | "data" | "reload" | "setNotice">) {
+export function CapitalPanel({ store, data, reload, setNotice, showBalance }: Pick<TabProps, "store" | "data" | "reload" | "setNotice"> & { showBalance: boolean }) {
   const capital = data.finance?.capital ?? 0;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ capital, note: data.finance?.note ?? "" });
@@ -43,14 +43,17 @@ export function CapitalPanel({ store, data, reload, setNotice }: Pick<TabProps, 
       ) : (
         <>
           <div className="pj-kpis">
-            <div className="pj-kpi"><span>Vốn dự án</span><b>{capital ? formatVnd(capital) : "Chưa nhập"}</b><small>{data.finance?.note || "Nhập vốn để theo dõi vốn còn lại"}</small></div>
+            <div className="pj-kpi"><span>Vốn dự án</span><b>{capital ? formatVnd(capital) : "Chưa nhập"}</b><small>{data.finance?.note || (showBalance ? "Nhập vốn để theo dõi vốn còn lại" : "—")}</small></div>
+            {showBalance && <>
             <div className={`pj-kpi ${level}`}><span>Đã chi (đã duyệt)</span><b>{formatVnd(spent)}</b><small>{capital ? `${formatPct(pct)} vốn` : "—"}</small></div>
             <div className={`pj-kpi ${capital && left < 0 ? "over" : level}`}><span>Vốn còn lại</span><b>{capital ? formatVnd(left) : "—"}</b><small>{!capital ? "Chưa nhập vốn" : left < 0 ? "Đã vượt vốn" : "Sau khi trừ mọi chi phí đã duyệt"}</small></div>
+            </>}
           </div>
-          {capital > 0 && <div className={`pj-bar ${level}`} role="img" aria-label={`Đã dùng ${formatPct(pct)} vốn`}><span style={{ width: `${Math.min(100, Number.isFinite(pct) ? pct * 100 : 100)}%` }} /></div>}
+          {showBalance && capital > 0 && <div className={`pj-bar ${level}`} role="img" aria-label={`Đã dùng ${formatPct(pct)} vốn`}><span style={{ width: `${Math.min(100, Number.isFinite(pct) ? pct * 100 : 100)}%` }} /></div>}
         </>
       )}
 
+      {showBalance && <>
       <div className="pj-section-head">
         <h3 style={{ margin: 0, fontSize: 15 }}>Chi phí trừ vào vốn</h3>
         <div className="role-switch" role="group" aria-label="Xem theo">
@@ -77,6 +80,7 @@ export function CapitalPanel({ store, data, reload, setNotice }: Pick<TabProps, 
         </div>
       )}
       {granularity === "day" && rows.length > 31 && <small className="muted">Đang hiện 31 ngày gần nhất có chi phí. Xem theo Tháng hoặc Năm để thấy toàn bộ.</small>}
+      </>}
     </section>
   );
 }
