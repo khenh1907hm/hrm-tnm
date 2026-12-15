@@ -74,12 +74,21 @@ async function collectImages(report: MaintenanceReport) {
   }
   return { images, missing: all.length - Object.keys(images).length };
 }
-async function downloadWord(report: MaintenanceReport, project: MaintenanceProject): Promise<number> {
-  const { images, missing } = await collectImages(report);
-  const bytes = await buildMaintenanceDocx({ report, project, images });
-  downloadBytes(bytes, reportFileName(report, project), DOCX);
-  return missing;
+/** Xuất mặc định kèm tài liệu đính kèm (nếu có): Word chèn từng trang vào cuối, PDF gom thành một bộ. */
+type Exported = { missing: number; pages: number; warnings: string[] };
+async function attachmentsOf(report: MaintenanceReport) { return api.listAttachments(report.id).catch(() => [] as api.MaintenanceAttachment[]); }
+async function downloadWord(report: MaintenanceReport, project: MaintenanceProject): Promise<Exported> {
+  const attachments = await attachmentsOf(report);
+  return downloadWordWithAttachments(report, project, attachments);
 }
+async function downloadPdf(report: MaintenanceReport, project: MaintenanceProject): Promise<Exported> {
+  const attachments = await attachmentsOf(report);
+  return downloadBundle(report, project, attachments);
+}
+const exportNote = (kind: string, r: Exported) => {
+  const notes = [r.missing ? `${r.missing} ảnh không tải được nên để trống` : "", ...r.warnings].filter(Boolean);
+  return { text: `Đã xuất ${kind}${r.pages ? `, kèm tài liệu đính kèm` : ""}.${notes.length ? " " + notes.join("; ") : ""}`, kind: notes.length ? "warning" as const : "success" as const };
+};
 async function fontBytes(name: string) {
   try { const response = await fetch(`/fonts/${name}`); return response.ok ? new Uint8Array(await response.arrayBuffer()) : null; } catch { return null; }
 }
@@ -105,7 +114,7 @@ async function downloadWordWithAttachments(report: MaintenanceReport, project: M
     try { attachmentPages.push(...(await api.attachmentPages(await api.photoBytes(a.path), a.mime))); } catch { warnings.push(`${a.name}: không đọc được, đã bỏ qua`); }
   }
   const bytes = await buildMaintenanceDocx({ report, project, images, attachmentPages });
-  downloadBytes(bytes, reportFileName(report, project).replace(/\.docx$/i, "") + (attachments.length ? " (kèm tài liệu)" : "") + ".docx", DOCX);
+  downloadBytes(bytes, attachments.length ? reportFileName(report, project).replace(/\.docx$/i, "") + " (kèm tài liệu).docx" : reportFileName(report, project), DOCX);
   return { pages: attachmentPages.length, missing, warnings };
 }
 const sizeText = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -176,7 +185,7 @@ function AttachmentsPanel(props: { report: MaintenanceReport; project: Maintenan
     <div className="mt-viewer mt-attach" role="dialog" aria-modal="true" aria-label="Tài liệu đính kèm">
       <header><b>Tài liệu đính kèm</b><button type="button" className="button" aria-label="Đóng" onClick={props.onClose}><X size={16} aria-hidden="true" /></button></header>
       <div className="mt-attach-body">
-        <p className="muted">Đính kèm bản scan báo cáo đã ký, biên bản đo… (PDF hoặc ảnh). Tải bộ PDF gom báo cáo và các tệp dưới đây thành một tệp PDF; Tải Word kèm tài liệu chèn từng trang tài liệu (PDF thành ảnh) vào cuối file Word, theo đúng thứ tự.</p>
+        <p className="muted">Đính kèm bản scan báo cáo đã ký, biên bản đo… (PDF hoặc ảnh). Xuất Word / Xuất PDF ngoài báo cáo luôn tự kèm các tệp dưới đây (Word: mỗi trang tài liệu là một ảnh ở cuối file; PDF: gom thành một bộ), theo đúng thứ tự.</p>
         <div className="mt-attach-actions">
           <button type="button" className="button" disabled={Boolean(busy)} onClick={() => pick(false)}><Upload size={15} aria-hidden="true" /> Chọn PDF / ảnh</button>
           <button type="button" className="button" disabled={Boolean(busy)} onClick={() => pick(true)}><Camera size={15} aria-hidden="true" /> Chụp bản scan</button>
@@ -328,8 +337,16 @@ export function MaintenanceReportTool(props: { fixedProjectId?: string } = {}) {
     if (!project) return;
     setDownloading(report.id);
     try {
-      const missing = await downloadWord(report, project);
-      notify(missing ? `Đã tải Word, ${missing} ảnh không tải được nên để trống.` : "Đã tải file Word.", missing ? "warning" : "success");
+      const note = exportNote("Word", await downloadWord(report, project));
+      notify(note.text, note.kind);
+    } catch (error) { notify(`Chưa tải được: ${(error as Error).message}`, "error"); } finally { setDownloading(null); }
+  };
+  const downloadAsPdf = async (report: MaintenanceReport) => {
+    if (!project) return;
+    setDownloading(report.id);
+    try {
+      const note = exportNote("PDF", await downloadPdf(report, project));
+      notify(note.text, note.kind);
     } catch (error) { notify(`Chưa tải được: ${(error as Error).message}`, "error"); } finally { setDownloading(null); }
   };
 
@@ -365,6 +382,7 @@ export function MaintenanceReportTool(props: { fixedProjectId?: string } = {}) {
                     <small>{r.photoGroups.reduce((n, g) => n + takenPhotos(g.photos).length, 0)} ảnh · sửa bởi {r.updatedByName || r.createdByName || "—"}</small>
                   </button>
                   <button type="button" className="button" disabled={downloading !== null} onClick={() => void download(r)}><FileText size={15} aria-hidden="true" /> {downloading === r.id ? "Đang tạo…" : "Tải Word"}</button>
+                  <button type="button" className="button" disabled={downloading !== null} onClick={() => void downloadAsPdf(r)}><FileStack size={15} aria-hidden="true" /> PDF</button>
                   {manager && <button type="button" className="button danger" aria-label="Xóa báo cáo" onClick={() => void remove(r)}><Trash2 size={15} aria-hidden="true" /></button>}
                 </li>
               ))}
@@ -587,8 +605,18 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
     try {
       if (timer.current) window.clearTimeout(timer.current);
       await flush();
-      const missing = await downloadWord(report, props.project);
-      notify(missing ? `Đã xuất Word, ${missing} ảnh không tải được nên để trống.` : "Đã xuất Word.", missing ? "warning" : "success");
+      const note = exportNote("Word", await downloadWord(report, props.project));
+      notify(note.text, note.kind);
+    } catch (error) { notify(`Chưa xuất được: ${(error as Error).message}`, "error"); } finally { setExporting(false); }
+  };
+  const exportPdf = async () => {
+    if (!report) return;
+    setExporting(true);
+    try {
+      if (timer.current) window.clearTimeout(timer.current);
+      await flush();
+      const note = exportNote("PDF", await downloadPdf(report, props.project));
+      notify(note.text, note.kind);
     } catch (error) { notify(`Chưa xuất được: ${(error as Error).message}`, "error"); } finally { setExporting(false); }
   };
 
@@ -603,6 +631,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
         <div className="mt-bar-title"><b>{props.project.code} · Lần {report.inspectionNo}/{report.reportDate.slice(0, 4)}</b><small className={`mt-save mt-save-${save}`}>{uploading ? `Đang tải ${uploading} ảnh…` : saveLabel[save]}</small></div>
         <button type="button" className="button" disabled={uploading > 0} onClick={() => setAttachOpen(true)} aria-label="Tài liệu đính kèm"><Paperclip size={16} aria-hidden="true" /> <span className="mt-hide-xs">Đính kèm</span>{attachCount ? ` (${attachCount})` : ""}</button>
         <button type="button" className="button primary" disabled={exporting || uploading > 0} onClick={() => void exportWord()}><FileText size={16} aria-hidden="true" /> {exporting ? "Đang xuất…" : "Xuất Word"}</button>
+        <button type="button" className="button primary" disabled={exporting || uploading > 0} onClick={() => void exportPdf()}><FileStack size={16} aria-hidden="true" /> {exporting ? "Đang xuất…" : "Xuất PDF"}</button>
       </header>
       {attachOpen && <AttachmentsPanel report={report} project={props.project} manager={manager} onCount={setAttachCount} beforeExport={async () => { if (timer.current) window.clearTimeout(timer.current); await flush(); }} onClose={() => setAttachOpen(false)} />}
       {save === "conflict" && (
