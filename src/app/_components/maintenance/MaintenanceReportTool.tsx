@@ -96,6 +96,18 @@ async function downloadBundle(report: MaintenanceReport, project: MaintenancePro
   downloadBytes(bundle.bytes, reportFileName(report, project).replace(/\.docx$/i, "") + (attachments.length ? " (kèm scan)" : "") + ".pdf", "application/pdf");
   return { pages: bundle.pageCount, missing, warnings: [...warnings, ...bundle.warnings] };
 }
+/** File Word: báo cáo rồi các tài liệu đính kèm (ảnh, trang PDF vẽ thành ảnh) mỗi trang một ảnh. */
+async function downloadWordWithAttachments(report: MaintenanceReport, project: MaintenanceProject, attachments: readonly api.MaintenanceAttachment[]) {
+  const { images, missing } = await collectImages(report);
+  const attachmentPages: DocxImage[] = [];
+  const warnings: string[] = [];
+  for (const a of attachments) {
+    try { attachmentPages.push(...(await api.attachmentPages(await api.photoBytes(a.path), a.mime))); } catch { warnings.push(`${a.name}: không đọc được, đã bỏ qua`); }
+  }
+  const bytes = await buildMaintenanceDocx({ report, project, images, attachmentPages });
+  downloadBytes(bytes, reportFileName(report, project).replace(/\.docx$/i, "") + (attachments.length ? " (kèm tài liệu)" : "") + ".docx", DOCX);
+  return { pages: attachmentPages.length, missing, warnings };
+}
 const sizeText = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 /** Đính kèm bản scan / tài liệu cho báo cáo và tải cả bộ thành một tệp PDF. */
@@ -151,11 +163,20 @@ function AttachmentsPanel(props: { report: MaintenanceReport; project: Maintenan
       notify(`Đã tải bộ PDF ${result.pages} trang.${notes.length ? " " + notes.join("; ") : ""}`, notes.length ? "warning" : "success");
     } catch (error) { notify(`Chưa tải được: ${(error as Error).message}`, "error"); } finally { setBusy(null); }
   };
+  const word = async () => {
+    setBusy("Đang dựng file Word kèm tài liệu…");
+    try {
+      await props.beforeExport();
+      const result = await downloadWordWithAttachments(report, props.project, items ?? []);
+      const notes = [result.missing ? `${result.missing} ảnh không tải được` : "", ...result.warnings].filter(Boolean);
+      notify(`Đã tải file Word, kèm ${result.pages} trang tài liệu.${notes.length ? " " + notes.join("; ") : ""}`, notes.length ? "warning" : "success");
+    } catch (error) { notify(`Chưa tải được: ${(error as Error).message}`, "error"); } finally { setBusy(null); }
+  };
   return (
     <div className="mt-viewer mt-attach" role="dialog" aria-modal="true" aria-label="Tài liệu đính kèm">
       <header><b>Tài liệu đính kèm</b><button type="button" className="button" aria-label="Đóng" onClick={props.onClose}><X size={16} aria-hidden="true" /></button></header>
       <div className="mt-attach-body">
-        <p className="muted">Đính kèm bản scan báo cáo đã ký, biên bản đo… (PDF hoặc ảnh). Nút Tải bộ PDF gom báo cáo và các tệp dưới đây thành một tệp PDF theo đúng thứ tự.</p>
+        <p className="muted">Đính kèm bản scan báo cáo đã ký, biên bản đo… (PDF hoặc ảnh). Tải bộ PDF gom báo cáo và các tệp dưới đây thành một tệp PDF; Tải Word kèm tài liệu chèn từng trang tài liệu (PDF thành ảnh) vào cuối file Word, theo đúng thứ tự.</p>
         <div className="mt-attach-actions">
           <button type="button" className="button" disabled={Boolean(busy)} onClick={() => pick(false)}><Upload size={15} aria-hidden="true" /> Chọn PDF / ảnh</button>
           <button type="button" className="button" disabled={Boolean(busy)} onClick={() => pick(true)}><Camera size={15} aria-hidden="true" /> Chụp bản scan</button>
@@ -176,6 +197,7 @@ function AttachmentsPanel(props: { report: MaintenanceReport; project: Maintenan
       </div>
       <div className="mt-viewer-bar">
         <span className="muted">{busy ?? `${items?.length ?? 0} tệp`}</span>
+        <button type="button" className="button" disabled={Boolean(busy) || items === null} onClick={() => void word()}><FileText size={16} aria-hidden="true" /> Tải Word kèm tài liệu</button>
         <button type="button" className="button primary" disabled={Boolean(busy) || items === null} onClick={() => void bundle()}><FileStack size={16} aria-hidden="true" /> Tải bộ PDF</button>
       </div>
     </div>

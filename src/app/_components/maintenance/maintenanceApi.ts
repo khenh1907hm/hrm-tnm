@@ -1,5 +1,6 @@
 "use client";
 import { getSupabaseClient } from "../../../lib/supabase/client";
+import { loadPdfjs } from "../../../lib/pdfjs";
 import { landscapeCrop, nextFromPrevious, parseChecklist, parsePhotoGroups, type Checklist, type MaintenancePhoto, type MaintenanceProject, type MaintenanceReport, type PhotoGroup } from "../../../modules/maintenance/types";
 
 /** Báo cáo bảo trì M&E: bảng maintenance_reports, kho ảnh maintenance-photos (<báo cáo>/<người tải>/…). */
@@ -154,6 +155,32 @@ export async function compactPhoto(bytes: Uint8Array, size: { w: number; h: numb
     if (small.blob.size < bytes.length) return { bytes: new Uint8Array(await small.blob.arrayBuffer()), w: small.w, h: small.h };
   } catch { /* không nén được: dùng ảnh gốc */ }
   return { bytes, w: size.w, h: size.h };
+}
+/** Tệp đính kèm → các trang ảnh để chèn vào file Word: ảnh thì nén lại, PDF thì vẽ từng trang (rộng 1240 px ≈ 150 dpi khổ A4) rồi nén JPEG. */
+export async function attachmentPages(bytes: Uint8Array, mime: string, maxPages = 60): Promise<{ bytes: Uint8Array; ext: "jpeg"; w: number; h: number }[]> {
+  if (mime !== "application/pdf") {
+    const { blob, w, h } = await toJpeg(new Blob([bytes as BlobPart]), 1800, 0.82);
+    return [{ bytes: new Uint8Array(await blob.arrayBuffer()), ext: "jpeg", w, h }];
+  }
+  const pdfjs = await loadPdfjs();
+  const task = pdfjs.getDocument({ data: bytes.slice() });
+  const doc = await task.promise;
+  const out: { bytes: Uint8Array; ext: "jpeg"; w: number; h: number }[] = [];
+  try {
+    for (let n = 1; n <= Math.min(doc.numPages, maxPages); n++) {
+      const page = await doc.getPage(n);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: 1240 / base.width });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+      const g = canvas.getContext("2d");
+      if (g) { g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height); }
+      await page.render({ canvas, viewport }).promise;
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("Không vẽ được trang PDF.")), "image/jpeg", 0.8));
+      out.push({ bytes: new Uint8Array(await blob.arrayBuffer()), ext: "jpeg", w: canvas.width, h: canvas.height });
+    }
+  } finally { void task.destroy(); }
+  return out;
 }
 export async function uploadPhoto(reportId: string, file: Blob): Promise<MaintenancePhoto> {
   const { blob, w, h } = await toJpeg(file, 1600, 0.82, true);

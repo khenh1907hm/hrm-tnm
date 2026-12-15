@@ -239,3 +239,18 @@ describe("photo slot limit", () => {
     expect(parseGroups40([{ id: "g", photos }])[0]!.photos).toHaveLength(80);
   });
 });
+
+describe("Item mới sang trang mới và trang đính kèm", () => {
+  const groups = [0, 1, 2].map((i) => ({ id: `g${i}`, description: `D${i}`, sourceGroupId: null, refPhotos: [], photos: [{ path: "p", w: 4, h: 3 }, null] }));
+  const base = { report: { inspectionNo: 1, reportDate: "2026-10-17", checklist: defaultChecklist(), photoGroups: groups }, project: null, images: { p: { bytes: new Uint8Array([1]), ext: "jpeg" as const, w: 4, h: 3 } } };
+  it("mỗi Item là một bảng, ngăn bằng đoạn ngắt trang", () => {
+    const { xml } = buildDocumentXml(base);
+    // 1 ngắt trang trước Photo Report + 2 ngắt giữa 3 Item
+    expect(xml.match(/<w:pageBreakBefore\/>/g)).toHaveLength(3);
+  });
+  it("mỗi ảnh đính kèm một trang, thêm vào gói", () => {
+    const { xml, media } = buildDocumentXml({ ...base, attachmentPages: [{ bytes: new Uint8Array([2]), ext: "jpeg", w: 600, h: 800 }, { bytes: new Uint8Array([3]), ext: "png", w: 800, h: 600 }] });
+    expect(xml.match(/<w:pageBreakBefore\/>/g)).toHaveLength(5);
+    expect(media.filter((m) => m.file.startsWith("att"))).toHaveLength(2);
+  });
+});

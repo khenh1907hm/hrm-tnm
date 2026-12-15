@@ -206,6 +206,8 @@ async function photos(ctx: Ctx, input: MaintenanceDocxInput) {
     const desc = wrap(ctx, g.description, ctx.regular, SIZE_PHOTO, PHO_W[1]! - 2 * PAD_X);
     // Mô tả dài hơn các hàng ảnh: kéo cao hàng cuối
     const extra = Math.max(0, blockH(desc.length, SIZE_PHOTO) + 2 * PAD_Y - ROW_H * lines.length);
+    // Item mới sang trang mới (trừ nhóm đầu, đã ở ngay dưới hàng tiêu đề)
+    if (index > 0) { newPage(ctx); header(); }
     let segTop = ctx.y, first = true;
     const flush = (bottom: number) => {
       if (first) {

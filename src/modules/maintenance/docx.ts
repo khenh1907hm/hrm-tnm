@@ -13,6 +13,8 @@ export type MaintenanceDocxInput = {
   project: Pick<MaintenanceProject, "name" | "customerName" | "code"> | null;
   /** Ảnh theo đường dẫn trong kho; thiếu ảnh nào thì để ô trống. */
   images: Record<string, DocxImage>;
+  /** Trang tài liệu đính kèm (ảnh scan / trang PDF đã vẽ thành ảnh): mỗi ảnh một trang cuối file. */
+  attachmentPages?: DocxImage[] | undefined;
 };
 
 const PAGE_W = 11906, PAGE_H = 16838, MARGIN_X = 720, MARGIN_Y = 1080;
@@ -42,9 +44,9 @@ const run = (text: string, o: RunOpts = {}) => {
   const font = o.font ?? "Arial";
   return `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:eastAsia="${font}" w:hAnsi="${font}" w:cs="${font}"/>${o.bold ? "<w:b/>" : ""}<w:sz w:val="${o.size ?? 20}"/><w:szCs w:val="${o.size ?? 20}"/></w:rPr><w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r>`;
 };
-type ParaOpts = RunOpts & { align?: "left" | "center" | "right" | "both"; after?: number; indent?: number; keepNext?: boolean; extra?: string };
+type ParaOpts = RunOpts & { align?: "left" | "center" | "right" | "both"; after?: number; indent?: number; keepNext?: boolean; pageBreak?: boolean; extra?: string };
 const para = (content: string, o: ParaOpts = {}) =>
-  `<w:p><w:pPr>${o.keepNext ? "<w:keepNext/>" : ""}<w:spacing w:before="0" w:after="${o.after ?? 0}" w:line="240" w:lineRule="auto"/>${o.indent ? `<w:ind w:left="${o.indent}" w:right="${o.indent}"/>` : ""}${o.extra ?? ""}<w:jc w:val="${o.align ?? "left"}"/></w:pPr>${content}</w:p>`;
+  `<w:p><w:pPr>${o.keepNext ? "<w:keepNext/>" : ""}${o.pageBreak ? "<w:pageBreakBefore/>" : ""}<w:spacing w:before="0" w:after="${o.after ?? 0}" w:line="240" w:lineRule="auto"/>${o.indent ? `<w:ind w:left="${o.indent}" w:right="${o.indent}"/>` : ""}${o.extra ?? ""}<w:jc w:val="${o.align ?? "left"}"/></w:pPr>${content}</w:p>`;
 /** Đoạn chữ, xuống dòng (\n) thành đoạn riêng như Word. */
 const paras = (text: string, o: ParaOpts = {}) => {
   const lines = text.split(/\r?\n/);
@@ -140,8 +142,12 @@ function photoTable(report: MaintenanceDocxInput["report"], place: (path: string
   const c = PHOTO_COLS;
   const line: Edge = ["single", 8];
   const all = { top: line, left: line, bottom: line, right: line };
-  let rows = tr(["Item", "Description", "Photo 1", "Photo 2"].map((label, i) => cell(para(run(label, { bold: true }), { align: "center" }), { width: c[i]!, ...all })).join(""), { height: 400, header: true, cantSplit: true });
-  printedPhotoGroups(report.photoGroups).forEach((g, index) => {
+  const head = () => tr(["Item", "Description", "Photo 1", "Photo 2"].map((label, i) => cell(para(run(label, { bold: true }), { align: "center" }), { width: c[i]!, ...all })).join(""), { height: 400, header: true, cantSplit: true });
+  const margins = '<w:top w:w="0" w:type="dxa"/><w:left w:w="60" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="60" w:type="dxa"/>';
+  // Mỗi Item (nhóm ảnh) là một bảng riêng, ngăn bởi đoạn ngắt trang cao 1pt: Item mới luôn bắt đầu ở trang mới (Word lẫn LibreOffice)
+  const breakPara = '<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
+  return printedPhotoGroups(report.photoGroups).map((g, index) => {
+    let rows = head();
     const pairs = photoRows(g.photos);
     const lines = pairs.length ? pairs : [[null, null] as const];
     lines.forEach(([a, b], lineIndex) => {
@@ -158,8 +164,8 @@ function photoTable(report: MaintenanceDocxInput["report"], place: (path: string
         { height: PHOTO_ROW_H, cantSplit: true },
       );
     });
-  });
-  return table(c, rows, '<w:top w:w="0" w:type="dxa"/><w:left w:w="60" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="60" w:type="dxa"/>');
+    return table(c, rows, margins);
+  }).join(breakPara);
 }
 
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
@@ -182,10 +188,19 @@ export function buildDocumentXml(input: MaintenanceDocxInput): { xml: string; me
     }
     return { rid: entry.rid, ...fitPhoto(image.w, image.h, boxW, boxH), docId: docId++ };
   };
+  // Trang đính kèm: mỗi tệp/trang một trang, ảnh vừa vùng in, căn giữa
+  const maxW = TEXT_W * EMU_PER_DXA, maxH = (PAGE_H - 2 * MARGIN_Y - 400) * EMU_PER_DXA;
+  const attachmentXml = (input.attachmentPages ?? []).map((image, i) => {
+    const entry = { rid: `rIdAtt${i + 1}`, file: `att${i + 1}.${image.ext === "png" ? "png" : "jpeg"}` };
+    media.push({ ...entry, bytes: image.bytes });
+    const k = Math.min(maxW / image.w, maxH / image.h);
+    return para(drawing({ rid: entry.rid, cx: Math.round(image.w * k), cy: Math.round(image.h * k), docId: docId++ }), { align: "center", pageBreak: true });
+  }).join("");
   const body = headingBlock(h, "SUMMARY OF RESULT OF M&E INSPECTION AND MAINTENANCE WORK", false)
     + summaryTable(input.report)
     + para("")
-    + (printedPhotoGroups(input.report.photoGroups).length ? headingBlock(h, "PHOTO REPORT OF M&E INSPECTION AND MAINTENANCE WORK", true) + photoTable(input.report, place) + para("") : "");
+    + (printedPhotoGroups(input.report.photoGroups).length ? headingBlock(h, "PHOTO REPORT OF M&E INSPECTION AND MAINTENANCE WORK", true) + photoTable(input.report, place) + para("") : "")
+    + attachmentXml;
   const sect = `<w:sectPr><w:pgSz w:w="${PAGE_W}" w:h="${PAGE_H}"/><w:pgMar w:top="${MARGIN_Y}" w:right="${MARGIN_X}" w:bottom="${MARGIN_Y}" w:left="${MARGIN_X}" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>`;
   return { xml: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body}${sect}</w:body></w:document>`, media };
 }
