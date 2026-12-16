@@ -17,6 +17,7 @@ import { EmployeePicker } from "./ProjectsPage";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import { assignKeyRole, errorMessage, viewerFor, type EmployeeOption, type EmployeeSource } from "./projectShared";
 import "./orgchart.css";
+import { ProjectDossierExport, type DossierRequest } from "./ProjectDossierExport";
 import { confirmDialog } from "../dialogs";
 
 type Notify = TabProps["setNotice"];
@@ -426,13 +427,20 @@ export function OrgChartTab(props: TabProps) {
   const { store, data, viewer, actor, employees, setNotice } = props;
   const [bchOpen, setBchOpen] = useState(false);
   const [chart, setChart] = useState<OrgChart | null>(null);
+  // Kỹ sư / PM / CHT không có mục Nhân sự vẫn xuất được hồ sơ người trên sơ đồ (máy chủ chỉ cho đọc những người đó)
+  const [dossier, setDossier] = useState<DossierRequest | null>(null);
+  const closeDossier = useCallback(() => setDossier(null), []);
+  const exportSource: EmployeeSource = !employees?.exportPeople && viewer.isLead && getSupabaseClient()
+    ? { search: async () => [], exportPeople: async (ids, withProfile) => { setDossier({ employeeIds: ids, withProfile }); return ids.length; } }
+    : employees;
   return (
     <div className="pj-page">
       <OrgChartEditor store={store} project={data.project} members={data.members} today={data.today} canEdit={viewer.isLead || viewer.canEditProject}
         canSetTemplate={actor.role === "admin" || hasAccess(actor, "projects.manage")} employees={employees} setNotice={setNotice} onChartChange={setChart}
         assignableRoles={viewer.canEditProject ? ["pm", "commander"] : viewer.isLead ? ["commander"] : []}
         onKeyRole={async (role, option) => { await assignKeyRole(store, data.project, data.members, data.today, role, option); await props.reload(); }} />
-      <OrgPeopleExport chart={chart} employees={employees} setNotice={setNotice} />
+      <OrgPeopleExport chart={chart} employees={exportSource} setNotice={setNotice} />
+      {dossier && <ProjectDossierExport request={dossier} actor={actor} setNotice={setNotice} onClose={closeDossier} />}
       <section className="panel pj-section bch-bar">
         <div><b>Quyết định thành lập Ban chỉ huy công trường</b><br /><small className="muted">Theo mẫu công ty: chỉ lấy người trên sơ đồ tổ chức ở trên (kể cả chưa lưu) và thông tin dự án. Xuất Excel hoặc PDF.</small></div>
         <button type="button" className="button primary" onClick={() => setBchOpen(true)}><FileText className="ico" size={16} aria-hidden="true" /> Xuất quyết định BCH</button>

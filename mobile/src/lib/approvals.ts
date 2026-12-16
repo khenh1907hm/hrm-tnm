@@ -15,8 +15,6 @@ export type ApprovalCard = {
 export const DOC_LABEL: Record<string, string> = {
   material: "Yêu cầu vật tư", purchase: "Đơn đặt hàng", payment: "Đề nghị thanh toán", budget: "Ngân sách", explanatory: "Báo cáo giải thích", contract: "Confirm Contract", amendment: "Phụ lục PO (đổi thanh toán)",
 };
-/** Các loại phiếu của mua hàng. */
-export const PURCHASING = new Set(["material", "purchase", "payment", "amendment"]);
 export const ROLE_LABEL: Record<string, string> = {
   pic: "Phụ trách", technical: "P. Kỹ thuật", material: "P. Vật tư", accounting: "P. Kế toán", leader: "Lãnh đạo", admin_office: "P. HC-KT",
 };
@@ -44,6 +42,15 @@ export async function loadBoard(): Promise<ApprovalCard[]> {
   }));
   setBadge("approve", cards.filter((card) => card.canSign).length);
   return cards;
+}
+
+/** Phiếu mình đã ký (khóa "loại:id"): đã xong phần mình dù còn chờ người ký sau. */
+export async function mySignedDocs(): Promise<Set<string>> {
+  const userId = (await supabase.auth.getSession()).data.session?.user.id;
+  if (!userId) return new Set();
+  const { data, error } = await supabase.from("approval_steps").select("doc_type, doc_id").eq("signer_id", userId).eq("result", "signed").order("acted_at", { ascending: false }).limit(1000);
+  fail(error);
+  return new Set(((data ?? []) as Row[]).map((row) => `${str(row.doc_type)}:${str(row.doc_id)}`));
 }
 
 export async function isDirector(): Promise<boolean> {
