@@ -22,6 +22,7 @@ import { ApprovalChain } from "./ApprovalChain";
 import { FormExportButtons, PoBundleButton } from "./FormExport";
 import { listAttachments, purchaseFiles, type Attachment } from "./purchaseFiles";
 import { SavedAttachments } from "./AttachmentsField";
+import { PaymentProofField } from "./PaymentProofField";
 import { deliveryText } from "../../../modules/purchases/delivery";
 import { MaterialRequestsPanel } from "../projects/MaterialsTab";
 import { AmendmentHistory, printAmendment, ScheduleTable, TermsEditor } from "./PaymentTerms";
@@ -282,7 +283,7 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
             return <div className={`po-panel${payDecision.mode === "reject" ? " is-danger" : ""}`} role="region" aria-label={title}>
               <div className="po-panel-head"><b>{title}</b>
                 <button type="button" className="po-panel-close" aria-label="Đóng" onClick={() => setPayDecision(null)}><X size={16} aria-hidden="true" /></button></div>
-              <PayDecisionPanel key={`${payment.id}-${payDecision.mode}`} mode={payDecision.mode} payment={payment} onCancel={() => setPayDecision(null)}
+              <PayDecisionPanel key={`${payment.id}-${payDecision.mode}`} mode={payDecision.mode} payment={payment} proofOrderId={store.mode === "live" ? order.id : null} onCancel={() => setPayDecision(null)}
                 onSubmit={(text, note) => payDecision.mode === "pay"
                   ? act(() => store.pay(payment.id, text, note), "Đã thực hiện chi.")
                   : act(() => store.decidePayment(payment.id, false, text), "Đã từ chối khoản chi.")} />
@@ -540,19 +541,21 @@ function DocsPanel(props: { order: PurchaseOrder; setNotice: Notify; onCancel: (
 
 const PAY_METHODS = ["Chuyển khoản", "Tiền mặt", "Ủy nhiệm chi"] as const;
 /** Kế toán xác nhận đã chi (hình thức chi, ghi chú) hoặc người duyệt từ chối khoản chi (lý do). */
-function PayDecisionPanel(props: { mode: "pay" | "reject"; payment: PurchasePayment; onCancel: () => void; onSubmit: (text: string, note: string) => Promise<void> }) {
+function PayDecisionPanel(props: { mode: "pay" | "reject"; payment: PurchasePayment; proofOrderId: string | null; onCancel: () => void; onSubmit: (text: string, note: string) => Promise<void> }) {
   const { payment } = props;
   const isPay = props.mode === "pay";
   const [text, setText] = useState(isPay ? "Chuyển khoản" : "");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const ready = isPay ? text.trim().length >= 2 : text.trim().length >= 3;
+  const [matched, setMatched] = useState(false);
+  const ready = isPay ? text.trim().length >= 2 && (matched || !props.proofOrderId) : text.trim().length >= 3;
   return (
     <div className="po-inline">
       <p className="field"><span>Người nhận</span><span className="po-readonly">{payment.payee || "—"}</span></p>
       <p className="field"><span>Hóa đơn</span><span className="po-readonly">{payment.invoiceNo || "—"}{payment.invoiceDate ? ` · ${dmy(payment.invoiceDate)}` : ""}</span></p>
       <p className="field"><span>Số tiền {isPay ? "chi" : "đề nghị"} (gồm VAT)</span><b>{formatVnd(payment.amount + payment.vatAmount)}</b></p>
       {isPay ? <>
+        {props.proofOrderId && <PaymentProofField orderId={props.proofOrderId} paymentId={payment.id} due={payment.amount + payment.vatAmount} onMatched={setMatched} />}
         <label className="field"><span>Hình thức chi *</span><input value={text} autoFocus placeholder="vd: Chuyển khoản Vietcombank" onChange={(event) => setText(event.target.value)} />
           <span className="button-row">{PAY_METHODS.map((method) => <button key={method} type="button" className="link-button" onClick={() => setText(method)}>{method}</button>)}</span></label>
         <label className="field"><span>Ghi chú</span><input value={note} placeholder="vd: Số UNC, ngân hàng, người nhận tiền mặt" onChange={(event) => setNote(event.target.value)} /></label>

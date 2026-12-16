@@ -14,8 +14,7 @@ import { dmy } from "@/lib/dates";
 import { errorText } from "@/lib/errors";
 import {
   canPickFiles, collectDocs, FILE_KINDS, loadFiles, loadTasks, pay, PAY_LABEL, pickFiles, receive, STATUS_LABEL, stockIn, uploadFile, uploadPhoto,
-  loadHome, submitOrder, type MyOrder, type OrderFile, type OrderTask, type PurchaseHome, type TaskOrder, type TaskPayment,
-} from "@/lib/orders";
+  loadHome, submitOrder, type MyOrder, type OrderFile, type OrderTask, type PurchaseHome, type TaskOrder, type TaskPayment, loadProofs, checkProof, type PaymentProofs } from "@/lib/orders";
 import { positionsText, useFeatures, type FeatureKey } from "@/lib/roleFeatures";
 import { colors, fonts, radius, space, text } from "@/lib/theme";
 
@@ -205,6 +204,46 @@ function StockForm({ order, run }: { order: TaskOrder; run: Run }) {
   );
 }
 
+/** Phải có chứng từ chi và số tiền máy đọc được khớp số phải trả mới ghi nhận đã chi. */
+function PaymentCheck({ orderId, payment, onPay }: { orderId: string; payment: TaskPayment; onPay: () => void }) {
+  const toast = useToast();
+  const [proofs, setProofs] = useState<PaymentProofs | null>(null);
+  const [reading, setReading] = useState(false);
+  const reload = useCallback(() => loadProofs(orderId, payment.id).then((next) => { setProofs(next); return next; }), [orderId, payment.id]);
+  useEffect(() => { void reload().catch((error) => toast(errorText(error), "err")); }, [reload, toast]);
+  const read = async (ids: string[]) => {
+    setReading(true);
+    try {
+      for (const id of ids) if (await checkProof(payment.id, id)) toast("Giao dịch này đã ghi ở tệp khác, không tính hai lần.", "warn");
+      await reload();
+    } catch (error) { toast(errorText(error), "err"); await reload().catch(() => undefined); } finally { setReading(false); }
+  };
+  // Tải xong thì đọc luôn những tệp chưa đọc cho khoản này
+  const uploader = useUploader(orderId, "payment_proof", () => { void reload().then((next) => read(next.waiting.map((file) => file.id))); });
+  const mine = proofs?.mine ?? [];
+  const sum = mine.reduce((total, proof) => total + (proof.amount ?? 0), 0);
+  const matched = mine.some((proof) => proof.amount === payment.amount) || (mine.length > 0 && sum === payment.amount);
+  return (
+    <View style={styles.proof}>
+      <Text style={styles.itemName}>Chứng từ chi <Text style={styles.required}>(bắt buộc)</Text></Text>
+      {mine.map((proof) => <Text key={proof.id} style={styles.note}>{proof.name}: {proof.amount === null ? "không đọc được số tiền" : `đọc được ${vnd(proof.amount)}`}</Text>)}
+      {proofs?.waiting.map((file) => (
+        <Pressable key={file.id} onPress={() => { if (!reading) void read([file.id]); }} accessibilityRole="button">
+          <Text style={[styles.note, { color: colors.warn }]}>{file.name}: chưa đọc. Bấm để đọc số tiền.</Text>
+        </Pressable>
+      ))}
+      {reading ? <Text style={styles.note}>Đang đọc số tiền trên chứng từ…</Text>
+        : matched ? <Text style={[styles.note, { color: "#15803d" }]}>Khớp số tiền phải trả.</Text>
+          : mine.length ? <Text style={[styles.note, { color: colors.warn }]}>Chưa khớp: phải trả {vnd(payment.amount)}, chứng từ đọc được {vnd(sum)}.</Text> : null}
+      <UploadButtons {...uploader} />
+      <GradientButton label="Ghi nhận đã chi" onPress={() => {
+        if (!matched) { toast(mine.length ? "Số tiền trên chứng từ chưa khớp số phải trả." : "Tải chứng từ chi (ảnh hoặc PDF) trước.", "err"); return; }
+        onPay();
+      }} />
+    </View>
+  );
+}
+
 function PayForm({ order, run }: { order: TaskOrder; run: Run }) {
   const [method, setMethod] = useState("Chuyển khoản");
   const ask = (p: TaskPayment) => run({
@@ -219,7 +258,7 @@ function PayForm({ order, run }: { order: TaskOrder; run: Run }) {
           <Text style={styles.itemName}>{p.rfp} · {PAY_LABEL[p.kind] ?? p.kind}</Text>
           <Text style={styles.money}>{vnd(p.amount)}</Text>
           <Text style={styles.note}>Trả cho {p.payee || order.supplier || "—"}</Text>
-          <GradientButton label="Ghi nhận đã chi" onPress={() => ask(p)} />
+          <PaymentCheck orderId={order.id} payment={p} onPay={() => ask(p)} />
         </View>
       ))}
     </View>

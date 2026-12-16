@@ -2,6 +2,7 @@ import { decode } from "base64-arraybuffer";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Platform } from "react-native";
 import { dispatchEmails } from "./approvals";
+import { apiFetch } from "./auth";
 import { setBadge } from "./badges";
 import { supabase } from "./supabase";
 
@@ -24,6 +25,7 @@ type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 const KNOWN: Record<string, string> = {
   FORBIDDEN: "Bạn không có quyền làm bước này.", PO_BAD_STATUS: "Đơn đã chuyển bước, kéo xuống để tải lại.", PO_NOT_ISSUED: "Đơn chưa phát hành PO.",
+  PO_PROOF_REQUIRED: "Phải tải chứng từ chi trước khi ghi nhận đã chi.", PO_PROOF_MISMATCH: "Số tiền trên chứng từ không khớp số tiền phải trả.",
   PO_NOT_PAYER: "Chỉ kế toán được thực hiện chi.", PO_PAYMENT_NOT_APPROVED: "Khoản này chưa được duyệt xong.", PO_FINAL_NOT_RECEIVED: "Thanh toán còn lại chỉ chi sau khi đã nhận hàng.",
   PO_PREPAY_NOT_PAID: "Chưa chi thanh toán trước giao nên chưa nhận hàng được.", PO_ALREADY_STOCKED: "Hàng đã nhập kho.",
   PO_NO_ITEMS: "Đơn chưa có món hàng nào.", PO_BUDGET_CODE_REQUIRED: "Chọn mã ngân sách.", PO_NO_BUDGET: "Dự án chưa có ngân sách được duyệt.",
@@ -146,6 +148,26 @@ export async function receive(orderId: string, lines: readonly { id: string; qty
 export async function stockIn(orderId: string, receiptNo: string, location: string, note: string) {
   const { error } = await supabase.rpc("purchase_stock_in", { p_order: orderId, p_receipt_no: receiptNo, p_location: location, p_note: note });
   fail(error);
+}
+export type PaymentProofs = { mine: { id: string; name: string; amount: number | null }[]; waiting: { id: string; name: string }[] };
+/** Chứng từ chi của một khoản: tệp đã đọc số tiền cho khoản này, và tệp của đơn chưa đọc. */
+export async function loadProofs(orderId: string, paymentId: string): Promise<PaymentProofs> {
+  const files = await loadFiles(orderId, ["payment_proof"]);
+  if (!files.length) return { mine: [], waiting: [] };
+  const { data, error } = await supabase.from("purchase_payment_proofs").select("attachment_id, payment_id, amount_read").in("attachment_id", files.map((f) => f.id));
+  fail(error);
+  const rows = (data ?? []) as Row[];
+  return {
+    mine: rows.filter((r) => str(r.payment_id) === paymentId).map((r) => ({ id: str(r.attachment_id), name: files.find((f) => f.id === str(r.attachment_id))?.name ?? "Tệp", amount: r.amount_read === null ? null : Number(r.amount_read) })),
+    waiting: files.filter((f) => !rows.some((r) => str(r.attachment_id) === f.id)),
+  };
+}
+/** Máy chủ đọc số tiền trên tệp. Trả true nếu giao dịch này đã ghi ở tệp khác. */
+export async function checkProof(paymentId: string, attachmentId: string): Promise<boolean> {
+  const response = await apiFetch("/api/purchases/payment-proof", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId, attachmentId }) });
+  const result = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; duplicate?: boolean } | null;
+  if (!result?.ok) throw new Error(result?.error ?? "Không đọc được chứng từ.");
+  return Boolean(result.duplicate);
 }
 export async function pay(paymentId: string, method: string) {
   const { error } = await supabase.rpc("purchase_pay", { p_payment: paymentId, p_method: method, p_note: "" });
