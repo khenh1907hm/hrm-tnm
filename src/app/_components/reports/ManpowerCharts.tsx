@@ -17,6 +17,7 @@ import * as api from "./manpowerApi";
 import { DetailRow, DetailView, type EditDetail } from "./ManpowerDetails";
 import { ManpowerImport } from "./ManpowerImport";
 import "./manpower.css";
+import { confirmDialog } from "../dialogs";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const MAX_MONTHS = 6;
@@ -167,7 +168,7 @@ function ChartGrid(props: {
               {canEdit && <span className="mp-actions">
                 <button type="button" aria-label="Đưa khu vực lên" disabled={index === 0} onClick={() => setAreas(move(chart.areas, index, -1))}><ArrowUp size={14} aria-hidden="true" /></button>
                 <button type="button" aria-label="Đưa khu vực xuống" disabled={index === chart.areas.length - 1} onClick={() => setAreas(move(chart.areas, index, 1))}><ArrowDown size={14} aria-hidden="true" /></button>
-                <button type="button" aria-label={`Bỏ khu vực ${area.name}`} onClick={() => { if (!area.tasks.length || window.confirm(`Bỏ khu vực “${area.name}” và ${area.tasks.length} công việc khỏi bảng tháng này?`)) setAreas(chart.areas.filter((item) => item.id !== area.id)); }}><Trash2 size={14} aria-hidden="true" /></button>
+                <button type="button" aria-label={`Bỏ khu vực ${area.name}`} onClick={async () => { if (!area.tasks.length || await confirmDialog(`Bỏ khu vực “${area.name}” và ${area.tasks.length} công việc khỏi bảng tháng này?`)) setAreas(chart.areas.filter((item) => item.id !== area.id)); }}><Trash2 size={14} aria-hidden="true" /></button>
               </span>}
             </div></td>
             {days.map((day) => {
@@ -228,7 +229,7 @@ function ChartGrid(props: {
 
 /** MANPOWER CHART hằng tháng của từng dự án. */
 /** Khi nằm trong trang Báo cáo hằng tháng: dự án + tháng dùng chung với các tab báo cáo tháng; `pick*` trả false nếu người dùng hủy. */
-export type SharedSelection = { projectId: string; month: string; pickProject: (id: string) => boolean; pickMonth: (month: string) => boolean; onSaved: () => void };
+export type SharedSelection = { projectId: string; month: string; pickProject: (id: string) => Promise<boolean>; pickMonth: (month: string) => Promise<boolean>; onSaved: () => void };
 
 export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: Notify; selection?: SharedSelection }) {
   const { projectStore, setNotice } = props;
@@ -238,7 +239,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
   const shared = props.selection;
   const projectId = shared?.projectId ?? ownProjectId;
   const month = shared?.month ?? ownMonth;
-  const setMonth = (value: string) => (shared ? shared.pickMonth(value) : (setOwnMonth(value), true));
+  const setMonth = async (value: string) => (shared ? shared.pickMonth(value) : (setOwnMonth(value), true));
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [chart, setChart] = useState<ManpowerChart | null>(null);
   const [draftSetup, setDraftSetup] = useState<ManpowerSetup | null>(null);
@@ -299,13 +300,13 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const leave = () => !dirty || window.confirm("Bảng đang sửa chưa lưu. Bỏ các thay đổi?");
-  const pickProject = (id: string) => {
-    if (!leave()) return;
-    if (shared) { if (!shared.pickProject(id)) return; } else { setProjectId(id); try { window.localStorage.setItem(LAST_PROJECT, id); } catch { /* bỏ qua */ } }
+  const leave = async () => !dirty || await confirmDialog("Bảng đang sửa chưa lưu. Bỏ các thay đổi?");
+  const pickProject = async (id: string) => {
+    if (!(await leave())) return;
+    if (shared) { if (!(await shared.pickProject(id))) return; } else { setProjectId(id); try { window.localStorage.setItem(LAST_PROJECT, id); } catch { /* bỏ qua */ } }
     clearDrafts(); setSetupOpen(false); setImported(null); setRange(null);
   };
-  const pickMonth = (value: string) => { if (!/^\d{4}-\d{2}$/.test(value) || value === month || !leave()) return; if (setMonth(value)) clearDrafts(); };
+  const pickMonth = async (value: string) => { if (!/^\d{4}-\d{2}$/.test(value) || value === month || !(await leave())) return; if (await setMonth(value)) clearDrafts(); };
   const change = (next: ManpowerChart) => { setChart(next); setDirty(true); };
   const ready = loaded?.key === key ? loaded : null;
   const canEdit = ready?.canEdit ?? false;
@@ -332,7 +333,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
     const clean: ManpowerSetup = { ...next, areas: next.areas.map((area) => ({ ...area, name: area.name.trim(), tasks: area.tasks.map((task) => ({ ...task, name: task.name.trim() })).filter((task) => task.name) })) };
     const kept = pruneDetails(clean, details);
     const lost = details.length - kept.length;
-    if (lost && !window.confirm(`${lost} detail thuộc khu vực / công việc vừa xóa trong thiết lập sẽ bị xóa theo (mọi tháng). Vẫn lưu?`)) return;
+    if (lost && !await confirmDialog(`${lost} detail thuộc khu vực / công việc vừa xóa trong thiết lập sẽ bị xóa theo (mọi tháng). Vẫn lưu?`)) return;
     try {
       await api.saveSetup(projectId, clean);
       if (lost) await api.saveDetails(projectId, kept);
@@ -393,9 +394,9 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
       const done = applyChartImport(parsed, setup, uid);
       const next = { ...done.chart, issuedOn: done.chart.issuedOn || dateIn(), rev: done.chart.rev || "00" };
       if (parsed.month !== month) {
-        if (!leave()) return;
+        if (!(await leave())) return;
         pending.current = { key: `${projectId}|${parsed.month}`, setup: done.setup, chart: next };
-        if (!setMonth(parsed.month)) { pending.current = null; return; }
+        if (!(await setMonth(parsed.month))) { pending.current = null; return; }
         clearDrafts();
       } else { setDraftSetup(done.setup); change({ ...next, holidays: chart?.holidays }); }
       setView("month");
@@ -427,9 +428,9 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
       }
     } catch (error) { setNotice(message(error, "Không xuất được file."), "error"); } finally { setBusy(null); }
   };
-  const copyPrevious = () => {
+  const copyPrevious = async () => {
     if (!ready?.previous) return;
-    if (chart?.areas.length && !window.confirm(`Thay bảng tháng ${monthLabel(month)} bằng khu vực và công việc của tháng ${monthLabel(ready.previous.month)}?`)) return;
+    if (chart?.areas.length && !await confirmDialog(`Thay bảng tháng ${monthLabel(month)} bằng khu vực và công việc của tháng ${monthLabel(ready.previous.month)}?`)) return;
     change({ ...chartFromPrevious(month, ready.previous, dateIn()), holidays: chart?.holidays ?? [] });
     setNotice(`Đã chép tháng ${monthLabel(ready.previous.month)}; chọn lại khoảng ngày của từng công việc rồi bấm Lưu.`, "info");
   };

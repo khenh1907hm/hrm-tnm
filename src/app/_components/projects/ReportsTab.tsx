@@ -11,6 +11,7 @@ import { downloadXlsx } from "../profileExport";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage } from "./projectShared";
 import { teamLabel } from "./TimesheetEntry";
+import { confirmDialog, promptDialog } from "../dialogs";
 
 type Mode = "day" | "week" | "month";
 
@@ -40,10 +41,10 @@ export function ReportsTab({ store, data, viewer, reload, setNotice }: TabProps)
   const act = async (action: () => Promise<unknown>, done: string) => {
     try { await action(); setNotice(done, "success"); await reload(); } catch (error) { setNotice(errorMessage(error), "error"); }
   };
-  const lockMonth = () => {
+  const lockMonth = async () => {
     const { from, to } = monthRange(month);
     const pending = data.timesheets.filter((sheet) => sheet.workDate >= from && sheet.workDate <= to && sheet.status !== "approved");
-    if (pending.length && !window.confirm(`Tháng ${month} còn ${pending.length} phiếu chưa duyệt (nháp, chờ duyệt hoặc bị từ chối). Phiếu chưa duyệt sẽ không được tính tiền. Vẫn khóa sổ?`)) return;
+    if (pending.length && !await confirmDialog(`Tháng ${month} còn ${pending.length} phiếu chưa duyệt (nháp, chờ duyệt hoặc bị từ chối). Phiếu chưa duyệt sẽ không được tính tiền. Vẫn khóa sổ?`)) return;
     void act(() => store.lockMonth(data.project.id, month), `Đã khóa sổ tháng ${month}.`);
   };
 
@@ -69,7 +70,7 @@ export function ReportsTab({ store, data, viewer, reload, setNotice }: TabProps)
           {mode === "month" && (money || viewer.isLead) && <div className="button-row">
             <button type="button" className="button" onClick={() => void exportMonth()}><Download className="ico" size={16} aria-hidden="true" /> Xuất Excel bảng công</button>
             {viewer.isAdmin && (locked
-              ? <button type="button" className="button" onClick={() => { const why = window.prompt("Lý do mở khóa sổ (ít nhất 5 ký tự):") ?? ""; if (why) void act(() => store.unlockMonth(data.project.id, month, why), `Đã mở khóa sổ tháng ${month}.`); }}><LockOpen className="ico" size={16} aria-hidden="true" /> Mở khóa sổ</button>
+              ? <button type="button" className="button" onClick={async () => { const why = await promptDialog("Lý do mở khóa sổ (ít nhất 5 ký tự):") ?? ""; if (why) void act(() => store.unlockMonth(data.project.id, month, why), `Đã mở khóa sổ tháng ${month}.`); }}><LockOpen className="ico" size={16} aria-hidden="true" /> Mở khóa sổ</button>
               : <button type="button" className="button" onClick={lockMonth}><Lock className="ico" size={16} aria-hidden="true" /> Khóa sổ tháng</button>)}
             {viewer.isAdmin && !locked && <button type="button" className="button" title="Tính lại tiền công các phiếu đã duyệt trong tháng theo đơn giá hiện tại" onClick={() => { const { from, to } = monthRange(month); void act(() => store.recalcCosts(data.project.id, from, to), "Đã tính lại tiền công các phiếu đã duyệt trong tháng."); }}><RefreshCw className="ico" size={16} aria-hidden="true" /> Tính lại tiền</button>}
           </div>}

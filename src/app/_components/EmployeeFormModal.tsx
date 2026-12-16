@@ -14,6 +14,7 @@ import { dataUrlToFile, newPhotoRef, photoTo3x4WithAi, preparePhoto, usePhotoUrl
 import { Field } from "./Field";
 import { provinceOfCccd } from "../../lib/vietnam/provinceCodes";
 import { issueText, ocrFieldLabel, type App, type SetNotice } from "./shared";
+import { confirmDialog } from "./dialogs";
 
 const CHATGPT_PHOTO_PROMPT = `Crop and format this photo into a standard professional 3:4 ID/passport portrait.
 
@@ -78,8 +79,8 @@ export function EmployeeFormModal(props: { app: App; actor: Actor; editing: Empl
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   /** Dữ liệu lúc mở form, để hỏi lại trước khi đóng mà bỏ mất phần đã nhập. */
   const [openedForm] = useState(() => JSON.stringify(form));
-  const closeForm = () => {
-    if (JSON.stringify(form) !== openedForm && !window.confirm("Bỏ các thông tin vừa nhập mà chưa lưu?")) return;
+  const closeForm = async () => {
+    if (JSON.stringify(form) !== openedForm && !await confirmDialog("Bỏ các thông tin vừa nhập mà chưa lưu?")) return;
     ocrAbort.current?.abort();
     props.onClose();
   };
@@ -156,7 +157,7 @@ export function EmployeeFormModal(props: { app: App; actor: Actor; editing: Empl
       showErrors(Object.fromEntries(preview.errors.map((item) => [item.field ?? "form", issueText(item.code)])));
       return;
     }
-    if (preview.warnings.length && !window.confirm(preview.warnings.map((item) => issueText(item.code)).join("\n"))) return;
+    if (preview.warnings.length && !await confirmDialog(preview.warnings.map((item) => issueText(item.code)).join("\n"))) return;
     setSaving(true);
     try {
       if (pendingPhoto && form.photo && !await props.uploadPhoto({ [form.photo.id]: pendingPhoto })) return;
@@ -207,7 +208,7 @@ export function EmployeeFormModal(props: { app: App; actor: Actor; editing: Empl
       const merged = mergeParsed(parsed);
       const applied = applyOcrToForm(form, { parsed: merged }, touchedFields);
       let accepted = applied;
-      if (applied.skippedBecauseTyped.length && window.confirm("Một số trường đã được bạn nhập. Bạn có muốn ghi đè các trường này bằng kết quả đọc ảnh không?")) {
+      if (applied.skippedBecauseTyped.length && await confirmDialog("Một số trường đã được bạn nhập. Bạn có muốn ghi đè các trường này bằng kết quả đọc ảnh không?")) {
         const overwriteFields = new Set([...touchedFields].filter((field) => !applied.skippedBecauseTyped.includes(field)));
         accepted = applyOcrToForm(form, { parsed: merged }, overwriteFields);
         setTouchedFields(overwriteFields);

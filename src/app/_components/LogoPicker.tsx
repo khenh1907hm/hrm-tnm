@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { getSupabaseClient } from "../../lib/supabase/client";
+import { confirmDialog } from "./dialogs";
 
 /**
  * Thư viện logo nhà thầu / khách hàng dùng chung cho các mẫu báo cáo (bảng company_logos, kho ảnh công khai company-logos).
@@ -113,8 +114,8 @@ export function LogoPicker(props: { value: string | null; onChange: (id: string 
               <img src={logo.url} alt={logo.name} />
               <small>{logo.name}</small>
             </button>
-            {!props.disabled && logo.createdBy === me && props.value !== logo.id && <button type="button" className="icon-link logo-remove" aria-label={`Xóa logo ${logo.name}`} title="Xóa khỏi thư viện" onClick={() => {
-              if (!window.confirm(`Xóa logo "${logo.name}" khỏi thư viện? Phiếu đang dùng logo này sẽ không còn logo.`)) return;
+            {!props.disabled && logo.createdBy === me && props.value !== logo.id && <button type="button" className="icon-link logo-remove" aria-label={`Xóa logo ${logo.name}`} title="Xóa khỏi thư viện" onClick={async () => {
+              if (!await confirmDialog(`Xóa logo "${logo.name}" khỏi thư viện? Phiếu đang dùng logo này sẽ không còn logo.`)) return;
               void deleteLogo(logo).then(() => setLogos((list) => (list ?? []).filter((item) => item.id !== logo.id)), (error: unknown) => onError(error instanceof Error ? error.message : "Không xóa được."));
             }}><Trash2 size={13} aria-hidden="true" /></button>}
           </span>

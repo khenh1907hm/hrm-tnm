@@ -3,6 +3,7 @@ import type { Actor } from "../../modules/auth/permissions";
 import type { NotificationTarget } from "../../modules/notifications/types";
 import { getSupabaseClient } from "../../lib/supabase/client";
 import { issueText, type App, type SetNotice } from "./shared";
+import { confirmDialog } from "./dialogs";
 
 type Draft = { id?: string; expectedVersion?: number; name: string; chatId: string; enabled: boolean };
 const EMPTY: Draft = { name: "", chatId: "", enabled: true };
@@ -30,7 +31,7 @@ export function TelegramTargetsPanel(props: { app: App; actor: Actor; setNotice:
     setDraft(null); setError(""); await refresh();
   };
   const remove = async (target: NotificationTarget) => {
-    if (!window.confirm(`Xóa nơi nhận “${target.name}”? Nhóm này sẽ không nhận bản tin nữa.`)) return;
+    if (!await confirmDialog(`Xóa nơi nhận “${target.name}”? Nhóm này sẽ không nhận bản tin nữa.`)) return;
     const result = await props.app.notifications.removeTarget(props.actor, target.id);
     props.setNotice(result.ok ? "Đã xóa nơi nhận Telegram." : issueText(result.errors[0]?.code ?? "NOTIFY_TARGET_NOT_FOUND"), result.ok ? "success" : undefined);
     await refresh();

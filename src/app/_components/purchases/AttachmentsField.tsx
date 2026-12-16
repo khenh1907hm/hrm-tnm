@@ -6,6 +6,7 @@ import { AttachmentViewer, canPreview } from "./AttachmentViewer";
 import { downloadBytes } from "./FormExport";
 import type { Notify } from "../Toast";
 import { ATTACHMENT_KINDS, LEGACY_ATTACHMENT_LABELS, formatSize, purchaseFiles, type Attachment, type AttachmentApi, type AttachmentKindInfo } from "./purchaseFiles";
+import { confirmDialog } from "../dialogs";
 
 export type PendingFile = { key: string; kind: string; file: File };
 
@@ -38,7 +39,7 @@ export function AttachmentsField(props: {
     props.onPendingChange?.([...(props.pending ?? []), ...files.map((file) => ({ key: `${kind}-${file.name}-${file.size}-${Math.random()}`, kind, file }))]);
   };
   const drop = async (item: Attachment) => {
-    if (!window.confirm(`Xóa tệp ${item.fileName}?`)) return;
+    if (!await confirmDialog(`Xóa tệp ${item.fileName}?`)) return;
     try { await api.remove(item); props.onChanged?.(); } catch (error) { props.setNotice(error instanceof Error ? error.message : "Không xóa được tệp.", "error"); }
   };
   return (

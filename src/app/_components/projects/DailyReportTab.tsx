@@ -13,6 +13,7 @@ import type { TabProps } from "./ProjectDetail";
 import { errorMessage, projectText } from "./projectShared";
 import { DailySummary } from "./DailySummary";
 import "./dailyReport.css";
+import { confirmDialog, promptDialog } from "../dialogs";
 
 const dmy = (iso: string) => iso.split("-").reverse().join("/");
 const CHIP_TONE: Record<NameRef["confidence"], string> = { exact: "", manual: "", accent: "warn", fuzzy: "warn", none: "bad" };
@@ -137,8 +138,8 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
   const errors = issues.filter((issue) => issue.level === "error");
   const manual = () => { setMode("manual"); if (!draft) setDraft(emptyDraft(today)); };
   const copy = (report: DailyReport) => { setMode("manual"); setDraft(draftFromReport(report, today)); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const cancel = () => {
-    if ((draft || photos.length) && !window.confirm("Bỏ bảng và ảnh đang nhập?")) return;
+  const cancel = async () => {
+    if ((draft || photos.length) && !await confirmDialog("Bỏ bảng và ảnh đang nhập?")) return;
     setDraft(null); setBoard(null); setPhotos([]);
   };
   return (
@@ -265,7 +266,7 @@ function NameChips(props: { names: NameRef[]; suggestions: string[]; onChange: (
     <div className="dr-chips">
       {props.names.map((ref, index) => (
         <span key={`${ref.name}-${index}`} className={`dr-chip ${CHIP_TONE[ref.confidence]}`} title={needsCheck(ref) ? `Đọc được “${ref.text}”${ref.matched ? ` → sửa thành “${ref.name}”${ref.fullName ? ` (${ref.fullName})` : ""}` : ", không khớp ai trong dự án"}` : ref.fullName ?? ""}>
-          <button type="button" className="dr-chip-name" onClick={() => { const next = window.prompt("Sửa tên:", ref.name); if (next !== null && next.trim()) props.onChange(props.names.map((item, at) => at === index ? manualName(next) : item)); }}>{ref.name}</button>
+          <button type="button" className="dr-chip-name" onClick={async () => { const next = await promptDialog("Sửa tên:", ref.name); if (next !== null && next.trim()) props.onChange(props.names.map((item, at) => at === index ? manualName(next) : item)); }}>{ref.name}</button>
           <button type="button" className="dr-chip-x" aria-label={`Bỏ ${ref.name}`} onClick={() => props.onChange(props.names.filter((_, at) => at !== index))}>×</button>
         </span>
       ))}

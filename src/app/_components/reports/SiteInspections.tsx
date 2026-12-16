@@ -9,6 +9,7 @@ import { SkeletonTable } from "../Skeleton";
 import { LogoPicker, listLogos, logoImage } from "../LogoPicker";
 import * as api from "./inspectionApi";
 import { MarkedPhoto, PhotoMarker, burnMarks } from "./PhotoMarker";
+import { confirmDialog } from "../dialogs";
 
 const TONE: Record<Inspection["status"], string> = { draft: "", open: "warn", fixed: "info", closed: "ok" };
 const dmy = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—");
@@ -90,7 +91,7 @@ function ItemCard(props: { inspection: Inspection; item: Draft | null; index: nu
   return (
     <article className="panel si-item">
       <header className="si-item-head"><b>Defect number: {props.index + 1}</b>
-        {props.canEdit && draft.id && <button type="button" className="icon-link" aria-label="Xóa lỗi" onClick={() => { if (window.confirm("Xóa lỗi này?")) void api.deleteItem(draft.id).then(props.onRemoved, (error: unknown) => setNotice(error instanceof Error ? error.message : "Không xóa được.", "error")); }}><Trash2 size={15} aria-hidden="true" /></button>}
+        {props.canEdit && draft.id && <button type="button" className="icon-link" aria-label="Xóa lỗi" onClick={async () => { if (await confirmDialog("Xóa lỗi này?")) void api.deleteItem(draft.id).then(props.onRemoved, (error: unknown) => setNotice(error instanceof Error ? error.message : "Không xóa được.", "error")); }}><Trash2 size={15} aria-hidden="true" /></button>}
       </header>
       <div className="si-grid">
         <section className="si-side is-before">
@@ -190,9 +191,9 @@ function InspectionDetail(props: { id: string; projects: readonly InspectionProj
           <button type="button" className="button primary" disabled={busy} onClick={() => void run(() => api.closeInspection(inspection.id), "Đã đóng báo cáo.")}><Check size={15} aria-hidden="true" /> Đồng ý, đóng báo cáo</button>
           <button type="button" className="button" disabled={busy} onClick={() => void run(() => api.closeInspection(inspection.id, true), "Đã trả lại cho trưởng dự án sửa tiếp.")}><Undo2 size={15} aria-hidden="true" /> Chưa đạt, trả lại</button>
         </>}
-        {(isReporter || viewer.isAdmin) && inspection.status === "closed" && <button type="button" className="button primary" disabled={busy} onClick={() => { if (window.confirm(`Mở lại ${inspection.number} để thêm / sửa? Người khắc phục sẽ được thông báo.`)) void run(() => api.closeInspection(inspection.id, true), "Đã mở lại báo cáo, thêm hoặc sửa lỗi được."); }}><Undo2 size={15} aria-hidden="true" /> Mở lại để thêm / sửa</button>}
+        {(isReporter || viewer.isAdmin) && inspection.status === "closed" && <button type="button" className="button primary" disabled={busy} onClick={async () => { if (await confirmDialog(`Mở lại ${inspection.number} để thêm / sửa? Người khắc phục sẽ được thông báo.`)) void run(() => api.closeInspection(inspection.id, true), "Đã mở lại báo cáo, thêm hoặc sửa lỗi được."); }}><Undo2 size={15} aria-hidden="true" /> Mở lại để thêm / sửa</button>}
         <button type="button" className="button" disabled={busy || !inspection.items.length} onClick={() => void exportExcel()}><FileSpreadsheet size={15} aria-hidden="true" /> Excel QHSE PHOTO REPORT</button>
-        {canEdit && inspection.status === "draft" && <button type="button" className="button danger" disabled={busy} onClick={() => { if (window.confirm(`Xóa báo cáo nháp ${inspection.number}?`)) void run(async () => { await api.deleteInspection(inspection.id); props.onBack(); }, "Đã xóa báo cáo nháp."); }}><Trash2 size={15} aria-hidden="true" /> Xóa nháp</button>}
+        {canEdit && inspection.status === "draft" && <button type="button" className="button danger" disabled={busy} onClick={async () => { if (await confirmDialog(`Xóa báo cáo nháp ${inspection.number}?`)) void run(async () => { await api.deleteInspection(inspection.id); props.onBack(); }, "Đã xóa báo cáo nháp."); }}><Trash2 size={15} aria-hidden="true" /> Xóa nháp</button>}
       </div>
       {inspection.status === "draft" && blockSubmit && <p className="muted">{blockSubmit}</p>}
       <details className="panel pj-section si-logos" open={canEdit && inspection.status === "draft"}>

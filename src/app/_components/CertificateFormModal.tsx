@@ -11,6 +11,7 @@ import type { CertificateTypeRecord } from "../../modules/certificate-types/type
 import type { Employee } from "../../modules/employees/types";
 import { CertificateFilesField, initialFileItems, splitFileItems, type CertificateFileItem } from "./CertificateFilesField";
 import { issueText, type App, type SetNotice } from "./shared";
+import { confirmDialog } from "./dialogs";
 
 /** Thêm mới khi cả `editing` lẫn `renewing` đều null. */
 export type CertificateFormMode = { type: string; editing: Certificate | null; renewing: Certificate | null; safetyGroup?: number };
@@ -140,7 +141,7 @@ export function CertificateFormModal(props: { app: App; actor: Actor; employee: 
     if (app.certificates.preview) {
       const previewResult = await app.certificates.preview(actor, { ...certificateInput, employeeId: selected.id, ...(editingCertificate ? { id: editingCertificate.id } : renewingCertificate ? { id: renewingCertificate.id } : {}) });
       if (!previewResult.ok) { setErrors(Object.fromEntries(previewResult.errors.map((item) => [item.field ?? "form", issueText(item.code)]))); return false; }
-      if (previewResult.warnings.length > 0 && !window.confirm(previewResult.warnings.map((item) => issueText(item.code)).join("\n"))) return false;
+      if (previewResult.warnings.length > 0 && !await confirmDialog(previewResult.warnings.map((item) => issueText(item.code)).join("\n"))) return false;
     }
     const result = renewingCertificate
       ? await app.certificates.renew(actor, { ...certificateInput, id: renewingCertificate.id, expectedVersion: renewingCertificate.version })

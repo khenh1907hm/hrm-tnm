@@ -8,6 +8,7 @@ import type { Notify } from "../Toast";
 import type { TabProps } from "./ProjectDetail";
 import { EmployeePicker, formatDateVn } from "./ProjectsPage";
 import { assignKeyRole, errorMessage, type EmployeeOption, type EmployeeSource } from "./projectShared";
+import { confirmDialog } from "../dialogs";
 
 const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const active = (member: ProjectMember, today: string) => !member.leftOn || member.leftOn >= today;
@@ -62,7 +63,7 @@ export function SettingsTab(props: TabProps & { onEditInfo: () => void }) {
   };
   /** Bỏ một PM (về Thành viên). Bỏ PM chính thì PM còn lại đầu tiên thành PM chính. */
   const removePm = async (person: ProjectMember) => {
-    if (!window.confirm(`Bỏ ${person.displayName} khỏi vai trò PM? (vẫn là thành viên dự án)`)) return;
+    if (!await confirmDialog(`Bỏ ${person.displayName} khỏi vai trò PM? (vẫn là thành viên dự án)`)) return;
     setBusy(true);
     try {
       await store.saveMember({ ...person, role: "member" });
@@ -228,7 +229,7 @@ function PurchaseAccessPanel(props: { store: ProjectStore; projectId: string; em
                     </td>
                   ))}
                   {canManage && <td><button type="button" className="icon-link" disabled={busy} aria-label={`Bỏ quyền của ${row.displayName}`} title="Bỏ mọi quyền"
-                    onClick={() => { if (window.confirm(`Bỏ mọi quyền mua hàng của ${row.displayName} trong dự án này?`)) void save({ ...row, canView: false, canBuy: false, cc: false }, `Đã bỏ quyền của ${row.displayName}.`); }}><X size={15} aria-hidden="true" /></button></td>}
+                    onClick={async () => { if (await confirmDialog(`Bỏ mọi quyền mua hàng của ${row.displayName} trong dự án này?`)) void save({ ...row, canView: false, canBuy: false, cc: false }, `Đã bỏ quyền của ${row.displayName}.`); }}><X size={15} aria-hidden="true" /></button></td>}
                 </tr>
               ))}
             </tbody>

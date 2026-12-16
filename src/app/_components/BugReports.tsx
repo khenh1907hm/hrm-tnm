@@ -6,6 +6,7 @@ import { dispatchNotificationEmails } from "../../lib/approvalEmailDispatch";
 import { getSupabaseClient } from "../../lib/supabase/client";
 import { storageName } from "./purchases/purchaseFiles";
 import type { Notify } from "./Toast";
+import { promptDialog } from "./dialogs";
 
 /**
  * Báo lỗi / góp ý: mọi tài khoản gửi từ nút tài khoản góc phải (kèm trang đang mở và ảnh chụp màn hình nếu có).
@@ -89,7 +90,7 @@ export function BugReportsPage(props: { setNotice: Notify }) {
   const setStatus = async (item: BugReport, status: "open" | "done") => {
     const client = getSupabaseClient();
     if (!client) return;
-    const note = status === "done" ? window.prompt("Ghi chú cách xử lý (có thể để trống):", item.adminNote) : item.adminNote;
+    const note = status === "done" ? await promptDialog("Ghi chú cách xử lý (có thể để trống):", item.adminNote) : item.adminNote;
     if (note === null) return;
     const { error } = await client.from("bug_reports").update({ status, admin_note: note.trim() }).eq("id", item.id);
     if (error) { setNotice(error.message, "error"); return; }

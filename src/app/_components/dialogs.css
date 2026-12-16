@@ -1,0 +1,8 @@
+/* Hộp thoại thay cho popup mặc định của trình duyệt */
+.app-dialog { border: 1px solid var(--line); border-radius: 14px; padding: 20px; width: min(440px, calc(100vw - 32px)); background: var(--surface); color: inherit; box-shadow: 0 20px 50px rgb(0 0 0 / 25%); }
+.app-dialog::backdrop { background: rgb(15 23 42 / 45%); }
+.app-dialog p { margin: 0 0 16px; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; max-height: 55vh; overflow-y: auto; }
+.app-dialog textarea { width: 100%; margin-bottom: 16px; }
+.app-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.app-dialog-actions .button { min-height: 40px; min-width: 88px; justify-content: center; }
+@media (max-width: 640px) { .app-dialog-actions .button { flex: 1 1 0; min-height: 44px; } }

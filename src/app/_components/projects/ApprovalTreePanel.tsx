@@ -8,6 +8,7 @@ import type { Notify } from "../Toast";
 import { participantsOf, type Participant } from "./ProjectApproversPanel";
 import { errorMessage } from "./projectShared";
 import { COMPANY_ROLE_LABELS, SIGNING_ROLES, roleToken, tokenRole } from "../../../modules/purchases/companyRoles";
+import { confirmDialog } from "../dialogs";
 
 const DRAG_TYPE = "application/x-tnm-block-person";
 const LEADER_NAME = "Lãnh đạo";
@@ -100,7 +101,7 @@ export function ApprovalTreePanel(props: { projectId: string; docType: TreeDocTy
   };
   const reset = async () => {
     const group = TREE_FALLBACK[docType];
-    if (!window.confirm(group ? `Bỏ cây duyệt riêng của mục này? Phiếu sẽ đi theo cây ${DOC_TEXT[group].split(" (")[0]} (nếu có) hoặc quy trình chung của công ty.` : "Bỏ cây duyệt riêng của dự án, dùng quy trình chung của công ty?")) return;
+    if (!await confirmDialog(group ? `Bỏ cây duyệt riêng của mục này? Phiếu sẽ đi theo cây ${DOC_TEXT[group].split(" (")[0]} (nếu có) hoặc quy trình chung của công ty.` : "Bỏ cây duyệt riêng của dự án, dùng quy trình chung của công ty?")) return;
     setBusy(true);
     try {
       await saveApprovalTree(projectId, docType, []); setSaved([]);

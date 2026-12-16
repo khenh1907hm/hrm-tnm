@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Building2, ImagePlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { PARTNER_IMAGE_MAX_BYTES, PARTNER_NAME_MAX, type Partner } from "../../modules/partners/types";
 import type { PartnerStore } from "./usePartners";
+import { confirmDialog } from "./dialogs";
 
 const readAsDataUrl = (file: Blob) => new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
 
@@ -47,7 +48,7 @@ export function PartnersPanel(props: { store: PartnerStore; setNotice: (message:
   };
 
   const confirmRemove = async (partner: Partner) => {
-    if (!window.confirm(`Xóa đối tác “${partner.name}”? Ảnh đã chèn vào các mẫu hồ sơ vẫn giữ nguyên.`)) return;
+    if (!await confirmDialog(`Xóa đối tác “${partner.name}”? Ảnh đã chèn vào các mẫu hồ sơ vẫn giữ nguyên.`)) return;
     const problem = await remove(partner.id);
     props.setNotice(problem ?? "Đã xóa đối tác.");
   };

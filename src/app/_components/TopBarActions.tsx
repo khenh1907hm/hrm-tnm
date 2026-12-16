@@ -10,6 +10,7 @@ import { markNotificationsRead, myAccount, myNotifications, openAppLink, saveNot
 import { projectOrderPath, projectPath, purchasePath } from "./routes";
 import "./topbar.css";
 import { Avatar } from "./Avatar";
+import { alertDialog } from "./dialogs";
 
 type Pending = { stepId: string; docType: ApprovalDocType; title: string; projectCode: string; role: ApprovalRole; targetDate: string; link: string };
 
@@ -143,7 +144,7 @@ export function TopBarActions(props: { compact?: boolean; email?: string | null;
           {props.onSignOut && <button type="button" className="button danger" onClick={() => { setOpen(null); props.onSignOut?.(); }}><LogOut size={16} aria-hidden="true" /> Đăng xuất</button>}
         </div>} />}
       {dialog === "password" && props.email && <ChangePasswordModal email={props.email} onClose={() => setDialog(null)} />}
-      {dialog === "bug" && <BugReportModal onClose={() => setDialog(null)} onSent={(message) => { setDialog(null); if (props.onNotice) props.onNotice(message); else window.alert(message); }} />}
+      {dialog === "bug" && <BugReportModal onClose={() => setDialog(null)} onSent={async (message) => { setDialog(null); if (props.onNotice) props.onNotice(message); else await alertDialog(message); }} />}
     </div>
   );
 }

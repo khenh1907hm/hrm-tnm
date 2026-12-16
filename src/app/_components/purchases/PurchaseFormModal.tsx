@@ -14,6 +14,7 @@ import { filesAvailable, listAttachments, uploadAttachment, type PurchaseAttachm
 import { readQuote } from "./quoteImport";
 import { finalQuotePrice } from "../../../modules/purchases/quoteParse";
 import { DELIVERY_LABELS, deliveryAddressFor, deliveryKindOf, deliveryText, type DeliveryKind } from "../../../modules/purchases/delivery";
+import { confirmDialog } from "../dialogs";
 
 type ItemDraft = PurchaseDraft["items"][number];
 const blankItem = (): ItemDraft => ({ id: "", name: "", spec: "", unit: "", quantity: 1, unitPrice: 0 });
@@ -84,7 +85,7 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
       const final = finalQuotePrice(data);
       if (final) {
         const blank = items.every((item) => !item.name.trim() && item.unitPrice === 0);
-        if (blank || window.confirm(`Thay ${items.length} dòng hàng đang có bằng giá cuối cùng của báo giá (${formatVnd(final.amount)})?`)) {
+        if (blank || await confirmDialog(`Thay ${items.length} dòng hàng đang có bằng giá cuối cùng của báo giá (${formatVnd(final.amount)})?`)) {
           const name = `Theo báo giá${data.quoteNo ? ` số ${data.quoteNo}` : ""}${data.supplier ? ` của ${data.supplier}` : ""}`;
           const spec = data.items.length ? `Chi tiết ${data.items.length} hạng mục theo báo giá đính kèm` : "Chi tiết theo báo giá đính kèm";
           // Báo giá tách sẵn thuế: giá cuối là giá chưa VAT; báo giá ghi "đã gồm VAT" mà không tách: tự tách theo thuế suất (mặc định 8%)

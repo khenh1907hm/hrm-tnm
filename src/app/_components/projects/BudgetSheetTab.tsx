@@ -16,6 +16,7 @@ import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import { ApprovalChain } from "../purchases/ApprovalChain";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage, moneyInput, parseMoney } from "./projectShared";
+import { confirmDialog } from "../dialogs";
 
 const TONE: Record<BudgetSheet["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad", superseded: "" };
 const headerOf = (sheet: BudgetSheet): BudgetSheetHeader => ({ confirmation: sheet.confirmation, exchangeRate: sheet.exchangeRate, quoteNo: sheet.quoteNo, offerPrice: sheet.offerPrice, contractValue: sheet.contractValue, note: sheet.note });
@@ -110,7 +111,7 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
             }, `${sheets.length ? "Đã lập lần ngân sách mới (chép từ lần trước)" : "Đã lập ngân sách nháp"}${contract ? `, lấy số từ Confirm Contract lần ${contract.revision} đã duyệt` : ""}.`)}><FilePlus2 className="ico" size={16} aria-hidden="true" /> {sheets.length ? "Lập lần ngân sách mới" : "Lập ngân sách"}</button>}
             {editable && <button type="button" className="button" disabled={busy || !dirty} onClick={() => void save()}><Save className="ico" size={16} aria-hidden="true" /> Lưu</button>}
             {editable && <button type="button" className="button primary" disabled={busy} onClick={() => void save(() => store.submitBudgetSheet(working!.id))}><Send className="ico" size={16} aria-hidden="true" /> Lưu và gửi ký</button>}
-            {editable && <button type="button" className="button danger" disabled={busy} onClick={() => { if (window.confirm("Xóa lần ngân sách nháp này?")) void run(async () => { await store.deleteBudgetSheet(working!.id); setSelected(null); }, "Đã xóa nháp."); }}><Trash2 className="ico" size={16} aria-hidden="true" /> Xóa nháp</button>}
+            {editable && <button type="button" className="button danger" disabled={busy} onClick={async () => { if (await confirmDialog("Xóa lần ngân sách nháp này?")) void run(async () => { await store.deleteBudgetSheet(working!.id); setSelected(null); }, "Đã xóa nháp."); }}><Trash2 className="ico" size={16} aria-hidden="true" /> Xóa nháp</button>}
             {editable && (
               <label className="button" title="Đọc file ngân sách Excel cũ theo mẫu P-COST-03 vào lần nháp này (chưa lưu, xem lại rồi bấm Lưu)">
                 <FileUp className="ico" size={16} aria-hidden="true" /> Nhập từ Excel

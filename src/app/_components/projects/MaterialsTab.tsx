@@ -22,6 +22,7 @@ import type { TabProps } from "./ProjectDetail";
 import type { PurchaseStore } from "../../../modules/purchases/store";
 import type { Notify } from "../Toast";
 import { errorMessage } from "./projectShared";
+import { confirmDialog, promptDialog } from "../dialogs";
 
 const TONE: Record<MaterialRequest["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad", ordered: "ok", closed: "" };
 const dmy = (iso: string | null) => iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—";
@@ -170,7 +171,7 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
   const makePod = async () => {
     if (!opened || !podGroups.length) return;
     const label = podGroups.length > 1 ? `${podGroups.length} PO nháp (mỗi hạng mục một PO)` : "PO nháp";
-    if (!window.confirm(`Lập ${label} từ ${opened.number}?`)) return;
+    if (!await confirmDialog(`Lập ${label} từ ${opened.number}?`)) return;
     const ids: string[] = [];
     await run(async () => {
       for (const group of podGroups) ids.push(await store.orderFromGroup(opened.id, group.code));
@@ -259,7 +260,7 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
                     <td><span className={`pill ${TONE[request.status]}`}>{MATERIAL_STATUS_LABELS[request.status]}</span></td>
                     <td className="button-row" onClick={(event) => event.stopPropagation()}>
                       {(request.status === "draft" || request.status === "rejected") && <button type="button" className="button" onClick={() => { setEditing({ id: request.id, projectId, requestedOn: request.requestedOn, note: request.note, items: request.items }); setOpenId(null); }}>Sửa</button>}
-                      {request.status === "draft" && <button type="button" className="button danger" aria-label="Xóa" onClick={() => { if (window.confirm(`Xóa ${request.number}?`)) void run(() => store.deleteMaterialRequest(request.id), "Đã xóa phiếu nháp."); }}><Trash2 className="ico" size={15} aria-hidden="true" /></button>}
+                      {request.status === "draft" && <button type="button" className="button danger" aria-label="Xóa" onClick={async () => { if (await confirmDialog(`Xóa ${request.number}?`)) void run(() => store.deleteMaterialRequest(request.id), "Đã xóa phiếu nháp."); }}><Trash2 className="ico" size={15} aria-hidden="true" /></button>}
                     </td>
                   </tr>
                 );
@@ -284,7 +285,7 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
               }} />
               {canMakePod && podGroups.length > 0 && <button type="button" className="button primary" disabled={busy} title="Lập PO nháp (POD) cho mỗi hạng mục chưa có PO; nhập báo giá NCC, giá, điều kiện thanh toán ngay trong POD"
                 onClick={() => void makePod()}><ShoppingCart className="ico" size={16} aria-hidden="true" /> Làm POD{podGroups.length > 1 ? ` (${podGroups.length} hạng mục)` : ""}</button>}
-              {canQuote && (opened.status === "approved" || opened.status === "ordered") && <button type="button" className="button" onClick={() => { const why = window.prompt("Lý do đóng phiếu (đã đủ vật tư, hủy…):"); if (why) void run(() => store.closeMaterialRequest(opened.id, why), "Đã đóng phiếu."); }}>Đóng phiếu</button>}
+              {canQuote && (opened.status === "approved" || opened.status === "ordered") && <button type="button" className="button" onClick={async () => { const why = await promptDialog("Lý do đóng phiếu (đã đủ vật tư, hủy…):"); if (why) void run(() => store.closeMaterialRequest(opened.id, why), "Đã đóng phiếu."); }}>Đóng phiếu</button>}
             </div>
           </div>
           <p className="muted">Người yêu cầu {opened.requesterName || "—"} · ngày {dmy(opened.requestedOn)}{opened.note ? ` · ${opened.note}` : ""}</p>

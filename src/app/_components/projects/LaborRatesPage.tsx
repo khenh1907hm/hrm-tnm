@@ -9,6 +9,7 @@ import type { Notify } from "../Toast";
 import { EmployeePicker } from "./ProjectsPage";
 import { errorMessage, moneyInput, parseMoney, projectText, type EmployeeOption, type EmployeeSource } from "./projectShared";
 import "./projects.css";
+import { confirmDialog } from "../dialogs";
 
 /** Ngày lễ dương lịch cố định (Điều 112 BLLĐ 2019). Tết Âm lịch và Giỗ Tổ đổi theo năm, Admin tự thêm. */
 const FIXED_HOLIDAYS = [["01-01", "Tết Dương lịch"], ["04-30", "Ngày Chiến thắng"], ["05-01", "Quốc tế Lao động"], ["09-02", "Quốc khánh"]] as const;
@@ -90,7 +91,7 @@ function RatesSection(props: { rates: LaborRate[]; names: Record<string, string>
                 <td>{rate.effectiveFrom.split("-").reverse().join("/")}</td>
                 <td>{rate.effectiveTo ? rate.effectiveTo.split("-").reverse().join("/") : <span className="pill ok">Đang áp dụng</span>}</td>
                 <td>{rate.note}</td>
-                <td><button type="button" className="button danger icon-button" aria-label="Xóa đơn giá" onClick={() => { if (window.confirm("Xóa dòng đơn giá này? Phiếu đã duyệt không đổi.")) void props.onDelete(rate.id); }}><Trash2 size={14} aria-hidden="true" /></button></td>
+                <td><button type="button" className="button danger icon-button" aria-label="Xóa đơn giá" onClick={async () => { if (await confirmDialog("Xóa dòng đơn giá này? Phiếu đã duyệt không đổi.")) void props.onDelete(rate.id); }}><Trash2 size={14} aria-hidden="true" /></button></td>
               </tr>
             ))}</tbody>
           </table>

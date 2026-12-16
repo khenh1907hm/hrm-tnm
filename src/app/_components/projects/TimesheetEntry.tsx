@@ -17,6 +17,7 @@ import type { Notify } from "../Toast";
 import { errorMessage, issueMessage } from "./projectShared";
 import type { AttendanceCheck } from "../../../modules/projects/attendance";
 import { lineFromCheck, scheduleOf } from "./ChecksTab";
+import { promptDialog } from "../dialogs";
 
 export type TimesheetEntryProps = {
   store: ProjectStore;
@@ -171,8 +172,8 @@ export function TimesheetEntry(props: TimesheetEntryProps) {
               <button type="button" className="button danger" disabled={busy} onClick={() => setRejecting(true)}><X className="ico" size={16} aria-hidden="true" /> Từ chối</button>
               <button type="button" className="button primary" disabled={busy || errors.length > 0} onClick={() => void approve()}><Check className="ico" size={16} aria-hidden="true" /> Duyệt</button>
             </>}
-            {props.isAdmin && status === "approved" && !locked && <button type="button" className="button" disabled={busy} onClick={() => {
-              const why = window.prompt("Lý do mở lại phiếu đã duyệt (ít nhất 5 ký tự):") ?? "";
+            {props.isAdmin && status === "approved" && !locked && <button type="button" className="button" disabled={busy} onClick={async () => {
+              const why = await promptDialog("Lý do mở lại phiếu đã duyệt (ít nhất 5 ký tự):") ?? "";
               if (why) void run(() => props.store.reopenTimesheet(sheet.id, why), "Đã mở lại phiếu. Tiền công của phiếu được gỡ cho tới khi duyệt lại.");
             }}>Mở lại phiếu</button>}
           </div>

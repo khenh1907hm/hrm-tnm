@@ -18,6 +18,7 @@ import type { Notify } from "../Toast";
 import { listInspections } from "./inspectionApi";
 import * as mp from "./manpowerApi";
 import * as api from "./monthlyReportApi";
+import { confirmDialog } from "../dialogs";
 
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const LAST_PROJECT = "tnm:monthly-report-project";
@@ -140,9 +141,9 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
 
   /** Tải lại (sau khi sửa Manpower Chart, Báo cáo thiết bị…); bỏ qua khi đang có phần chưa lưu. */
   const refresh = useCallback(() => { if (project && !isDirty) void load(project, month); }, [project, month, isDirty, load]);
-  const leave = () => !isDirty || window.confirm("Báo cáo tháng đang sửa chưa lưu. Bỏ các thay đổi?");
-  const pickProject = (id: string) => { if (id === projectId || !leave()) return false; setProjectId(id); try { window.localStorage.setItem(LAST_PROJECT, id); } catch { /* bỏ qua */ } return true; };
-  const pickMonth = (value: string) => { if (!/^\d{4}-\d{2}$/.test(value) || value === month || !leave()) return false; setMonth(value); return true; };
+  const leave = async () => !isDirty || await confirmDialog("Báo cáo tháng đang sửa chưa lưu. Bỏ các thay đổi?");
+  const pickProject = async (id: string) => { if (id === projectId || !(await leave())) return false; setProjectId(id); try { window.localStorage.setItem(LAST_PROJECT, id); } catch { /* bỏ qua */ } return true; };
+  const pickMonth = async (value: string) => { if (!/^\d{4}-\d{2}$/.test(value) || value === month || !(await leave())) return false; setMonth(value); return true; };
   const editProfile = (patch: Partial<MonthlyProfile>) => { setProfile((value) => (value ? { ...value, ...patch } : value)); setDirty((value) => ({ ...value, profile: true })); };
   // Sửa bất kỳ mục nào thì phải xác nhận lại
   const edit = (patch: Partial<MonthlyReport>) => { setReport((value) => (value ? { ...value, confirmed: null, ...patch } : value)); setDirty((value) => ({ ...value, report: true })); };

@@ -32,6 +32,7 @@ import {
   createDefaultStarterTemplate,
   populateExcelTemplate,
 } from "../modules/excel-template/populateTemplate";
+import { confirmDialog } from "./_components/dialogs";
 
 interface ReportTemplatesPanelProps {
   templates: ExcelReportTemplate[];
@@ -262,8 +263,8 @@ export function ReportTemplatesPanel({
     setNotice(`Đã nhân bản thành mẫu "${copy.name}".`);
   };
 
-  const deleteTemplate = (id: string, name: string) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa mẫu báo cáo "${name}"?`)) return;
+  const deleteTemplate = async (id: string, name: string) => {
+    if (!await confirmDialog(`Bạn có chắc chắn muốn xóa mẫu báo cáo "${name}"?`)) return;
     const next = templates.filter((tpl) => tpl.id !== id);
     onTemplatesChange(next);
     saveTemplates(next);

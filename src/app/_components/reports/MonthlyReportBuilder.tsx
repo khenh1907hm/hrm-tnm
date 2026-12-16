@@ -11,6 +11,7 @@ import { SkeletonTable } from "../Skeleton";
 import { monthLabel as label, uid, type MonthlyState, type Part } from "./useMonthlyReport";
 import "./manpower.css";
 import "./monthly.css";
+import { confirmDialog } from "../dialogs";
 
 const whole = (value: string) => { const n = Math.floor(Number(value)); return Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; };
 
@@ -229,7 +230,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart }) {
   const source = progressSource(ready.manpowerPrev, ready.manpower);
   if (part === "progress") return (
     <Panel title={`V. Tiến độ công việc tháng ${pNo}`} hint={`Tự lấy từ Manpower Chart tháng ${pNo}; tháng đó chưa lập thì lấy tháng ${mNo}. Mỗi khu vực một trang trong file, kèm ảnh thực tế.`}>
-      {canEdit && source?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={() => { if (!report.progress.length || window.confirm("Thay danh sách tiến độ bằng dữ liệu Manpower Chart?")) edit({ progress: progressFromManpower(source, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy lại từ Manpower Chart tháng {monthNo(source.month)}</button></div> : null}
+      {canEdit && source?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={async () => { if (!report.progress.length || await confirmDialog("Thay danh sách tiến độ bằng dữ liệu Manpower Chart?")) edit({ progress: progressFromManpower(source, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy lại từ Manpower Chart tháng {monthNo(source.month)}</button></div> : null}
       {report.progress.map((item) => {
         const set = (patch: Partial<typeof item>) => edit({ progress: report.progress.map((row) => (row.id === item.id ? { ...row, ...patch } : row)) });
         return <div key={item.id} className="mrb-item">
@@ -248,7 +249,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart }) {
   return (
     <>
       <Panel title={`VI. Kế hoạch thi công tháng ${mNo}`} hint="Mỗi công việc một trang trong file, kèm bản vẽ khu vực.">
-        {canEdit && ready.manpower?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={() => { if (!report.plan.length || window.confirm("Thay kế hoạch bằng Manpower Chart tháng này? Ảnh bản vẽ đã thêm sẽ bỏ.")) edit({ plan: planFromManpower(ready.manpower!, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy lại từ Manpower Chart tháng {mNo}</button></div> : null}
+        {canEdit && ready.manpower?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={async () => { if (!report.plan.length || await confirmDialog("Thay kế hoạch bằng Manpower Chart tháng này? Ảnh bản vẽ đã thêm sẽ bỏ.")) edit({ plan: planFromManpower(ready.manpower!, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy lại từ Manpower Chart tháng {mNo}</button></div> : null}
         {report.plan.map((item, index) => {
           const set = (patch: Partial<typeof item>) => edit({ plan: report.plan.map((row) => (row.id === item.id ? { ...row, ...patch } : row)) });
           return <div key={item.id} className="mrb-item">
@@ -293,8 +294,8 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
     { section: `VI–VII Kế hoạch, IWP tháng ${mNo}`, part: "plan", ok: done.plan, detail: report?.plan.length ? `${report.plan.length} công việc${report.iwp.needed ? " · có IWP" : ""}` : "Chưa có" },
   ];
   const missing = rows.filter((row) => !row.ok);
-  const confirm = () => {
-    if (missing.length && !window.confirm(`Còn ${missing.length} mục chưa có:\n• ${missing.map((row) => row.section).join("\n• ")}\n\nVẫn xác nhận báo cáo?`)) return;
+  const confirm = async () => {
+    if (missing.length && !await confirmDialog(`Còn ${missing.length} mục chưa có:\n• ${missing.map((row) => row.section).join("\n• ")}\n\nVẫn xác nhận báo cáo?`)) return;
     void m.confirm(props.viewerName);
   };
   return (

@@ -6,6 +6,7 @@ import { canReview, REASON_CODE_LABELS, reasonNote, REQUEST_KIND_LABELS, REQUEST
 import type { ProjectStore } from "../../../modules/projects/store";
 import type { Notify } from "../Toast";
 import { errorMessage } from "./projectShared";
+import { promptDialog } from "../dialogs";
 
 const TONE: Record<RequestStatus, string> = { pending: "warn", approved: "ok", rejected: "bad", cancelled: "" };
 const when = (iso: string | null) => iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
@@ -40,7 +41,7 @@ export function RequestsPanel(props: { store: ProjectStore; projectId?: string; 
     return () => { active = false; };
   }, [store, requests]);
   const review = async (request: AttendanceRequest, approve: boolean) => {
-    const note = approve ? window.prompt("Ghi chú khi duyệt (có thể để trống):") ?? "" : window.prompt("Lý do từ chối (ít nhất 3 ký tự):") ?? "";
+    const note = approve ? await promptDialog("Ghi chú khi duyệt (có thể để trống):") ?? "" : await promptDialog("Lý do từ chối (ít nhất 3 ký tự):") ?? "";
     if (!approve && note.trim().length < 3) return;
     try { await store.reviewRequest(request.id, approve, note); setNotice(approve ? "Đã duyệt giải trình, giờ đề nghị đã ghi bù vào chấm công." : "Đã từ chối giải trình.", "success"); setAttempt((value) => value + 1); props.onChanged?.(); }
     catch (error) { setNotice(errorMessage(error), "error"); }

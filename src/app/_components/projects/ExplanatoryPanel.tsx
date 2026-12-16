@@ -21,6 +21,7 @@ import { explanatoryFiles, filesAvailable, type Attachment } from "../purchases/
 
 const EXP_KINDS = (Object.keys(ATTACHMENT_LABELS) as (keyof typeof ATTACHMENT_LABELS)[]).map((key) => ({ kind: key, label: ATTACHMENT_LABELS[key], required: false }));
 import { errorMessage, moneyInput, parseMoney } from "./projectShared";
+import { confirmDialog } from "../dialogs";
 
 const TONE: Record<ExplanatoryReport["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad" };
 const dmy = (iso: string | null) => iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—";
@@ -199,7 +200,7 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
                 <td className="button-row">
                   <button type="button" className="button" onClick={() => setOpenId(openId === report.id ? null : report.id)}>{openId === report.id ? "Thu gọn" : "Xem"}</button>
                   {props.canEdit && (report.status === "draft" || report.status === "rejected") && <button type="button" className="button" onClick={() => { const { id, projectId, kind, warrantyDoneOn, explanation, attachments, orderId, lines } = report; setEditing({ id, projectId, kind, warrantyDoneOn, explanation, attachments, orderId, lines }); setOpenId(null); }}>Sửa</button>}
-                  {props.canEdit && (report.status === "draft" || report.status === "rejected") && <button type="button" className="button danger" aria-label="Xóa" onClick={() => { if (window.confirm(`Xóa ${report.number}?`)) void run(() => store.deleteExplanatory(report.id), "Đã xóa báo cáo nháp."); }}><Trash2 className="ico" size={15} aria-hidden="true" /></button>}
+                  {props.canEdit && (report.status === "draft" || report.status === "rejected") && <button type="button" className="button danger" aria-label="Xóa" onClick={async () => { if (await confirmDialog(`Xóa ${report.number}?`)) void run(() => store.deleteExplanatory(report.id), "Đã xóa báo cáo nháp."); }}><Trash2 className="ico" size={15} aria-hidden="true" /></button>}
                 </td>
               </tr>
             ))}</tbody>

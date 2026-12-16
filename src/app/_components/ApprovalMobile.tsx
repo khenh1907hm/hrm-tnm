@@ -4,6 +4,13 @@ import { ArrowLeft, Check, ChevronRight, CircleDashed, Crown, ExternalLink, File
 import { systemClock, todayVN } from "../../lib/clock";
 import { getSupabaseClient } from "../../lib/supabase/client";
 import { DOC_TYPE_LABELS, stepTitle, type ApprovalDocType, type ApprovalStep } from "../../modules/purchases/approval";
+import { EXPLANATORY_KIND_LABELS, ATTACHMENT_LABELS } from "../../modules/purchases/explanatory";
+import { CONTRACT_ATTACHMENT_LABELS } from "../../modules/purchases/contract";
+import { quoteTotal } from "../../modules/purchases/materials";
+import { MILESTONE_LABELS, AMENDMENT_REASON_LABELS, AMENDMENT_STATUS_LABELS } from "../../modules/purchases/schedule";
+import { PURCHASE_STATUS_LABELS, PAYMENT_KIND_LABELS, PURCHASE_PAYMENT_STATUS_LABELS } from "../../modules/purchases/types";
+import { costCodeLabel, CONFIRMATION_LABELS } from "../../modules/purchases/budget";
+import { paymentTermsLabel } from "../../modules/purchases/flow";
 import { formatVnd } from "../../modules/projects/cost";
 import { openAppLink, type BoardCard, type BoardColumn } from "./accountApi";
 import { contractFiles, explanatoryFiles, formatSize, purchaseFiles, type Attachment, type AttachmentApi } from "./purchases/purchaseFiles";
@@ -73,7 +80,9 @@ function OrderContent(props: { card: BoardCard }) {
   const vat = Math.round((subtotal * vatRate) / 100);
   const facts: [string, string][] = [
     ["Số đơn", order.poNo || order.code], ["Nhà cung cấp", order.supplier], ["Người đề nghị", [order.requesterName, order.department].filter(Boolean).join(" · ")],
-    ["Cần ngày", dmy(order.neededBy)], ["Giao tới", order.deliveryAddress], ["Mã ngân sách", order.budgetCode ?? ""], ["Ghi chú", order.note],
+    ["Cần ngày", dmy(order.neededBy)], ["NCC hẹn giao", dmy(order.expectedDelivery)], ["Giao tới", order.deliveryAddress], ["Liên hệ NCC", [order.supplierContact, order.supplierPhone, order.supplierEmail].filter(Boolean).join(" · ")],
+    ["Địa chỉ NCC", order.supplierAddress], ["Thanh toán", paymentTermsLabel(order)], ["Mã ngân sách", order.budgetCode ? costCodeLabel(order.budgetCode) : ""], ["Phiếu vật tư", order.materialRequest?.number ?? ""],
+    ["Trạng thái", PURCHASE_STATUS_LABELS[order.status]], ["Ghi chú", order.note], ["Ghi chú duyệt", order.decisionNote],
   ];
   return (
     <section className="am-box">
@@ -93,6 +102,38 @@ function OrderContent(props: { card: BoardCard }) {
         <div><dt>VAT {vatRate}%</dt><dd>{formatVnd(vat)}</dd></div>
         <div><dt>Tổng cộng</dt><dd><b>{formatVnd(subtotal + vat)}</b></dd></div>
       </dl>
+    </section>
+  );
+}
+
+/** Đề nghị thanh toán và phụ lục PO: thông tin của chính phiếu, đặt trên phần nội dung đơn. */
+function SlipContent(props: { card: BoardCard }) {
+  const { card } = props;
+  const [facts, setFacts] = useState<[string, string][] | null>(null);
+  useEffect(() => {
+    let active = true;
+    const store = getPurchaseStore("live");
+    void orderIdOf(card).then(async (orderId): Promise<[string, string][]> => {
+      if (!orderId) return [];
+      if (card.docType === "payment") {
+        const pay = (await store.listPayments(orderId)).find((item) => item.id === card.docId);
+        if (!pay) return [];
+        return [["Số đề nghị", pay.rfpNo], ["Loại", PAYMENT_KIND_LABELS[pay.kind]], ["Người nhận", pay.payee], ["Số hóa đơn", [pay.invoiceNo, dmy(pay.invoiceDate)].filter(Boolean).join(" · ")],
+          ["Tiền trước thuế", formatVnd(pay.amount)], ["Thuế GTGT", formatVnd(pay.vatAmount)], ["Tổng đề nghị", formatVnd(pay.amount + pay.vatAmount)], ["Trạng thái", PURCHASE_PAYMENT_STATUS_LABELS[pay.status]], ["Ghi chú", pay.note], ["Ghi chú duyệt", pay.decisionNote]];
+      }
+      const doc = (await store.listAmendments(orderId)).find((item) => item.id === card.docId);
+      if (!doc) return [];
+      const terms = (value: typeof doc.newTerms) => value.schedule.map((part) => `${MILESTONE_LABELS[part.kind]} ${part.pct}%${part.due ? ` (hạn ${dmy(part.due)})` : ""}`).join("; ");
+      return [["Số phụ lục", doc.number], ["Người lập", doc.requestedByName], ["Lý do", [AMENDMENT_REASON_LABELS[doc.reasonKind], doc.reason].filter(Boolean).join(": ")],
+        ["Điều kiện cũ", terms(doc.oldTerms)], ["Điều kiện mới", terms(doc.newTerms)], ["Trạng thái", AMENDMENT_STATUS_LABELS[doc.status]], ["Ghi chú duyệt", doc.decisionNote]];
+    }).then((value) => { if (active) setFacts(value); }, () => { if (active) setFacts([]); });
+    return () => { active = false; };
+  }, [card]);
+  if (!facts?.length) return null;
+  return (
+    <section className="am-box">
+      <h3>{docLabel(card.docType)}</h3>
+      <dl className="am-facts">{facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </section>
   );
 }
@@ -159,10 +200,11 @@ async function loadDocView(card: BoardCard, showBalance: boolean): Promise<DocVi
   if (card.docType === "material") {
     const doc = (await store.listMaterialRequests(card.projectId)).find((item) => item.id === card.docId);
     if (!doc) return null;
+    const quotes = await store.listQuotes(doc.id).catch(() => []);
     return {
       facts: [["Số phiếu", doc.number], ["Người yêu cầu", doc.requesterName], ["Ngày yêu cầu", dmy(doc.requestedOn)], ["Ghi chú", doc.note]],
       items: doc.items.map((item) => ({ key: item.id, title: item.name, sub: [item.spec, item.maker, item.note].filter(Boolean).join(" · "), left: item.neededOn ? `Cần ngày ${dmy(item.neededOn)}` : "", right: `${item.quantity.toLocaleString("vi-VN")} ${item.unit}` })),
-      totals: [],
+      totals: quotes.map((quote): [string, string] => [`${quote.selected ? "✓ " : ""}${quote.supplier}`, formatVnd(quoteTotal(quote, doc.items))]),
     };
   }
   if (!card.projectId) return null;
@@ -170,7 +212,7 @@ async function loadDocView(card: BoardCard, showBalance: boolean): Promise<DocVi
     const doc = (await store.listContracts(card.projectId)).find((item) => item.id === card.docId);
     if (!doc) return null;
     return {
-      facts: [["Lần", String(doc.revision)], ["Nội dung", doc.description], ["Khách hàng", doc.customerName], ["Chủ đầu tư", doc.ownerName], ["Số báo giá", doc.quoteNo], ["PO / email khách", [doc.customerDocNo, dmy(doc.customerDocDate)].filter(Boolean).join(" · ")],
+      facts: [["Lần", String(doc.revision)], ["Loại", CONFIRMATION_LABELS[doc.confirmation]], ["Hồ sơ kèm", Object.entries(CONTRACT_ATTACHMENT_LABELS).filter(([key]) => doc.attachments[key as keyof typeof doc.attachments]).map(([, label]) => label).join("; ")], ["Nội dung", doc.description], ["Khách hàng", doc.customerName], ["Chủ đầu tư", doc.ownerName], ["Số báo giá", doc.quoteNo], ["PO / email khách", [doc.customerDocNo, dmy(doc.customerDocDate)].filter(Boolean).join(" · ")],
         ["Thời gian", [dmy(doc.startOn), dmy(doc.endOn)].filter(Boolean).join(" – ")], ["Thanh toán", doc.paymentTerms], ["Ghi chú", doc.note]],
       items: [],
       totals: [["Giá trị báo giá", formatVnd(doc.quoteValue)], ["Giá trị xác nhận", formatVnd(doc.confirmedValue)]],
@@ -180,7 +222,7 @@ async function loadDocView(card: BoardCard, showBalance: boolean): Promise<DocVi
     const doc = (await store.listExplanatory(card.projectId)).find((item) => item.id === card.docId);
     if (!doc) return null;
     return {
-      facts: [["Số báo cáo", doc.number], ["Người lập", doc.createdByName], ["Giải thích", doc.explanation]],
+      facts: [["Số báo cáo", doc.number], ["Loại", EXPLANATORY_KIND_LABELS[doc.kind]], ["Người lập", doc.createdByName], ["Ngày hoàn thành", dmy(doc.warrantyDoneOn)], ["Hồ sơ kèm", Object.entries(ATTACHMENT_LABELS).filter(([key]) => doc.attachments[key as keyof typeof doc.attachments]).map(([, label]) => label).join("; ")], ["Giải thích", doc.explanation]],
       // Số đã đặt và số vượt (tính ra số dư) chỉ Admin, sếp thấy
       items: doc.lines.map((line) => ({ key: line.code, title: `Mã ${line.code}`, sub: showBalance ? `Ngân sách ${formatVnd(line.budgetA)} · đã đặt ${formatVnd(line.orderedB)}` : `Ngân sách ${formatVnd(line.budgetA)}`, left: "Cần thêm", right: formatVnd(line.neededC) })),
       totals: [["Tổng cần thêm", formatVnd(sumOf(doc.lines.map((line) => line.neededC)))]],
@@ -190,9 +232,9 @@ async function loadDocView(card: BoardCard, showBalance: boolean): Promise<DocVi
     const doc = (await store.listBudgetSheets(card.projectId)).find((item) => item.id === card.docId);
     if (!doc) return null;
     return {
-      facts: [["Số ngân sách", doc.number], ["Số báo giá", doc.quoteNo], ["Ghi chú", doc.note]],
-      items: doc.lines.map((line, index) => ({ key: `${line.code}-${index}`, title: `Mã ${line.code}`, sub: [line.supplier, line.remark].filter(Boolean).join(" · "), left: "Ngân sách", right: formatVnd(line.budget) })),
-      totals: [["Giá trị hợp đồng", formatVnd(doc.contractValue)], ["Tổng ngân sách", formatVnd(sumOf(doc.lines.map((line) => line.budget)))]],
+      facts: [["Số ngân sách", doc.number], ["Loại", CONFIRMATION_LABELS[doc.confirmation]], ["Số báo giá", doc.quoteNo], ["Tỷ giá", doc.exchangeRate > 1 ? doc.exchangeRate.toLocaleString("vi-VN") : ""], ["Ghi chú", doc.note]],
+      items: doc.lines.map((line, index) => ({ key: `${line.code}-${index}`, title: costCodeLabel(line.code), sub: [line.nett ? `Giá nett ${formatVnd(line.nett)}` : "", line.contingency ? `Dự phòng ${formatVnd(line.contingency)}` : "", line.supplier, line.remark].filter(Boolean).join(" · "), left: "Ngân sách", right: formatVnd(line.budget) })),
+      totals: [["Giá báo khách", formatVnd(doc.offerPrice)], ["Giá trị hợp đồng", formatVnd(doc.contractValue)], ["Tổng ngân sách", formatVnd(sumOf(doc.lines.map((line) => line.budget)))]],
     };
   }
   return null;
@@ -249,6 +291,8 @@ function ApprovalDetail(props: { card: BoardCard; projectLine: string; isDirecto
         <small className="muted">{card.creatorName ? `Người lập: ${card.creatorName}` : ""}{card.updatedAt ? ` · cập nhật ${dmy(card.updatedAt)}` : ""}</small>
       </section>
 
+      {(card.docType === "payment" || card.docType === "amendment") && <SlipContent card={card} />}
+
       {card.docType === "purchase" || card.docType === "payment" || card.docType === "amendment" ? <OrderContent card={card} /> : <DocContent card={card} showBalance={props.isDirector} />}
 
       <section className="am-box">
@@ -286,7 +330,7 @@ function ApprovalDetail(props: { card: BoardCard; projectLine: string; isDirecto
             ))}
           </ul>
         )}
-        {card.link && <button type="button" className="am-link" onClick={() => openAppLink(card.link)}><ExternalLink size={15} aria-hidden="true" /> Mở bản đầy đủ (giao diện máy tính)</button>}
+        {card.link && card.column === "returned" && <button type="button" className="am-link" onClick={() => openAppLink(card.link)}><ExternalLink size={15} aria-hidden="true" /> Mở phiếu để sửa và gửi lại</button>}
       </section>
 
       {(card.canSign && card.column === "todo") || (props.isDirector && card.column === "waiting") ? (

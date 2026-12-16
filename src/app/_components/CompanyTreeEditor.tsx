@@ -7,6 +7,7 @@ import { EmployeePicker } from "./projects/ProjectsPage";
 import { ModePicker, OrderedPeople } from "./projects/ProjectApproversPanel";
 import { errorMessage, type EmployeeSource } from "./projects/projectShared";
 import type { Notify } from "./Toast";
+import { confirmDialog } from "./dialogs";
 
 const LEADER = "Lãnh đạo";
 const blankLeader = (): ApprovalBlock => ({ name: LEADER, mode: "any", people: [roleToken("leader")] });
@@ -88,7 +89,7 @@ export function CompanyTreeEditor(props: { docType: TreeDocType; title: string; 
       <p className="muted ct-note"><Users size={13} aria-hidden="true" /> Chức danh lấy người đang giữ chức danh lúc gửi phiếu, đổi người ở mục Chức danh là cây tự theo. Dự án nào cài cây riêng (tab Quy trình duyệt của dự án) thì dùng cây riêng.</p>
       {!readOnly && <div className="button-row">
         {dirty && <button type="button" className="button" disabled={busy} onClick={() => setBlocks(JSON.parse(saved) as ApprovalBlock[])}>Hoàn tác</button>}
-        {props.initial.length > 0 && <button type="button" className="button danger" disabled={busy} onClick={() => { if (window.confirm("Bỏ cây mặc định này? Phiếu sẽ đi theo quy trình chung theo chức danh.")) void save([]); }}>Bỏ cây</button>}
+        {props.initial.length > 0 && <button type="button" className="button danger" disabled={busy} onClick={async () => { if (await confirmDialog("Bỏ cây mặc định này? Phiếu sẽ đi theo quy trình chung theo chức danh.")) void save([]); }}>Bỏ cây</button>}
         <button type="button" className="button primary" disabled={busy || !dirty} onClick={() => void save(blocks)}>{busy ? "Đang lưu…" : "Lưu quy trình duyệt"}</button>
       </div>}
     </div>

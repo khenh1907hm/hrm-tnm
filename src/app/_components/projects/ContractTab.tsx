@@ -19,6 +19,7 @@ import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage, moneyInput, parseMoney } from "./projectShared";
 import { canPrepareContract } from "./ownProjectCreator";
+import { confirmDialog } from "../dialogs";
 
 const TONE: Record<ProjectContract["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad", superseded: "" };
 
@@ -156,7 +157,7 @@ export function ContractTab({ store: projectStore, data, viewer, setNotice }: Ta
             )}
             {editable && <button type="button" className="button" disabled={busy || draft?.id !== current?.id} onClick={() => void save(false)}><Save className="ico" size={16} aria-hidden="true" /> Lưu</button>}
             {editable && <button type="button" className="button primary" disabled={busy} onClick={() => void save(true)}><Send className="ico" size={16} aria-hidden="true" /> Lưu và gửi ký</button>}
-            {editable && <button type="button" className="button danger" disabled={busy} onClick={() => { if (window.confirm("Xóa lần xác nhận nháp này?")) void run(async () => { await store.deleteContract(current!.id); setSelected(null); }, "Đã xóa nháp."); }}><Trash2 className="ico" size={16} aria-hidden="true" /> Xóa nháp</button>}
+            {editable && <button type="button" className="button danger" disabled={busy} onClick={async () => { if (await confirmDialog("Xóa lần xác nhận nháp này?")) void run(async () => { await store.deleteContract(current!.id); setSelected(null); }, "Đã xóa nháp."); }}><Trash2 className="ico" size={16} aria-hidden="true" /> Xóa nháp</button>}
             {current && body && <FormExportButtons code="P-COST-01" fileBase={`${data.project.code} lan ${current.revision}`} setNotice={setNotice} build={async (forms, template) => forms.fillContract(template!, {
               contract: { ...current, ...body }, project: { code: data.project.code, name: data.project.name },
               steps: current.status === "draft" ? [] : await withSignBoxes(await store.listSteps("contract", current.id)),

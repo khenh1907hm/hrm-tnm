@@ -11,6 +11,7 @@ import { normalizeText } from "../../lib/text";
 import type { SetNotice } from "./shared";
 import { EmployeePicker } from "./projects/ProjectsPage";
 import type { EmployeeOption, EmployeeSource } from "./projects/projectShared";
+import { confirmDialog } from "./dialogs";
 
 const ROLE_HINTS: Record<AccountRole, string> = {
   admin: "Toàn quyền, kể cả quản trị tài khoản và xem nhật ký.",
@@ -163,7 +164,7 @@ export function AccountsView(props: { actor: Actor; mode: "demo" | "live"; setNo
                   <button type="button" className="button" disabled={busy} onClick={() => setResetting(account)}><KeyRound className="ico" size={15} aria-hidden="true" /> Đặt lại mật khẩu</button>
                   {!self && (account.locked
                     ? <button type="button" className="button" disabled={busy} onClick={() => void change(account, { locked: false }, `Đã mở khóa ${account.email}.`)}><LockOpen className="ico" size={15} aria-hidden="true" /> Mở khóa</button>
-                    : <button type="button" className="button danger" disabled={busy} onClick={() => { if (window.confirm(`Khóa ${account.email}? Người này sẽ không đăng nhập được cho tới khi mở khóa.`)) void change(account, { locked: true }, `Đã khóa ${account.email}.`); }}><Lock className="ico" size={15} aria-hidden="true" /> Khóa</button>)}
+                    : <button type="button" className="button danger" disabled={busy} onClick={async () => { if (await confirmDialog(`Khóa ${account.email}? Người này sẽ không đăng nhập được cho tới khi mở khóa.`)) void change(account, { locked: true }, `Đã khóa ${account.email}.`); }}><Lock className="ico" size={15} aria-hidden="true" /> Khóa</button>)}
                 </td>
               </tr>;
             })}

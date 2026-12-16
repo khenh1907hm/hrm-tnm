@@ -17,6 +17,7 @@ import { EmployeePicker } from "./ProjectsPage";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import { assignKeyRole, errorMessage, viewerFor, type EmployeeOption, type EmployeeSource } from "./projectShared";
 import "./orgchart.css";
+import { confirmDialog } from "../dialogs";
 
 type Notify = TabProps["setNotice"];
 const newId = () => crypto.randomUUID();
@@ -360,7 +361,7 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
     finally { setBusy(false); }
   };
   const saveTemplate = async () => {
-    if (!window.confirm("Lưu tiêu đề (tên nhà thầu, công ty, người ký…) và khối Văn phòng làm MẪU CHUNG? Sơ đồ mới của mọi dự án sẽ bắt đầu từ mẫu này.")) return;
+    if (!await confirmDialog("Lưu tiêu đề (tên nhà thầu, công ty, người ký…) và khối Văn phòng làm MẪU CHUNG? Sơ đồ mới của mọi dự án sẽ bắt đầu từ mẫu này.")) return;
     setBusy(true);
     try { await store.saveOrgTemplate(toCompanyTemplate(chart)); setNotice("Đã lưu mẫu chung, mọi người lập sơ đồ mới sẽ dùng mẫu này.", "success"); }
     catch (error) { setNotice(errorMessage(error), "error"); }
@@ -407,7 +408,7 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
         {unavailable && <p className="oc-alert">Máy chủ chưa bật chức năng lưu sơ đồ. Bạn vẫn lập và in PDF được, nhưng chưa lưu lại được.</p>}
         <div ref={sheetRef}>
           <OrgSheet chart={chart} signature={stampImage} ghosts={showGhosts} selected={editing}
-            onSelect={canEdit ? setEditing : undefined} onAdd={canEdit ? addAt : undefined} onRemove={canEdit ? (id) => { if (window.confirm("Bỏ ô này khỏi sơ đồ?")) remove(id); } : undefined} />
+            onSelect={canEdit ? setEditing : undefined} onAdd={canEdit ? addAt : undefined} onRemove={canEdit ? async (id) => { if (await confirmDialog("Bỏ ô này khỏi sơ đồ?")) remove(id); } : undefined} />
         </div>
       </section>
       {current && canEdit && (
@@ -530,11 +531,11 @@ function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employe
         <header><h2 id="oc-person-title">{person.titleEn || "Ô sơ đồ"}{person.name ? ` · ${person.name}` : ""}</h2><button type="button" className="close" aria-label="Đóng" onClick={props.onClose}>×</button></header>
         <div className="oc-modal-body">
         {keyRole && <p className="oc-key-note">Ô này là <b>{KEY_ROLE_LABELS[keyRole]}</b> theo Cài đặt dự án (tab Settings). {props.onKeyRole ? "Chọn người khác ở đây sẽ đổi luôn trong Cài đặt." : "Chỉ PM / Admin đổi được người, ở tab Settings."}</p>}
-        {(!keyRole || props.onKeyRole) && <EmployeePicker label={keyRole ? `Đổi ${KEY_ROLE_LABELS[keyRole]} (lấy tên, số điện thoại, email, ảnh từ hồ sơ)` : "Chọn nhân viên (lấy tên, số điện thoại, email, ảnh từ hồ sơ)"} source={props.employees} onPick={(option) => {
+        {(!keyRole || props.onKeyRole) && <EmployeePicker label={keyRole ? `Đổi ${KEY_ROLE_LABELS[keyRole]} (lấy tên, số điện thoại, email, ảnh từ hồ sơ)` : "Chọn nhân viên (lấy tên, số điện thoại, email, ảnh từ hồ sơ)"} source={props.employees} onPick={async (option) => {
           if (!option || assigning) return;
           if (keyRole && props.onKeyRole) {
             if (option.id === person.employeeId) return;
-            if (!window.confirm(`Đặt ${option.name} làm ${KEY_ROLE_LABELS[keyRole]} của dự án? Cài đặt dự án (tab Settings) sẽ đổi theo.`)) return;
+            if (!await confirmDialog(`Đặt ${option.name} làm ${KEY_ROLE_LABELS[keyRole]} của dự án? Cài đặt dự án (tab Settings) sẽ đổi theo.`)) return;
             setAssigning(true);
             void props.onKeyRole(keyRole, option).then(() => props.setNotice(`Đã đặt ${KEY_ROLE_LABELS[keyRole]}: ${option.name}. Sơ đồ và Cài đặt đã khớp.`, "success"), (error: unknown) => props.setNotice(errorMessage(error), "error")).finally(() => setAssigning(false));
             return;
@@ -573,7 +574,7 @@ function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employe
         </div>
         </div>
         <footer>
-          {!keyRole && <button type="button" className="button danger" onClick={() => { if (window.confirm("Bỏ ô này khỏi sơ đồ?")) props.onRemove(); }}><Trash2 className="ico" size={16} aria-hidden="true" /> Bỏ ô</button>}
+          {!keyRole && <button type="button" className="button danger" onClick={async () => { if (await confirmDialog("Bỏ ô này khỏi sơ đồ?")) props.onRemove(); }}><Trash2 className="ico" size={16} aria-hidden="true" /> Bỏ ô</button>}
           <button type="button" className="button" onClick={() => props.onMove(-1)}>{person.branch === "group" ? "← Sang trái" : "↑ Lên trên"}</button>
           <button type="button" className="button" onClick={() => props.onMove(1)}>{person.branch === "group" ? "Sang phải →" : "↓ Xuống dưới"}</button>
           <button type="button" className="button primary" onClick={props.onClose}><X className="ico" size={16} aria-hidden="true" /> Xong</button>

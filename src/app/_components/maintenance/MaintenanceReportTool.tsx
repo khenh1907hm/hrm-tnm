@@ -11,6 +11,7 @@ import { useToast } from "../Toast";
 import * as api from "./maintenanceApi";
 import { MaintenancePreview } from "./MaintenancePreview";
 import "./maintenance.css";
+import { confirmDialog } from "../dialogs";
 
 const LAST_PROJECT = "tnm.maintenance.project";
 const dmy = (iso: string) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
@@ -35,7 +36,7 @@ function MembersBox(props: { projectId: string }) {
     try { await api.addMember(props.projectId, c); setCandidates(null); setReload((n) => n + 1); notify(`Đã thêm ${c.name}.`, "success"); } catch (error) { notify((error as Error).message, "error"); }
   };
   const remove = async (m: api.MaintenanceMember) => {
-    if (!window.confirm(`Bỏ ${m.name || m.code} khỏi người làm bảo trì? Người này không còn thấy dự án trên app (trừ khi là thành viên dự án).`)) return;
+    if (!await confirmDialog(`Bỏ ${m.name || m.code} khỏi người làm bảo trì? Người này không còn thấy dự án trên app (trừ khi là thành viên dự án).`)) return;
     try { await api.removeMember(props.projectId, m.employeeId); setReload((n) => n + 1); } catch (error) { notify((error as Error).message, "error"); }
   };
   const q = query.trim().toLowerCase();
@@ -153,7 +154,7 @@ function AttachmentsPanel(props: { report: MaintenanceReport; project: Maintenan
     if (url) window.open(url, "_blank", "noopener"); else notify("Không mở được tệp.", "error");
   };
   const remove = async (item: api.MaintenanceAttachment) => {
-    if (!window.confirm(`Xóa tệp "${item.name}"?`)) return;
+    if (!await confirmDialog(`Xóa tệp "${item.name}"?`)) return;
     try { await api.removeAttachment(item); const list = (items ?? []).filter((a) => a.id !== item.id); setItems(list); onCount(list.length); } catch (error) { notify((error as Error).message, "error"); }
   };
   const move = (index: number, delta: number) => {
@@ -291,7 +292,7 @@ export function MaintenanceReportTool(props: { fixedProjectId?: string } = {}) {
       const parsed = await parseMaintenanceDocx(await file.arrayBuffer());
       const when = parsed.reportDate ?? date;
       if (!parsed.rowCount && !parsed.photoCount) throw new Error("Không đọc được dòng kiểm tra hay ảnh nào trong file.");
-      if (!window.confirm(`Nhập "${file.name}"?\n• Lần ${parsed.inspectionNo ?? "?"} · ngày ${dmy(when)}${parsed.reportDate ? "" : " (file không ghi ngày, lấy ngày đang chọn)"}\n• ${parsed.rowCount} dòng kiểm tra · ${parsed.photoGroups.length} mục ảnh · ${parsed.photoCount} ảnh`)) return;
+      if (!await confirmDialog(`Nhập "${file.name}"?\n• Lần ${parsed.inspectionNo ?? "?"} · ngày ${dmy(when)}${parsed.reportDate ? "" : " (file không ghi ngày, lấy ngày đang chọn)"}\n• ${parsed.rowCount} dòng kiểm tra · ${parsed.photoGroups.length} mục ảnh · ${parsed.photoCount} ảnh`)) return;
       const created = await api.createReport(projectId, when, null);
       const photoGroups: PhotoGroup[] = [];
       let done = 0;
@@ -324,7 +325,7 @@ export function MaintenanceReportTool(props: { fixedProjectId?: string } = {}) {
     } catch (error) { notify((error as Error).message, "error"); } finally { setBusy(false); }
   };
   const remove = async (report: MaintenanceReport) => {
-    if (!window.confirm(`Xóa báo cáo lần ${report.inspectionNo} ngày ${dmy(report.reportDate)} cùng ${report.photoGroups.reduce((n, g) => n + takenPhotos(g.photos).length, 0)} ảnh?`)) return;
+    if (!await confirmDialog(`Xóa báo cáo lần ${report.inspectionNo} ngày ${dmy(report.reportDate)} cùng ${report.photoGroups.reduce((n, g) => n + takenPhotos(g.photos).length, 0)} ảnh?`)) return;
     try {
       await api.deleteReport(report.id);
       await api.removePhotos(report.photoGroups.flatMap((g) => takenPhotos(g.photos).map((p) => p.path))).catch(() => undefined);
@@ -699,7 +700,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                           {editList && <>
                             <button type="button" className="button" onClick={() => setGroup(g.id, (x) => ({ ...x, rows: [...x.rows, { id: newId(), item: "", work: "Visual check of condition", checked: false, result: "", proposal: "", remark: "" }] }))}><Plus size={14} aria-hidden="true" /> Dòng</button>
                             <button type="button" className="button" aria-label="Nhóm lên" disabled={groupIndex === 0} onClick={() => setChecklist((c) => ({ parts: c.parts.map((p) => (p.id === part.id ? { ...p, groups: moveGroup(p.groups, groupIndex, -1) } : p)) }))}><ArrowUp size={14} aria-hidden="true" /></button>
-                            <button type="button" className="button danger" onClick={() => { if (window.confirm(`Xóa nhóm ${g.title}?`)) setGroup(g.id, () => null); }}><Trash2 size={14} aria-hidden="true" /> Nhóm</button>
+                            <button type="button" className="button danger" onClick={async () => { if (await confirmDialog(`Xóa nhóm ${g.title}?`)) setGroup(g.id, () => null); }}><Trash2 size={14} aria-hidden="true" /> Nhóm</button>
                           </>}
                         </div>
                       </details>
@@ -708,7 +709,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                   {editList && (
                     <div className="mt-row">
                       <button type="button" className="button" onClick={() => setChecklist((c) => ({ parts: c.parts.map((p) => (p.id === part.id ? { ...p, groups: [...p.groups, { id: newId(), title: "NEW SYSTEM", rows: [{ id: newId(), item: "", work: "Visual check of condition", checked: false, result: "", proposal: "", remark: "" }] }] } : p)) }))}><Plus size={14} aria-hidden="true" /> Thêm nhóm vào phần {partIndex + 1}</button>
-                      <button type="button" className="button danger" onClick={() => { if (window.confirm(`Xóa cả phần ${part.title}?`)) setChecklist((c) => ({ parts: c.parts.filter((p) => p.id !== part.id) })); }}><Trash2 size={14} aria-hidden="true" /> Xóa phần</button>
+                      <button type="button" className="button danger" onClick={async () => { if (await confirmDialog(`Xóa cả phần ${part.title}?`)) setChecklist((c) => ({ parts: c.parts.filter((p) => p.id !== part.id) })); }}><Trash2 size={14} aria-hidden="true" /> Xóa phần</button>
                     </div>
                   )}
                 </div>
@@ -731,8 +732,8 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                     <span className="mt-grow" />
                     <button type="button" className="button" aria-label="Mục lên" disabled={index === 0} onClick={() => setPhotoGroups((groups) => moveGroup(groups, index, -1))}><ArrowUp size={14} aria-hidden="true" /></button>
                     <button type="button" className="button" aria-label="Mục xuống" disabled={index === report.photoGroups.length - 1} onClick={() => setPhotoGroups((groups) => moveGroup(groups, index, 1))}><ArrowDown size={14} aria-hidden="true" /></button>
-                    <button type="button" className="button danger" aria-label="Xóa mục ảnh" onClick={() => {
-                      if (!window.confirm(`Xóa mục ${index + 1} cùng ${takenPhotos(g.photos).length} ảnh?`)) return;
+                    <button type="button" className="button danger" aria-label="Xóa mục ảnh" onClick={async () => {
+                      if (!await confirmDialog(`Xóa mục ${index + 1} cùng ${takenPhotos(g.photos).length} ảnh?`)) return;
                       setPhotoGroups((groups) => groups.filter((x) => x.id !== g.id));
                     }}><Trash2 size={14} aria-hidden="true" /></button>
                   </div>
@@ -744,9 +745,9 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                         <b>Máy {pair + 1}</b>
                         <span className="mt-grow" />
                         <button type="button" className="button" aria-label={`Đổi ảnh trước, sau của máy ${pair + 1}`} onClick={() => swapPair(g.id, pair)}><ArrowLeftRight size={14} aria-hidden="true" /></button>
-                        {pairCount(g.photos) > 1 && <button type="button" className="button danger" aria-label={`Bỏ máy ${pair + 1}`} onClick={() => {
+                        {pairCount(g.photos) > 1 && <button type="button" className="button danger" aria-label={`Bỏ máy ${pair + 1}`} onClick={async () => {
                           const gone = [g.photos[pair * 2], g.photos[pair * 2 + 1]].flatMap((p) => (p ? [p.path] : []));
-                          if (gone.length && !window.confirm(`Bỏ máy ${pair + 1} cùng ${gone.length} ảnh?`)) return;
+                          if (gone.length && !await confirmDialog(`Bỏ máy ${pair + 1} cùng ${gone.length} ảnh?`)) return;
                           setPhotoGroups((groups) => groups.map((x) => (x.id === g.id ? { ...x, photos: removePair(x.photos, pair) } : x)));
                         }}><Trash2 size={14} aria-hidden="true" /></button>}
                       </div>

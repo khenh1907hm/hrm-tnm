@@ -3,6 +3,7 @@ import { Fragment, memo, useMemo, useState } from "react";
 import { CalendarRange, Copy, Plus, Trash2 } from "lucide-react";
 import { monthDays, roman, wholeNumber, type ManpowerSetup } from "../../../modules/projects/manpowerChart";
 import { copyDetails, detailRuns, isSunday, monthsBetween, totalOn, withDetailDay, withRun, type DetailRun, type ManpowerDetail } from "../../../modules/projects/manpowerDetail";
+import { confirmDialog } from "../dialogs";
 
 /** Sửa một detail; null = xóa. */
 export type EditDetail = (id: string, next: ((detail: ManpowerDetail) => ManpowerDetail) | null) => void;
@@ -60,7 +61,7 @@ export const DetailRow = memo(function DetailRow(props: { detail: ManpowerDetail
           {canEdit && <span className="mp-actions">
             <button type="button" aria-expanded={open} title="Nhập số người theo từ ngày, đến ngày" onClick={() => setOpen((value) => !value)}><span className="mp-run-button"><CalendarRange size={14} aria-hidden="true" /> Đợt làm</span></button>
             <button type="button" title="Nhân đôi dòng này" aria-label="Nhân đôi detail" onClick={() => props.onCopy(detail)}><Copy size={14} aria-hidden="true" /></button>
-            <button type="button" aria-label="Xóa detail" onClick={() => { if (!Object.keys(detail.days).length || window.confirm(`Xóa detail “${detail.name || detail.zone}” (mọi tháng)?`)) edit(detail.id, null); }}><Trash2 size={14} aria-hidden="true" /></button>
+            <button type="button" aria-label="Xóa detail" onClick={async () => { if (!Object.keys(detail.days).length || await confirmDialog(`Xóa detail “${detail.name || detail.zone}” (mọi tháng)?`)) edit(detail.id, null); }}><Trash2 size={14} aria-hidden="true" /></button>
           </span>}
         </div></td>
         {days.map((day) => {

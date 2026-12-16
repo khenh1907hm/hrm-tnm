@@ -9,6 +9,7 @@ import { formatVnd } from "../../../modules/projects/cost";
 import { DOC_PROJECT_TAB, type PendingApproval, type PurchaseStore } from "../../../modules/purchases/store";
 import type { Notify } from "../Toast";
 import { errorMessage } from "../projects/projectShared";
+import { promptDialog } from "../dialogs";
 
 const dmy = (date: string) => date.split("-").reverse().join("/");
 const RESULT: Record<ApprovalStep["result"], [string, string]> = { pending: ["Chờ ký", "warn"], signed: ["Đã ký", "ok"], returned: ["Trả về", "bad"], skipped: ["Bỏ qua", ""] };
@@ -35,7 +36,7 @@ export function ApprovalChain(props: { store: PurchaseStore; docType: ApprovalDo
   if (!steps || !steps.length) return null;
   const today = todayVN(systemClock);
   const sign = async (step: ApprovalStep, approve: boolean) => {
-    const note = approve ? window.prompt(`Ký ${stepTitle(step.role, step.assigneeName)}: ghi chú (có thể để trống)`) : window.prompt("Lý do trả về (ít nhất 3 ký tự):");
+    const note = approve ? await promptDialog(`Ký ${stepTitle(step.role, step.assigneeName)}: ghi chú (có thể để trống)`) : await promptDialog("Lý do trả về (ít nhất 3 ký tự):");
     if (note === null) return;
     try {
       await store.sign(step.id, approve, note);
@@ -48,7 +49,7 @@ export function ApprovalChain(props: { store: PurchaseStore; docType: ApprovalDo
   const returned = steps.some((step) => step.result === "returned");
   const currentId = returned ? null : steps.find((step) => step.result === "pending")?.id ?? null;
   const remind = async (step: ApprovalStep) => {
-    const note = window.prompt(`Nhắc gấp ${stepTitle(step.role, step.assigneeName)} ký. Lời nhắn (có thể để trống):`, "Cần gấp, nhờ anh/chị ký sớm.");
+    const note = await promptDialog(`Nhắc gấp ${stepTitle(step.role, step.assigneeName)} ký. Lời nhắn (có thể để trống):`, "Cần gấp, nhờ anh/chị ký sớm.");
     if (note === null) return;
     try {
       const sent = await store.remind(step.id, note);
@@ -58,7 +59,7 @@ export function ApprovalChain(props: { store: PurchaseStore; docType: ApprovalDo
   // Giám đốc duyệt ngay: bước Lãnh đạo còn chờ, phiếu chưa bị trả về
   const leaderPending = steps.some((step) => step.role === "leader" && step.result === "pending") && !steps.some((step) => step.result === "returned");
   const approveNow = async () => {
-    const note = window.prompt("Giám đốc duyệt ngay (các bước trước chưa ký sẽ được bỏ qua). Ghi chú (có thể để trống):");
+    const note = await promptDialog("Giám đốc duyệt ngay (các bước trước chưa ký sẽ được bỏ qua). Ghi chú (có thể để trống):");
     if (note === null) return;
     try {
       await directorApprove(docType, docId, note);

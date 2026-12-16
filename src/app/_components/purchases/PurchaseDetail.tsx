@@ -26,6 +26,7 @@ import { deliveryText } from "../../../modules/purchases/delivery";
 import { MaterialRequestsPanel } from "../projects/MaterialsTab";
 import { AmendmentHistory, printAmendment, ScheduleTable, TermsEditor } from "./PaymentTerms";
 import { AMENDMENT_REASON_LABELS, installmentRows, nextInstallment, scheduleText, type PurchaseAmendment } from "../../../modules/purchases/schedule";
+import { promptDialog } from "../dialogs";
 
 export const STATUS_TONE: Record<PurchaseOrder["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad", ordered: "warn", received: "ok", completed: "ok", cancelled: "" };
 /** Tiêu đề khung thao tác đang mở ở cuối đơn. */
@@ -84,7 +85,7 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
     try { await action(); setNotice(done, "success"); setPanel(null); setPayDecision(null); await reload(); } catch (error) { setNotice(errorMessage(error), "error"); }
   };
   const openPanel = (next: NonNullable<typeof panel>) => { setPayDecision(null); setPanel(next); };
-  const ask = (question: string, min = 3) => { const answer = window.prompt(question) ?? ""; return answer.trim().length >= min ? answer.trim() : null; };
+  const ask = async (question: string, min = 3) => { const answer = await promptDialog(question) ?? ""; return answer.trim().length >= min ? answer.trim() : null; };
 
   if (order === undefined) return <SkeletonPage kind="detail" label="Đang tải đơn hàng…" />;
   if (order === null) return <section className="pj-page"><div className="panel empty-state"><p>Không tìm thấy đơn hàng, hoặc bạn không có quyền xem.</p><button type="button" className="button" onClick={props.onBack}>Về danh sách</button></div></section>;
@@ -266,11 +267,11 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
               <span className="muted">Cũ: {scheduleText(pendingAmendment.oldTerms.schedule)}<br />Mới: <b>{scheduleText(pendingAmendment.newTerms.schedule)}</b></span>
               <div className="po-actions">
                 {!pendingAmendment.usesChain && props.roles.isApprover && <>
-                  <button type="button" className="button primary" onClick={() => void act(() => store.decideAmendment(pendingAmendment.id, true, window.prompt("Ghi chú khi duyệt phụ lục (có thể để trống):") ?? ""), "Đã duyệt phụ lục, điều kiện thanh toán mới đã áp dụng.")}><Check className="ico" size={16} aria-hidden="true" /> Duyệt phụ lục</button>
-                  <button type="button" className="button danger" onClick={() => { const why = ask("Lý do trả về phụ lục (ít nhất 3 ký tự):"); if (why) void act(() => store.decideAmendment(pendingAmendment.id, false, why), "Đã trả về phụ lục, đơn giữ điều kiện cũ."); }}><X className="ico" size={16} aria-hidden="true" /> Trả về</button>
+                  <button type="button" className="button primary" onClick={async () => { const note = await promptDialog("Ghi chú khi duyệt phụ lục (có thể để trống):"); if (note !== null) void act(() => store.decideAmendment(pendingAmendment.id, true, note), "Đã duyệt phụ lục, điều kiện thanh toán mới đã áp dụng."); }}><Check className="ico" size={16} aria-hidden="true" /> Duyệt phụ lục</button>
+                  <button type="button" className="button danger" onClick={async () => { const why = await ask("Lý do trả về phụ lục (ít nhất 3 ký tự):"); if (why) void act(() => store.decideAmendment(pendingAmendment.id, false, why), "Đã trả về phụ lục, đơn giữ điều kiện cũ."); }}><X className="ico" size={16} aria-hidden="true" /> Trả về</button>
                 </>}
                 <button type="button" className="button" onClick={() => printAmendment(pendingAmendment, order)}><Printer className="ico" size={16} aria-hidden="true" /> In phụ lục</button>
-                {(pendingAmendment.requestedBy === props.userId || props.isAdmin) && <button type="button" className="button danger" onClick={() => { const why = window.prompt("Rút phụ lục (đơn giữ điều kiện cũ). Ghi chú:", ""); if (why !== null) void act(() => store.cancelAmendment(pendingAmendment.id, why), "Đã rút phụ lục."); }}>Rút phụ lục</button>}
+                {(pendingAmendment.requestedBy === props.userId || props.isAdmin) && <button type="button" className="button danger" onClick={async () => { const why = await promptDialog("Rút phụ lục (đơn giữ điều kiện cũ). Ghi chú:", ""); if (why !== null) void act(() => store.cancelAmendment(pendingAmendment.id, why), "Đã rút phụ lục."); }}>Rút phụ lục</button>}
               </div>
             </div>
           )}
@@ -304,13 +305,13 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
           {panel === "docs" && <DocsPanel order={order} setNotice={setNotice} onCancel={() => setPanel(null)} onSubmit={(note) => act(() => store.collectDocs(order.id, note), "Đã ghi nhận đủ chứng từ. Đề nghị thanh toán phần còn lại (nếu còn).")} />}
           </div>}
           <div className="po-actionbar" role="toolbar" aria-label="Thao tác với đơn hàng">
-            {actions.has("track") && dueDays !== null && dueDays <= 3 && <button type="button" className="button" onClick={() => { const note = window.prompt("Đã nhắc NCC. Ghi chú (NCC hẹn giao ngày nào, người liên hệ…):", ""); if (note !== null) void act(() => store.track(order.id, `Đã nhắc NCC giao hàng${note.trim() ? `: ${note.trim()}` : ""}`, null), "Đã ghi lại việc nhắc NCC."); }}>Đã nhắc NCC</button>}
+            {actions.has("track") && dueDays !== null && dueDays <= 3 && <button type="button" className="button" onClick={async () => { const note = await promptDialog("Đã nhắc NCC. Ghi chú (NCC hẹn giao ngày nào, người liên hệ…):", ""); if (note !== null) void act(() => store.track(order.id, `Đã nhắc NCC giao hàng${note.trim() ? `: ${note.trim()}` : ""}`, null), "Đã ghi lại việc nhắc NCC."); }}>Đã nhắc NCC</button>}
             {actions.has("edit") && !editInline && <button type="button" className="button" onClick={() => setEditing(true)}><Pencil className="ico" size={16} aria-hidden="true" /> Sửa đơn</button>}
             {actions.has("submit") && !editInline && <button type="button" className="button primary" onClick={() => void act(async () => { await store.submit(order.id); setChainKey((value) => value + 1); }, order.kind === "project" ? "Đã lập đơn, gửi ký duyệt." : "Đã lập đơn, gửi sếp duyệt.")}><Send className="ico" size={16} aria-hidden="true" /> Lập đơn, gửi duyệt</button>}
-            {actions.has("approve") && <button type="button" className="button primary" onClick={() => void act(() => store.decide(order.id, true, window.prompt("Ghi chú khi duyệt (có thể để trống):") ?? ""), "Đã duyệt đơn hàng.")}><Check className="ico" size={16} aria-hidden="true" /> Duyệt đơn</button>}
-            {actions.has("reject") && <button type="button" className="button danger" onClick={() => { const why = ask("Lý do từ chối (ít nhất 3 ký tự):"); if (why) void act(() => store.decide(order.id, false, why), "Đã từ chối, đơn trả về người lập."); }}><X className="ico" size={16} aria-hidden="true" /> Từ chối</button>}
+            {actions.has("approve") && <button type="button" className="button primary" onClick={async () => { const note = await promptDialog("Ghi chú khi duyệt (có thể để trống):"); if (note !== null) void act(() => store.decide(order.id, true, note), "Đã duyệt đơn hàng."); }}><Check className="ico" size={16} aria-hidden="true" /> Duyệt đơn</button>}
+            {actions.has("reject") && <button type="button" className="button danger" onClick={async () => { const why = await ask("Lý do từ chối (ít nhất 3 ký tự):"); if (why) void act(() => store.decide(order.id, false, why), "Đã từ chối, đơn trả về người lập."); }}><X className="ico" size={16} aria-hidden="true" /> Từ chối</button>}
             {actions.has("issuePo") && <button type="button" className="button primary" onClick={() => openPanel("issuePo")}><Send className="ico" size={16} aria-hidden="true" /> Phát hành PO</button>}
-            {actions.has("supplierAccept") && <button type="button" className="button primary" onClick={() => { const note = window.prompt("NCC đã ký xác nhận (bản sao PO hoặc báo giá có ô Xác nhận đơn hàng). Ghi chú (ngày ký, tệp đã tải lên…):", ""); if (note !== null) void act(() => store.supplierAccept(order.id, note), "Đã ghi nhận NCC ký xác nhận."); }}><Check className="ico" size={16} aria-hidden="true" /> NCC đã ký xác nhận{needsSupplierAccept(order) ? "" : " (không bắt buộc)"}</button>}
+            {actions.has("supplierAccept") && <button type="button" className="button primary" onClick={async () => { const note = await promptDialog("NCC đã ký xác nhận (bản sao PO hoặc báo giá có ô Xác nhận đơn hàng). Ghi chú (ngày ký, tệp đã tải lên…):", ""); if (note !== null) void act(() => store.supplierAccept(order.id, note), "Đã ghi nhận NCC ký xác nhận."); }}><Check className="ico" size={16} aria-hidden="true" /> NCC đã ký xác nhận{needsSupplierAccept(order) ? "" : " (không bắt buộc)"}</button>}
             {actions.has("order") && <button type="button" className="button primary" onClick={() => openPanel("order")}><Truck className="ico" size={16} aria-hidden="true" /> Đặt hàng</button>}
             {requestKinds.length > 0 && <button type="button" className="button" onClick={() => openPanel("payment")}>Đề nghị {requestKinds.map((kind) => PAYMENT_KIND_LABELS[kind].toLowerCase()).join(" / ")}</button>}
             {actions.has("receive") && order.status !== "received" && <button type="button" className="button primary" onClick={() => openPanel("receive")}><PackageCheck className="ico" size={16} aria-hidden="true" /> Nhận hàng, kiểm đếm</button>}
@@ -325,7 +326,7 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
                   {actions.has("receive") && order.status === "received" && <button type="button" className="button" onClick={() => openPanel("receive")}><PackageCheck className="ico" size={16} aria-hidden="true" /> Sửa nhận hàng, kiểm đếm</button>}
                   {actions.has("reschedule") && <button type="button" className="button" title="Giữ % từng mốc, tách đợt / đổi hạn; áp dụng ngay" onClick={() => openPanel("reschedule")}><CalendarClock className="ico" size={16} aria-hidden="true" /> Đổi hạn / chia đợt</button>}
                   {actions.has("amend") && <button type="button" className="button" title="Đổi % các mốc, số lần thanh toán; ký duyệt lại" onClick={() => openPanel("amend")}><FileSignature className="ico" size={16} aria-hidden="true" /> Phụ lục PO: đổi thanh toán</button>}
-                  {actions.has("cancel") && <button type="button" className="button danger" onClick={() => { const why = ask("Lý do hủy đơn (ít nhất 3 ký tự):"); if (why) void act(() => store.cancel(order.id, why), "Đã hủy đơn."); }}>Hủy đơn</button>}
+                  {actions.has("cancel") && <button type="button" className="button danger" onClick={async () => { const why = await ask("Lý do hủy đơn (ít nhất 3 ký tự):"); if (why) void act(() => store.cancel(order.id, why), "Đã hủy đơn."); }}>Hủy đơn</button>}
                 </div>
               </details>
             )}

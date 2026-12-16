@@ -9,6 +9,7 @@ import {
 import * as api from "./documentsApi";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage } from "./projectShared";
+import { confirmDialog } from "../dialogs";
 
 type Draft = { id: string | null; category: DocCategory; originator: string; type: string; system: string; systemType: string; seq: number; revision: number; title: string; note: string; file: File | null };
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -239,7 +240,7 @@ export function DocumentsTab({ data, setNotice }: TabProps) {
                         </label>
                         <button type="button" className="button ghost small" title="Sửa" onClick={() => startEdit(doc)}><Pencil size={14} aria-hidden="true" /></button>
                         {doc.category === "document" && <button type="button" className="button ghost small" title="Lập phiên bản mới (REV + 1)" onClick={() => startRevision(doc)}><CopyPlus size={14} aria-hidden="true" /></button>}
-                        <button type="button" className="button ghost small" title="Xóa" disabled={busy} onClick={() => { if (window.confirm(`Xóa ${doc.number}${doc.filePath ? " và file đính kèm" : ""}? Không khôi phục được.`)) void run(() => api.deleteDoc(doc), `Đã xóa ${doc.number}.`); }}><Trash2 size={14} aria-hidden="true" /></button>
+                        <button type="button" className="button ghost small" title="Xóa" disabled={busy} onClick={async () => { if (await confirmDialog(`Xóa ${doc.number}${doc.filePath ? " và file đính kèm" : ""}? Không khôi phục được.`)) void run(() => api.deleteDoc(doc), `Đã xóa ${doc.number}.`); }}><Trash2 size={14} aria-hidden="true" /></button>
                       </td>
                     )}
                   </tr>

@@ -22,6 +22,7 @@ import { errorMessage, viewerFor, type EmployeeSource, type ProjectViewer } from
 import { canPrepareContract, signsInProject } from "./ownProjectCreator";
 import { formatDateVn } from "./ProjectsPage";
 import type { ProcurementStage } from "../purchases/ProjectProcurement";
+import { confirmDialog, promptDialog } from "../dialogs";
 
 /** Mỗi tab tải khi mở (Excel, PDF, sơ đồ… không nằm trong lần mở dự án đầu tiên). */
 const TabLoading = () => <SkeletonDetail />;
@@ -174,7 +175,7 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
   };
   // Xóa hẳn: chỉ Admin, gõ lại mã dự án để xác nhận; dự án đã có chấm công / đơn hàng thì máy chủ từ chối
   const removeProject = async () => {
-    const typed = window.prompt(`Xóa hẳn dự án ${project.code} - ${project.name}? Thành viên, ngân sách, báo cáo… của dự án bị xóa theo và không khôi phục được.
+    const typed = await promptDialog(`Xóa hẳn dự án ${project.code} - ${project.name}? Thành viên, ngân sách, báo cáo… của dự án bị xóa theo và không khôi phục được.
 Gõ lại mã dự án để xác nhận:`);
     if (typed === null) return;
     if (typed.trim().toLowerCase() !== project.code.trim().toLowerCase()) { setNotice("Mã dự án không khớp, chưa xóa.", "error"); return; }
@@ -204,7 +205,7 @@ Gõ lại mã dự án để xác nhận:`);
             {/* Ẩn = chuyển sang Lưu trữ: không hiện ở danh sách "Đang mở", xem lại ở thanh lọc "Đã ẩn" */}
             {viewer?.canEditProject && (project.status === "archived"
               ? <button type="button" className="button" disabled={hiding} onClick={() => void setStatus("done", "Đã hiện lại dự án (trạng thái Hoàn thành).")}><Eye className="ico" size={16} aria-hidden="true" /> Hiện lại</button>
-              : <button type="button" className="button" disabled={hiding} onClick={() => { if (window.confirm(`Ẩn dự án ${project.code}? Dự án chuyển sang Lưu trữ, không hiện ở danh sách đang mở (xem lại ở thanh lọc "Đã ẩn").`)) void setStatus("archived", "Đã ẩn dự án (Lưu trữ)."); }}><EyeOff className="ico" size={16} aria-hidden="true" /> Ẩn dự án</button>)}
+              : <button type="button" className="button" disabled={hiding} onClick={async () => { if (await confirmDialog(`Ẩn dự án ${project.code}? Dự án chuyển sang Lưu trữ, không hiện ở danh sách đang mở (xem lại ở thanh lọc "Đã ẩn").`)) void setStatus("archived", "Đã ẩn dự án (Lưu trữ)."); }}><EyeOff className="ico" size={16} aria-hidden="true" /> Ẩn dự án</button>)}
             {actor.role === "admin" && <button type="button" className="button danger" disabled={hiding} onClick={() => void removeProject()}><Trash2 className="ico" size={16} aria-hidden="true" /> Xóa dự án</button>}
           </div>
         </div>
