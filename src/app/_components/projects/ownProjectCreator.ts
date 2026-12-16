@@ -11,3 +11,13 @@ export async function ownProjectCreator(): Promise<OwnProjectCreator | null> {
   const row = (data as { employee_id: string; code: string; name: string }[] | null)?.[0];
   return row ? { id: row.employee_id, code: row.code, name: row.name } : null;
 }
+
+/** Trang Dự án chỉ hiện dự án của người đang đăng nhập (hàm my_project_ids); Admin, sếp thấy tất cả. */
+export async function onlyMyProjects<T extends { id: string }>(projects: T[]): Promise<T[]> {
+  const client = getSupabaseClient();
+  if (!client) return projects;
+  const { data, error } = await client.rpc("my_project_ids");
+  if (error) throw new Error("Chưa tải được danh sách dự án của bạn.");
+  const mine = new Set((data ?? []) as string[]);
+  return projects.filter((project) => mine.has(project.id));
+}

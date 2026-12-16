@@ -16,7 +16,7 @@ import { CONTRACT_STATE_UI, projectContractStates, type ContractState } from "..
 import type { Participant } from "./ProjectApproversPanel";
 import type { Notify } from "../Toast";
 import { ProjectDetail } from "./ProjectDetail";
-import { ownProjectCreator, type OwnProjectCreator } from "./ownProjectCreator";
+import { onlyMyProjects, ownProjectCreator, type OwnProjectCreator } from "./ownProjectCreator";
 import { canCreateProject, defaultJoinDate, defaultLeaveDate, errorMessage, type EmployeeOption, type EmployeeSource } from "./projectShared";
 import "./projects.css";
 import { SiteFields } from "./SiteFields";
@@ -52,15 +52,17 @@ export function ProjectsPage(props: Props) {
   }, [store.mode, projects]);
 
   const fail = useCallback((error: unknown) => { setNotice(errorMessage(error), "error"); setProjects([]); }, [setNotice]);
-  const load = useCallback(async () => { try { setProjects(await store.listProjects()); } catch (error) { fail(error); } }, [store, fail]);
+  // Chỉ dự án của mình (chế độ demo giữ nguyên)
+  const listMine = useCallback(async () => { const list = await store.listProjects(); return store.mode === "live" ? onlyMyProjects(list) : list; }, [store]);
+  const load = useCallback(async () => { try { setProjects(await listMine()); } catch (error) { fail(error); } }, [listMine, fail]);
 
   // Danh sách dự án hiện ngay khi có (một truy vấn); mở /du-an/<id> không phải chờ tính ngân sách của mọi dự án
   useEffect(() => {
     if (!ready) return;
     let active = true;
-    void store.listProjects().then((list) => { if (active) setProjects(list); }, (error: unknown) => { if (active) fail(error); });
+    void listMine().then((list) => { if (active) setProjects(list); }, (error: unknown) => { if (active) fail(error); });
     return () => { active = false; };
-  }, [ready, store, fail]);
+  }, [ready, listMine, fail]);
 
   const shown = useMemo(() => {
     const tokens = normalizeText(query).split(/\s+/).filter(Boolean);
