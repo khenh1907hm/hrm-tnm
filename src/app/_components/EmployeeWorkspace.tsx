@@ -25,6 +25,7 @@ import type { PageView } from "./shared";
 import { LIMITED_ROLE_INFO, type LimitedRole } from "./workspaceRole";
 import { hasAccess, type Actor, type ActorRole } from "../../modules/auth/permissions";
 import { ProjectsPage } from "./projects/ProjectsPage";
+import { ownProjectCreator } from "./projects/ownProjectCreator";
 import { TimesheetPage } from "./projects/TimesheetPage";
 import { OrgChartTool } from "./projects/OrgChartTab";
 import { useProjectStore } from "./projects/useProjectStore";
@@ -72,7 +73,14 @@ function useHasProjects(store: ReturnType<typeof useProjectStore>["store"], read
     }).catch(() => { if (active) setFound({ member: false, staff: false, attends: false }); });
     return () => { active = false; };
   }, [store, ready]);
-  const has = byAccess || found?.member === true;
+  // Người được tạo dự án của chính mình cần thấy trang Dự án dù chưa có dự án nào
+  const [creator, setCreator] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void ownProjectCreator().then((value) => { if (active) setCreator(value !== null); });
+    return () => { active = false; };
+  }, []);
+  const has = byAccess || creator || found?.member === true;
   return { has, buys: has || buyAccess || found?.staff === true, attends: has || found?.attends === true, known: found !== null };
 }
 

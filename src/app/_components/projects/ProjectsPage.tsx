@@ -16,6 +16,7 @@ import { CONTRACT_STATE_UI, projectContractStates, type ContractState } from "..
 import type { Participant } from "./ProjectApproversPanel";
 import type { Notify } from "../Toast";
 import { ProjectDetail } from "./ProjectDetail";
+import { ownProjectCreator, type OwnProjectCreator } from "./ownProjectCreator";
 import { canCreateProject, defaultJoinDate, defaultLeaveDate, errorMessage, type EmployeeOption, type EmployeeSource } from "./projectShared";
 import "./projects.css";
 import { SiteFields } from "./SiteFields";
@@ -91,12 +92,23 @@ export function ProjectsPage(props: Props) {
   // Tải lại sau khi sửa / tạo dự án: tính lại ngân sách
   const reloadAll = useCallback(async () => { fetchedUsage.current.clear(); setUsage({}); await load(); setUsageRound((value) => value + 1); }, [load]);
 
+  // Kỹ sư / nhân viên kỹ thuật không có quyền quản lý mọi dự án: chỉ tạo được dự án do mình làm PM
+  const [selfPm, setSelfPm] = useState<OwnProjectCreator | null>(null);
+  const manages = canCreateProject(actor);
+  useEffect(() => {
+    if (manages || store.mode !== "live") return;
+    let active = true;
+    void ownProjectCreator().then((value) => { if (active) setSelfPm(value); });
+    return () => { active = false; };
+  }, [manages, store.mode]);
+  const mayCreate = manages || selfPm !== null;
+
   const current = props.projectId ? projects?.find((project) => project.id === props.projectId) ?? null : null;
   if (props.projectId) {
     if (!projects) return <SkeletonPage kind="detail" label="Đang tải dự án…" />;
     if (!current) return <section className="pj-page"><div className="panel empty-state"><p>Không tìm thấy dự án, hoặc bạn không có quyền xem dự án này.</p><button type="button" className="button" onClick={() => props.onOpen(null)}>Về danh sách dự án</button></div></section>;
     return <ProjectDetail key={current.id} {...props} project={current} onBack={() => props.onOpen(null)} onEdit={() => setForm(current)} onChanged={() => void reloadAll()}>
-      {form && <ProjectFormModal store={store} employees={props.employees} initial={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={(saved) => { setForm(null); setNotice("Đã lưu dự án.", "success"); void reloadAll(); if (form === "new") props.onOpen(saved.id); }} />}
+      {form && <ProjectFormModal store={store} employees={props.employees} selfPm={form === "new" ? selfPm : null} initial={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={(saved) => { setForm(null); setNotice("Đã lưu dự án.", "success"); void reloadAll(); if (form === "new") props.onOpen(saved.id); }} />}
     </ProjectDetail>;
   }
 
@@ -104,7 +116,7 @@ export function ProjectsPage(props: Props) {
     <section className="pj-page">
       <div className="page-head">
         <div><h1>Dự án</h1><p>Ngày bắt đầu, kết thúc, sơ đồ nhân sự, chấm công và ngân sách của từng dự án.</p></div>
-        {canCreateProject(actor) && <button type="button" className="button primary" onClick={() => setForm("new")}><Plus className="ico" size={16} aria-hidden="true" /> Tạo dự án</button>}
+        {mayCreate && <button type="button" className="button primary" onClick={() => setForm("new")}><Plus className="ico" size={16} aria-hidden="true" /> Tạo dự án</button>}
       </div>
       <div className="pj-toolbar">
         <label className="sr-only" htmlFor="pj-search">Tìm dự án</label>
@@ -128,7 +140,7 @@ export function ProjectsPage(props: Props) {
       {!projects ? <SkeletonCards label="Đang tải dự án…" /> : !shown.length ? (
         <div className="panel empty-state">
           <Search size={28} aria-hidden="true" />
-          <p>{projects.length ? "Không có dự án khớp bộ lọc." : canCreateProject(actor) ? "Chưa có dự án nào. Bấm “Tạo dự án” để bắt đầu." : "Bạn chưa được giao dự án nào."}</p>
+          <p>{projects.length ? "Không có dự án khớp bộ lọc." : mayCreate ? "Chưa có dự án nào. Bấm “Tạo dự án” để bắt đầu." : "Bạn chưa được giao dự án nào."}</p>
         </div>
       ) : (
         <div className="pj-cards">
@@ -157,7 +169,7 @@ export function ProjectsPage(props: Props) {
           })}
         </div>
       )}
-      {form && <ProjectFormModal store={store} employees={props.employees} initial={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={(saved) => { setForm(null); setNotice("Đã tạo dự án.", "success"); void reloadAll(); props.onOpen(saved.id); }} />}
+      {form && <ProjectFormModal store={store} employees={props.employees} selfPm={form === "new" ? selfPm : null} initial={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={(saved) => { setForm(null); setNotice("Đã tạo dự án.", "success"); void reloadAll(); props.onOpen(saved.id); }} />}
     </section>
   );
 }
@@ -179,13 +191,17 @@ export const formatDateVn = (date: string | null) => date ? `${date.slice(8, 10)
 const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 /** Tạo, sửa dự án (spec 3.1) kèm ngân sách 4 khoản khi tạo mới. */
-export function ProjectFormModal(props: { store: ProjectStore; employees: EmployeeSource; initial: Project | null; onClose: () => void; onSaved: (project: Project) => void }) {
+export function ProjectFormModal(props: { store: ProjectStore; employees: EmployeeSource; selfPm?: OwnProjectCreator | null | undefined; initial: Project | null; onClose: () => void; onSaved: (project: Project) => void }) {
   const today = todayVN(systemClock);
   const [draft, setDraft] = useState<ProjectInput>(() => props.initial ?? {
     code: "", name: "", customerId: null, customerName: "", site: "", address: "", pmEmployeeId: null, plannedStart: today, plannedEnd: today, actualStart: null, actualEnd: null,
     stdHours: 8, weeklyOff: [0], status: "planning", note: "", ...DEFAULT_SITE_SETTINGS, openingWorkdays: 0, openingHours: 0, openingAsOf: null,
+    ...(props.selfPm ? { pmEmployeeId: props.selfPm.id } : {}),
   });
-  const [pmName, setPmName] = useState("");
+  const [pmName, setPmName] = useState(props.selfPm ? `${props.selfPm.code} · ${props.selfPm.name}` : "");
+  // Người tạo dự án của chính mình không có quyền xem nhân sự: chọn thành viên từ danh bạ sơ đồ tổ chức
+  const { store, employees, selfPm } = props;
+  const source = useMemo<EmployeeSource>(() => employees ?? (selfPm ? { search: async (query: string) => (await store.orgChartPeople(query)).map((person) => ({ id: person.id, code: person.code, name: person.name, position: person.position })) } : null), [employees, selfPm, store]);
   // Khi tạo: thành viên tham gia (người duyệt cài ở tab Quy trình duyệt của dự án)
   const [members, setMembers] = useState<(Participant & { role: MemberRole })[]>([]);
   const [memberPicker, setMemberPicker] = useState(0);
@@ -306,7 +322,8 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
           <label className="field"><span>Trạng thái</span><select value={draft.status} onChange={(event) => set("status", event.target.value as ProjectStatus)}>{(Object.keys(PROJECT_STATUS_LABELS) as ProjectStatus[]).map((key) => <option key={key} value={key}>{PROJECT_STATUS_LABELS[key]}</option>)}</select></label>
           <label className="field" style={{ gridColumn: "1 / -1" }}><span>Địa chỉ công trình{maintenance ? "" : " *"}</span><input value={draft.address ?? ""} maxLength={300} placeholder="Số nhà / lô, đường, phường / KCN, tỉnh / thành" onChange={(event) => set("address", event.target.value)} />
             {!maintenance && <small className="field-hint">In làm nơi giao hàng khi đơn mua chọn Giao tới: Dự án. Vị trí ghim bản đồ bên dưới chỉ dùng để chấm công GPS.</small>}</label>
-          {!props.initial && <EmployeePicker label="PM (quản lý dự án)" source={props.employees} onPick={(option) => { set("pmEmployeeId", option?.id ?? null); setPmName(option ? `${option.code} · ${option.name}` : ""); }} />}
+          {!props.initial && props.selfPm && <label className="field"><span>PM (quản lý dự án)</span><input value={pmName} readOnly /><small className="field-hint">Dự án bạn tạo thì bạn là PM.</small></label>}
+          {!props.initial && !props.selfPm && <EmployeePicker label="PM (quản lý dự án)" source={props.employees} onPick={(option) => { set("pmEmployeeId", option?.id ?? null); setPmName(option ? `${option.code} · ${option.name}` : ""); }} />}
           {!maintenance && <>
           <label className="field"><span>Giờ chuẩn mỗi ngày</span><input type="number" min={1} max={12} step={0.5} value={draft.stdHours} onChange={(event) => set("stdHours", Number(event.target.value) || 8)} /></label>
           <label className="field"><span>Bắt đầu dự kiến *</span><input type="date" value={draft.plannedStart} onChange={(event) => set("plannedStart", event.target.value)} /></label>
@@ -341,7 +358,7 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
               ? "Thêm hoặc bỏ người tham gia, thay đổi áp dụng khi bấm Lưu dự án. Người mới đứng dưới PM, từ ngày vào dự án chọn ở dưới; người đã có chấm công thì không xóa mà ghi ngày rời dự án là hôm nay (dự án đã kết thúc thì là ngày kết thúc)."
               : "Chọn vai trò cho từng người: Kỹ sư, Chỉ huy trưởng, Công nhân."} Mặc định khi thêm: <b>Xem</b> dự án; <b>Kỹ sư</b> (kỹ thuật) có thêm <b>Đặt mua</b>. PM chỉnh lại ở tab Settings → Quyền mua hàng.</small></p>
             {existing === null ? <p className="muted">Đang tải thành viên…</p> : <>
-              <EmployeePicker key={memberPicker} label="Thêm người" source={props.employees}
+              <EmployeePicker key={memberPicker} label="Thêm người" source={source}
                 exclude={new Set([...members.map((member) => member.id), ...(draft.pmEmployeeId && !props.initial ? [draft.pmEmployeeId] : []), ...(existing ?? []).filter((member) => dropped.has(member.id) || (isCurrent(member) && member.leftOn === null)).map((member) => member.employeeId)])}
                 onPick={(option) => { if (!option) return; setMembers((list) => [...list, { id: option.id, code: option.code, name: option.name, role: "engineer" }]); setMemberPicker((value) => value + 1); }} />
               {(existing.some(isCurrent) || members.length > 0) && <ul className="pj-create-list">
