@@ -188,7 +188,6 @@ function PaymentsTable(props: { rows: readonly { payment: PurchasePayment; order
         <tbody>{list.visible.map(({ payment, order }) => {
           const [requestStep, payStep] = PAY_STEP[payment.kind];
           const step = payment.status === "approved" || payment.status === "paid" ? payStep : requestStep;
-          const stage = payment.status === "rejected" ? -1 : payment.status === "requested" ? 1 : payment.status === "approved" ? 2 : 3;
           return (
             <tr key={payment.id} className="mr-row" onClick={() => props.onOpen(order.id, step)}>
               <td><button type="button" className="link-button" onClick={(event) => { event.stopPropagation(); props.onOpen(order.id, step); }}><b>{payment.rfpNo || "—"}</b></button><br /><small className="muted">{dmy(payment.requestedAt)}</small></td>
@@ -198,10 +197,7 @@ function PaymentsTable(props: { rows: readonly { payment: PurchasePayment; order
               <td className="pj-num"><b>{formatVnd(payment.amount + payment.vatAmount)}</b>{payment.vatAmount ? <><br /><small className="muted">VAT {formatVnd(payment.vatAmount)}</small></> : null}</td>
               <td>
                 <div className="op-mini">
-                  <div className="op-mini-bar" role="img" aria-label={PURCHASE_PAYMENT_STATUS_LABELS[payment.status]}>
-                    {["Đề nghị, ký", "Duyệt", "Chi"].map((label, index) => <span key={label} className={stage < 0 ? "is-todo" : index + 1 < stage || stage === 3 ? "is-done" : index + 1 === stage ? "is-current" : "is-todo"} />)}
-                  </div>
-                  <small className={stage < 0 ? "warn-text" : undefined}><span className={`pill ${PAY_TONE[payment.status]}`}>{PURCHASE_PAYMENT_STATUS_LABELS[payment.status]}</span>{payment.paidAt ? ` · chi ${dmy(payment.paidAt)}` : ""}
+                  <small className={payment.status === "rejected" ? "warn-text" : undefined}><span className={`pill ${PAY_TONE[payment.status]}`}>{PURCHASE_PAYMENT_STATUS_LABELS[payment.status]}</span>{payment.paidAt ? ` · chi ${dmy(payment.paidAt)}` : ""}
                     {payment.kind === "final" && payment.status !== "paid" && payment.status !== "rejected" && paymentDueDate(order) && <> · hạn chi <b>{dmy(paymentDueDate(order))}</b></>}</small>
                 </div>
               </td>

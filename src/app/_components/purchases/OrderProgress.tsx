@@ -92,7 +92,7 @@ export function OrderProgress(props: { order: PurchaseOrder; payments: readonly 
   );
 }
 
-/** Dải nhỏ ở danh sách đơn: mỗi bước một vạch, cùng số bước với thanh tiến trình của đơn. */
+/** Ở danh sách đơn: tên giai đoạn đơn đang đứng. */
 export function OrderMiniPath(props: { order: PurchaseOrder; payments: readonly PurchasePayment[] }) {
   const steps = orderPath(props.order, props.payments);
   const current = steps.find((step) => step.state === "current");
@@ -100,10 +100,7 @@ export function OrderMiniPath(props: { order: PurchaseOrder; payments: readonly 
   const label = cancelled ? "Đã hủy" : props.order.status === "completed" ? "Hoàn tất" : current?.label ?? "";
   return (
     <div className={`op-mini${cancelled ? " is-bad" : ""}`}>
-      <div className="op-mini-bar" role="img" aria-label={`${label}: ${steps.filter((step) => step.state === "done").length}/${steps.length} bước`}>
-        {steps.map((step) => <span key={step.key} className={`is-${cancelled && step.state !== "done" ? "todo" : step.state}`} />)}
-      </div>
-      <small>{label}</small>
+      <span className={`pill ${cancelled ? "bad" : props.order.status === "completed" ? "ok" : "warn"}`}>{label}</span>
     </div>
   );
 }

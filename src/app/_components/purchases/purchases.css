@@ -223,12 +223,7 @@
 }
 
 /* Dải nhỏ ở danh sách đơn */
-.op-mini { display: grid; gap: 3px; min-width: 150px; }
-.op-mini-bar { display: flex; gap: 2px; }
-.op-mini-bar span { flex: 1; height: 6px; border-radius: 2px; background: var(--line); }
-.op-mini-bar .is-done { background: var(--success); }
-.op-mini-bar .is-current { background: var(--brand); }
-.op-mini-bar .is-skipped { background: var(--soft); }
+.op-mini { display: grid; gap: 3px; min-width: 150px; justify-items: start; }
 .op-mini small { color: var(--muted); font-size: 12px; }
 .op-mini.is-bad small { color: var(--bad); }
 .po-term-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: -2px 0 4px 28px; }
@@ -357,7 +352,6 @@
 .mr-row:hover td { background: var(--soft); }
 .mr-group td { background: var(--ok-bg); color: var(--ok); font-size: 13px; padding-top: 6px; padding-bottom: 6px; }
 .mr-progress .op-step.is-bad { --op-bg: var(--bad-bg); --op-ink: var(--bad); }
-.op-mini-bar .is-bad { background: var(--bad); }
 
 /* YCVT: mỗi hạng mục một PO nháp */
 .mr-group-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
