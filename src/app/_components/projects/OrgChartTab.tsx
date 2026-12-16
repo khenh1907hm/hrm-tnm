@@ -3,8 +3,8 @@ import { SkeletonDetail, SkeletonLines } from "../Skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight, Download, FileText, Eye, EyeOff, ImagePlus, Printer, RefreshCw, RotateCcw, Save, Trash2, Users, X } from "lucide-react";
 import {
-  applyEmployeeFacts, companyAddressLines, matchByName, DEFAULT_ORG_HEADER, blankPerson, buildFromProject, defaultOrgChart, ghostSlots, isGhost, KEY_ROLE_LABELS, keyRoleHolders, layoutOrgChart, linkKeyRoles, mergeMembers,
-  orgChartIssue, ORG_CANVAS, ORG_MAX_GROUPS, renumberGroups, signDateText, suggestEmail, toCompanyTemplate, type KeyRole, type OrgBox, type OrgChart, type OrgChartHeader, type OrgPerson, type OrgSection,
+  applyEmployeeFacts, companyAddressLines, matchByName, DEFAULT_ORG_HEADER, blankPerson, defaultOrgChart, ghostSlots, isGhost, keyRoleHolders, layoutOrgChart, linkKeyRoles, mergeMembers,
+  orgChartIssue, ORG_CANVAS, ORG_MAX_GROUPS, renumberGroups, signDateText, suggestEmail, toCompanyTemplate, type OrgBox, type OrgChart, type OrgChartHeader, type OrgPerson, type OrgSection,
 } from "../../../modules/projects/orgChart";
 import type { ProjectStore } from "../../../modules/projects/store";
 import { MEMBER_ROLE_LABELS, type Project, type ProjectMember } from "../../../modules/projects/types";
@@ -15,7 +15,7 @@ import { BchDecisionDialog } from "./BchDecisionDialog";
 import { OrgPeopleExport } from "./OrgPeopleExport";
 import { EmployeePicker } from "./ProjectsPage";
 import { getSupabaseClient } from "../../../lib/supabase/client";
-import { assignKeyRole, errorMessage, viewerFor, type EmployeeOption, type EmployeeSource } from "./projectShared";
+import { errorMessage, viewerFor, type EmployeeSource } from "./projectShared";
 import "./orgchart.css";
 import { ProjectDossierExport, type DossierRequest } from "./ProjectDossierExport";
 import { confirmDialog } from "../dialogs";
@@ -23,6 +23,8 @@ import { confirmDialog } from "../dialogs";
 type Notify = TabProps["setNotice"];
 const newId = () => crypto.randomUUID();
 /** Ngoài khách hàng, hạng mục, ngày ký thì mọi thông tin đầu trang luôn theo mặc định công ty. */
+/** Sơ đồ tách biệt với thành viên dự án: không ô nào bị khóa theo Cài đặt, ô nào cũng sửa và bỏ được. */
+const freeBoxes = (chart: OrgChart): OrgChart => ({ ...chart, people: chart.people.map((person) => { const next = { ...person }; delete next.keyRole; return next; }) });
 const withFixedHeader = (header: OrgChartHeader): OrgChartHeader => ({ ...DEFAULT_ORG_HEADER, client: header.client, item: header.item, signDate: header.signDate, stamped: header.stamped ?? true });
 
 /** Khổ in theo mẫu Excel BH-02-F02:2026.0: A3 ngang, một trang. */
@@ -202,15 +204,12 @@ export type OrgChartEditorProps = {
   setNotice: Notify;
   /** Báo sơ đồ đang hiển thị (kể cả chưa lưu) cho phần dùng chung (vd xuất quyết định BCH). */
   onChartChange?: (chart: OrgChart | null) => void;
-  /** Chọn người cho ô PM / Chỉ huy trưởng thì đặt luôn ở Cài đặt dự án (người có quyền sửa dự án). Không có = ô đó chỉ đổi được ở Cài đặt. */
-  onKeyRole?: ((role: KeyRole, option: EmployeeOption) => Promise<void>) | undefined;
-  /** Ô nhân sự chủ chốt người đang xem được đổi người. */
-  assignableRoles?: readonly KeyRole[] | undefined;
 };
 
 /**
  * Sơ đồ tổ chức nhà thầu phụ (BH-02-F02), sửa trực tiếp trên sơ đồ: bấm ô để sửa người đó, bấm ô "+" để thêm,
- * nút × để bỏ ô. Lần đầu dựng từ dữ liệu (mẫu chung của công ty + thành viên dự án + hồ sơ nhân sự).
+ * nút × để bỏ ô. Lần đầu dựng từ mẫu chung của công ty, điền sẵn PM / Chỉ huy trưởng.
+ * Sơ đồ tách biệt với thành viên dự án: thêm / bỏ ô ở đây không thêm ai vào hay đưa ai ra khỏi dự án.
  */
 export function OrgChartEditor(props: OrgChartEditorProps) {
   const { store, project, members, today, canEdit, setNotice } = props;
@@ -256,7 +255,7 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
     }) });
   }, [employees]);
 
-  // Thành viên, hàm bổ sung hồ sơ: đọc bản mới nhất khi tải, không làm tải lại (mất phần đang sửa) mỗi lần Cài đặt đổi PM / CHT
+  // Thành viên, hàm bổ sung hồ sơ: đọc bản mới nhất khi tải, không làm tải lại (mất phần đang sửa)
   const membersRef = useRef(members);
   const enrichRef = useRef(enrich);
   useEffect(() => { membersRef.current = members; enrichRef.current = enrich; }, [members, enrich]);
@@ -264,51 +263,32 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
   const pmEmployeeId = project?.pmEmployeeId ?? null;
   const customerName = project?.customerName ?? "";
   const projectName = project?.name ?? "";
-  // PM / Chỉ huy trưởng trên sơ đồ luôn theo Cài đặt dự án: áp khi mở và mỗi khi Cài đặt đổi
-  const link = useCallback((base: OrgChart, list: readonly ProjectMember[]) => projectId ? linkKeyRoles(base, keyRoleHolders(list, pmEmployeeId, today), newId) : base, [projectId, pmEmployeeId, today]);
-  // Cài đặt đổi PM / CHT (thành viên tải lại): áp ngay vào sơ đồ đang mở, giữ phần đang sửa
-  const [linkedFor, setLinkedFor] = useState(members);
-  if (linkedFor !== members) {
-    setLinkedFor(members);
-    if (chart) {
-      const next = link(chart, members);
-      if (JSON.stringify(next) !== JSON.stringify(chart)) setChart(next);
-    }
-  }
-  // Ô PM / CHT vừa đổi người: lấy số điện thoại, ảnh từ hồ sơ người mới
-  const keyIds = chart?.people.filter((person) => person.keyRole).map((person) => `${person.id}:${person.employeeId ?? ""}`).join("|") ?? "";
-  useEffect(() => {
-    if (!chart || !keyIds) return;
-    const base = { ...chart, people: chart.people.filter((person) => person.keyRole) };
-    // enrich chỉ đổi sơ đồ sau khi tải xong hồ sơ (bất đồng bộ)
-    void Promise.resolve().then(() => enrich(base, false));
-    // Chỉ chạy lại khi người trong ô PM / CHT đổi, không chạy mỗi lần sửa sơ đồ
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyIds, enrich]);
 
   useEffect(() => {
     let active = true;
-    const members = membersRef.current;
     const shell = { customerName, name: projectName };
-    // Chưa có sơ đồ: dựng từ dữ liệu (mẫu chung + thành viên dự án), rồi lấy số điện thoại, ảnh từ hồ sơ
-    void Promise.all([projectId ? store.getOrgChart(projectId) : Promise.resolve(null), store.getOrgTemplate().catch(() => null)]).then(([found, template]) => {
-      if (!active) return;
-      const fixed = found ? { ...found, header: withFixedHeader(found.header) } : null;
-      setSaved(fixed);
-      const built = fixed ?? (projectId ? buildFromProject(newId, shell, today, template, members) : defaultOrgChart(newId, shell, today, template));
-      const base = { ...built, header: withFixedHeader(built.header) };
-      const next = link(base, membersRef.current);
+    // Chưa có sơ đồ: dựng từ mẫu chung, chỉ điền sẵn PM / Chỉ huy trưởng (không đưa hết thành viên vào)
+    const build = (template: OrgChart | null) => {
+      const base = defaultOrgChart(newId, shell, today, template);
+      return projectId ? linkKeyRoles(base, keyRoleHolders(membersRef.current, pmEmployeeId, today), newId) : base;
+    };
+    const open = (chart: OrgChart) => {
+      const next = freeBoxes({ ...chart, header: withFixedHeader(chart.header) });
       setChart(next);
       // Sơ đồ đã lưu cũng bổ sung ảnh, số điện thoại còn thiếu từ hồ sơ (bấm Lưu để giữ)
       void enrichRef.current(next, false);
+    };
+    void Promise.all([projectId ? store.getOrgChart(projectId) : Promise.resolve(null), store.getOrgTemplate().catch(() => null)]).then(([found, template]) => {
+      if (!active) return;
+      setSaved(found ? freeBoxes({ ...found, header: withFixedHeader(found.header) }) : null);
+      open(found ?? build(template));
     }, () => {
       if (!active) return;
       setUnavailable(true); setSaved(null);
-      const next = link(buildFromProject(newId, shell, today, null, members), membersRef.current);
-      setChart(next); void enrichRef.current(next, false);
+      open(build(null));
     });
     return () => { active = false; };
-  }, [store, projectId, customerName, projectName, today, link]);
+  }, [store, projectId, customerName, projectName, today, pmEmployeeId]);
 
   // In: khi ô "+ Thêm" đã ẩn, chép trang sơ đồ sang khung in riêng (A3 ngang như mẫu Excel) rồi in khung đó
   useEffect(() => {
@@ -339,10 +319,7 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
     setChart({ ...chart, people: renumberGroups([...chart.people, person]) });
     setEditing(person.id);
   };
-  const remove = (id: string) => {
-    const keyRole = chart.people.find((person) => person.id === id)?.keyRole;
-    if (keyRole) { setNotice(`Ô ${KEY_ROLE_LABELS[keyRole]} theo Cài đặt dự án nên không bỏ được; đổi người ở tab Settings hoặc chọn người khác trong ô.`, "error"); return; }
-    setChart({ ...chart, people: renumberGroups(chart.people.filter((person) => person.id !== id)) }); setEditing(null); };
+  const remove = (id: string) => { setChart({ ...chart, people: renumberGroups(chart.people.filter((person) => person.id !== id)) }); setEditing(null); };
   const move = (id: string, step: -1 | 1) => {
     const person = chart.people.find((item) => item.id === id);
     if (!person) return;
@@ -370,11 +347,13 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
     catch (error) { setNotice(errorMessage(error), "error"); }
     finally { setBusy(false); }
   };
+  // Chỉ cập nhật ô đang có (số công nhân, số điện thoại, ảnh), không thêm ai
   const sync = () => {
-    const next = link(mergeMembers(chart, members, newId, today), members);
+    const counts = new Map(mergeMembers(chart, members, newId, today).people.map((person) => [person.id, person.workerCount]));
+    const next = { ...chart, people: chart.people.map((person) => ({ ...person, workerCount: counts.get(person.id) ?? person.workerCount })) };
     setChart(next);
     void enrich(next, false);
-    setNotice("Đã cập nhật theo thành viên dự án và hồ sơ nhân sự.", "success");
+    setNotice("Đã cập nhật số công nhân và thông tin từ hồ sơ.", "success");
   };
   const current = chart.people.find((person) => person.id === editing) ?? null;
   const showGhosts = canEdit && ghosts && !printing;
@@ -392,7 +371,7 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
           <h2><Users className="ico" size={18} aria-hidden="true" /> Sơ đồ tổ chức dự án <small className="muted">(mẫu BH-02-F02)</small></h2>
           <div className="button-row">
             {canEdit && <button type="button" className="button" onClick={() => setGhosts(!ghosts)} title="Bật / tắt các ô + Thêm trên sơ đồ">{ghosts ? <EyeOff className="ico" size={16} aria-hidden="true" /> : <Eye className="ico" size={16} aria-hidden="true" />} {ghosts ? "Ẩn ô thêm" : "Hiện ô thêm"}</button>}
-            {canEdit && project && <button type="button" className="button" onClick={sync} title="Thêm thành viên mới, cập nhật số công nhân, lấy số điện thoại và ảnh từ hồ sơ"><RefreshCw className="ico" size={16} aria-hidden="true" /> Cập nhật từ dữ liệu</button>}
+            {canEdit && project && <button type="button" className="button" onClick={sync} title="Cập nhật số công nhân, lấy số điện thoại và ảnh từ hồ sơ cho các ô đang có (không thêm ô)"><RefreshCw className="ico" size={16} aria-hidden="true" /> Cập nhật từ dữ liệu</button>}
             {canEdit && dirty && saved && <button type="button" className="button" onClick={() => setChart(structuredClone(saved))}><RotateCcw className="ico" size={16} aria-hidden="true" /> Bỏ thay đổi</button>}
             {props.canSetTemplate && <button type="button" className="button" disabled={busy} onClick={() => void saveTemplate()} title="Tiêu đề và khối Văn phòng dùng cho sơ đồ mới của mọi dự án"><Save className="ico" size={16} aria-hidden="true" /> Lưu làm mẫu chung</button>}
             <button type="button" className="button" disabled={downloading} onClick={() => {
@@ -404,8 +383,8 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
           </div>
         </div>
         <p className="muted oc-tip">
-          {canEdit ? "Bấm vào ô để sửa người đó, bấm ô “+” để thêm, nút × để bỏ ô. Thông tin lấy sẵn từ dữ liệu, sửa lại tùy ý." : "Bạn chỉ xem và in được sơ đồ; PM, Kỹ sư hoặc Chỉ huy trưởng của dự án mới sửa được."}
-          {project && saved === null && canEdit && !unavailable ? " Sơ đồ đang dựng từ dữ liệu, chưa lưu." : ""}
+          {canEdit ? "Bấm vào ô để sửa người đó, bấm ô “+” để thêm, nút × để bỏ ô. Sơ đồ tách biệt với thành viên dự án: bỏ ô không đưa người đó ra khỏi dự án." : "Bạn chỉ xem và in được sơ đồ; PM, Kỹ sư hoặc Chỉ huy trưởng của dự án mới sửa được."}
+          {project && saved === null && canEdit && !unavailable ? " Sơ đồ mới, chưa lưu." : ""}
           {!project ? " Bản này không gắn dự án: lập và in, không lưu lại." : ""}
         </p>
         {unavailable && <p className="oc-alert">Máy chủ chưa bật chức năng lưu sơ đồ. Bạn vẫn lập và in PDF được, nhưng chưa lưu lại được.</p>}
@@ -415,7 +394,7 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
         </div>
       </section>
       {current && canEdit && (
-        <PersonModal key={current.id} person={current} header={chart.header} employees={employees} setNotice={setNotice} onKeyRole={current.keyRole && props.assignableRoles?.includes(current.keyRole) ? props.onKeyRole : undefined}
+        <PersonModal key={current.id} person={current} header={chart.header} employees={employees} setNotice={setNotice}
           onChange={(patch) => setPerson(current.id, patch)} onRemove={() => remove(current.id)} onMove={(step) => move(current.id, step)} onClose={() => setEditing(null)} />
       )}
     </div>
@@ -436,9 +415,7 @@ export function OrgChartTab(props: TabProps) {
   return (
     <div className="pj-page">
       <OrgChartEditor store={store} project={data.project} members={data.members} today={data.today} canEdit={viewer.isLead || viewer.canEditProject}
-        canSetTemplate={actor.role === "admin" || hasAccess(actor, "projects.manage")} employees={employees} setNotice={setNotice} onChartChange={setChart}
-        assignableRoles={viewer.canEditProject ? ["pm", "commander"] : viewer.isLead ? ["commander"] : []}
-        onKeyRole={async (role, option) => { await assignKeyRole(store, data.project, data.members, data.today, role, option); await props.reload(); }} />
+        canSetTemplate={actor.role === "admin" || hasAccess(actor, "projects.manage")} employees={employees} setNotice={setNotice} onChartChange={setChart} />
       <OrgPeopleExport chart={chart} employees={exportSource} setNotice={setNotice} />
       {dossier && <ProjectDossierExport request={dossier} actor={actor} setNotice={setNotice} onClose={closeDossier} />}
       <section className="panel pj-section bch-bar">
@@ -527,11 +504,9 @@ function HeaderForm(props: { header: OrgChartHeader; onChange: (patch: Partial<O
   );
 }
 
-function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employees: EmployeeSource; onChange: (patch: Partial<OrgPerson>) => void; onRemove: () => void; onMove: (step: -1 | 1) => void; onClose: () => void; setNotice: Notify; onKeyRole?: ((role: KeyRole, option: EmployeeOption) => Promise<void>) | undefined }) {
+function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employees: EmployeeSource; onChange: (patch: Partial<OrgPerson>) => void; onRemove: () => void; onMove: (step: -1 | 1) => void; onClose: () => void; setNotice: Notify; }) {
   const { person, onChange } = props;
   const [loading, setLoading] = useState(false);
-  const [assigning, setAssigning] = useState(false);
-  const keyRole = person.keyRole ?? null;
   const pickPhoto = async (blob: Blob) => {
     try { onChange({ photo: await toPortrait(blob) }); } catch (error) { props.setNotice(errorMessage(error), "error"); }
   };
@@ -541,22 +516,14 @@ function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employe
       <section className="modal-card oc-modal" role="dialog" aria-modal="true" aria-labelledby="oc-person-title">
         <header><h2 id="oc-person-title">{person.titleEn || "Ô sơ đồ"}{person.name ? ` · ${person.name}` : ""}</h2><button type="button" className="close" aria-label="Đóng" onClick={props.onClose}>×</button></header>
         <div className="oc-modal-body">
-        {keyRole && <p className="oc-key-note">Ô này là <b>{KEY_ROLE_LABELS[keyRole]}</b> theo Cài đặt dự án (tab Settings). {props.onKeyRole ? "Chọn người khác ở đây sẽ đổi luôn trong Cài đặt." : "Chỉ PM / Admin đổi được người."}</p>}
-        {(!keyRole || props.onKeyRole) && <EmployeePicker label={keyRole ? `Đổi ${KEY_ROLE_LABELS[keyRole]} (lấy tên, số điện thoại, email, ảnh từ hồ sơ)` : "Chọn nhân viên (lấy tên, số điện thoại, email, ảnh từ hồ sơ)"} source={props.employees} onPick={async (option) => {
-          if (!option || assigning) return;
-          if (keyRole && props.onKeyRole) {
-            if (option.id === person.employeeId) return;
-            if (!await confirmDialog(`Đặt ${option.name} làm ${KEY_ROLE_LABELS[keyRole]} của dự án? Cài đặt dự án (tab Settings) sẽ đổi theo.`)) return;
-            setAssigning(true);
-            void props.onKeyRole(keyRole, option).then(() => props.setNotice(`Đã đặt ${KEY_ROLE_LABELS[keyRole]}: ${option.name}. Sơ đồ và Cài đặt đã khớp.`, "success"), (error: unknown) => props.setNotice(errorMessage(error), "error")).finally(() => setAssigning(false));
-            return;
-          }
+        <EmployeePicker label="Chọn nhân viên (lấy tên, số điện thoại, email, ảnh từ hồ sơ)" source={props.employees} onPick={async (option) => {
+          if (!option) return;
           onChange({ employeeId: option.id, name: option.name.toUpperCase(), phone: option.phone ?? "", email: option.email ?? "", photo: null });
           if (option.hasPhoto !== false && props.employees?.photo) {
             setLoading(true);
             void props.employees.photo(option.id).then((blob) => blob ? pickPhoto(blob) : undefined).catch(() => props.setNotice("Không tải được ảnh của nhân viên, hãy chọn ảnh thủ công.", "error")).finally(() => setLoading(false));
           }
-        }} />}
+        }} />
         <div className="oc-person">
           <div className="oc-photo-edit">
             {/* eslint-disable-next-line @next/next/no-img-element -- ảnh data URL trong sơ đồ */}
@@ -567,7 +534,7 @@ function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employe
             {person.photo && <button type="button" className="link-button" onClick={() => onChange({ photo: null })}>Bỏ ảnh</button>}
           </div>
           <div className="oc-grid">
-            <label className="field"><span>Họ tên{keyRole ? " (theo Cài đặt)" : ""}</span><input value={person.name} autoFocus={!keyRole} readOnly={Boolean(keyRole)} onChange={(event) => onChange({ name: event.target.value.toUpperCase() })} /></label>
+            <label className="field"><span>Họ tên</span><input value={person.name} autoFocus onChange={(event) => onChange({ name: event.target.value.toUpperCase() })} /></label>
             <label className="field"><span>Số điện thoại</span><input inputMode="tel" value={person.phone} onChange={(event) => onChange({ phone: event.target.value })} /></label>
             <label className="field"><span>Chức vụ (tiếng Anh)</span><input value={person.titleEn} placeholder="Site Manager" onChange={(event) => onChange({ titleEn: event.target.value })} /></label>
             <label className="field"><span>Chức vụ (tiếng Việt)</span><input value={person.titleVi} placeholder="Quản lý công trường" onChange={(event) => onChange({ titleVi: event.target.value })} /></label>
@@ -585,7 +552,8 @@ function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employe
         </div>
         </div>
         <footer>
-          {!keyRole && <button type="button" className="button danger" onClick={async () => { if (await confirmDialog("Bỏ ô này khỏi sơ đồ?")) props.onRemove(); }}><Trash2 className="ico" size={16} aria-hidden="true" /> Bỏ ô</button>}
+          <button type="button" className="button danger" onClick={async () => { if (await confirmDialog("Bỏ ô này khỏi sơ đồ?")) props.onRemove(); }}><Trash2 className="ico" size={16} aria-hidden="true" /> Bỏ ô</button>
+          
           <button type="button" className="button" onClick={() => props.onMove(-1)}>{person.branch === "group" ? "← Sang trái" : "↑ Lên trên"}</button>
           <button type="button" className="button" onClick={() => props.onMove(1)}>{person.branch === "group" ? "Sang phải →" : "↓ Xuống dưới"}</button>
           <button type="button" className="button primary" onClick={props.onClose}><X className="ico" size={16} aria-hidden="true" /> Xong</button>
@@ -633,7 +601,7 @@ export function OrgSheet(props: { chart: OrgChart; signature?: string | null; gh
           {person.workerCount === null || person.email ? <span className="oc-mail">Email: {person.email}</span> : null}
           {person.workerCount !== null && <span>Số lượng công nhân: <b>{person.workerCount}</b></span>}
         </div>
-        {props.onRemove && !person.keyRole && <button type="button" className="oc-remove" aria-label={`Bỏ ô ${person.titleEn}`} onClick={(event) => { event.stopPropagation(); props.onRemove!(person.id); }}>×</button>}
+        {props.onRemove && <button type="button" className="oc-remove" aria-label={`Bỏ ô ${person.titleEn}`} onClick={(event) => { event.stopPropagation(); props.onRemove!(person.id); }}>×</button>}
       </div>
     );
   };
