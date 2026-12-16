@@ -124,7 +124,7 @@ export function ProjectsPage(props: Props) {
         <label className="sr-only" htmlFor="pj-search">Tìm dự án</label>
         <input id="pj-search" type="search" placeholder="Tìm theo mã, tên, khách hàng, địa điểm" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
-      {/* Thanh lọc theo trạng thái: dự án Hoàn thành / Lưu trữ (đã ẩn) không hiện ở "Đang mở", bấm để xem lại */}
+      {/* Thanh lọc theo trạng thái. Dự án đã ẩn (lưu trữ) chỉ Admin và sếp thấy (cơ sở dữ liệu không trả về cho người khác) */}
       {projects && <nav className="section-tabs employee-status-tabs" aria-label="Lọc dự án theo trạng thái">
         {([
           ["open", "Đang mở", (project: Project) => project.status !== "archived" && project.status !== "done"],
@@ -134,7 +134,7 @@ export function ProjectsPage(props: Props) {
           ["done", PROJECT_STATUS_LABELS.done, (project: Project) => project.status === "done"],
           ["archived", "Đã ẩn (lưu trữ)", (project: Project) => project.status === "archived"],
           ["all", "Tất cả", () => true],
-        ] as const).map(([key, label, match]) => (
+        ] as const).filter(([key]) => key !== "archived" || showBudget).map(([key, label, match]) => (
           <a key={key} href="#" role="tab" aria-selected={status === key} className={status === key ? "is-active" : undefined}
             onClick={(event) => { event.preventDefault(); setStatus(key); }}>{label} <span className="pill">{projects.filter(match).length}</span></a>
         ))}
