@@ -144,14 +144,21 @@ export function PurchasesPage(props: { /** "project": Đặt hàng dự án (m�
     return () => { active = false; };
   }, [props.ready, fetchAll, apply, setNotice]);
 
-  const shown = useMemo(() => {
+  // Đơn của dự án đã ẩn (hoặc dự án mình không còn được xem) không mở được, nên không đưa vào danh sách và việc cần làm
+  const listed = useMemo(() => {
     if (!orders || !context) return [];
+    const open = new Set(context.projects.filter((project) => project.status !== "archived").map((project) => project.id));
+    return orders.filter((order) => !order.projectId || open.has(order.projectId));
+  }, [orders, context]);
+
+  const shown = useMemo(() => {
+    if (!context) return [];
     const tokens = normalizeText(query).split(/\s+/).filter(Boolean);
-    const tab = tabChoice ?? defaultTab(orders, context, kind);
-    return orders.filter((order) => (tab === "all" || (tab === "mine" ? order.requesterId === context.userId : needsMe(order, context, pending)))
+    const tab = tabChoice ?? defaultTab(listed, context, kind);
+    return listed.filter((order) => (tab === "all" || (tab === "mine" ? order.requesterId === context.userId : needsMe(order, context, pending)))
       && order.kind === kind && (status === "*" || order.status === status) && inStage(order, stage, pending)
       && tokens.every((token) => normalizeText(`${order.code} ${order.title} ${order.supplier} ${order.requesterName}`).includes(token)));
-  }, [orders, context, pending, tabChoice, kind, status, query, stage]);
+  }, [listed, context, pending, tabChoice, kind, status, query, stage]);
 
   // Đơn dự án mở qua /dat-hang/<id> (thông báo, Việc của tôi): chuyển vào đúng dự án của đơn
   const projectOrder = props.orderId && orders ? orders.find((order) => order.id === props.orderId && order.kind === "project" && order.projectId) : undefined;
@@ -168,8 +175,8 @@ export function PurchasesPage(props: { /** "project": Đặt hàng dự án (m�
   };
   if (props.orderId) return <PurchaseDetail key={props.orderId} store={store} orderId={props.orderId} projects={context.projects} roles={context.roles} userId={context.userId} isAdmin={props.actor.role === "admin"} leadProjectIds={context.leadProjectIds} onBack={backFromDetail} onChanged={() => void reload()} setNotice={setNotice} />;
 
-  const tab = tabChoice ?? defaultTab(orders, context, kind);
-  const todoCount = orders.filter((order) => order.kind === kind && needsMe(order, context, pending)).length;
+  const tab = tabChoice ?? defaultTab(listed, context, kind);
+  const todoCount = listed.filter((order) => order.kind === kind && needsMe(order, context, pending)).length;
   const isProject = props.scope === "project";
   const approverNames = context.approvers.map((item) => item.name).join(", ") || "chưa đặt";
   return (
@@ -193,7 +200,7 @@ export function PurchasesPage(props: { /** "project": Đặt hàng dự án (m�
       <nav aria-label="Giai đoạn mua hàng">
         <ol className="op-track op-nav">
           {(isProject ? STAGE_TABS : [OFFICE_MATERIAL_TAB, ...STAGE_TABS]).map((item, index) => {
-            const mine = orders.filter((order) => order.kind === kind && inStage(order, item.key, pending));
+            const mine = listed.filter((order) => order.kind === kind && inStage(order, item.key, pending));
             const open = item.key === "materials" ? 0 : mine.filter((order) => order.status !== "completed" && order.status !== "cancelled").length;
             const selected = stage === item.key;
             return (
