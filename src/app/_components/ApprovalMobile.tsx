@@ -9,7 +9,7 @@ import { CONTRACT_ATTACHMENT_LABELS } from "../../modules/purchases/contract";
 import { quoteTotal } from "../../modules/purchases/materials";
 import { MILESTONE_LABELS, AMENDMENT_REASON_LABELS, AMENDMENT_STATUS_LABELS } from "../../modules/purchases/schedule";
 import { PURCHASE_STATUS_LABELS, PAYMENT_KIND_LABELS, PURCHASE_PAYMENT_STATUS_LABELS } from "../../modules/purchases/types";
-import { costCodeLabel, CONFIRMATION_LABELS } from "../../modules/purchases/budget";
+import { costCodeLabel, quoteAmount, CONFIRMATION_LABELS } from "../../modules/purchases/budget";
 import { paymentTermsLabel } from "../../modules/purchases/flow";
 import { formatVnd } from "../../modules/projects/cost";
 import { openAppLink, type BoardCard, type BoardColumn } from "./accountApi";
@@ -248,7 +248,7 @@ async function loadDocView(card: BoardCard, showBalance: boolean): Promise<DocVi
     if (!doc) return null;
     return {
       facts: [["Số ngân sách", doc.number], ["Loại", CONFIRMATION_LABELS[doc.confirmation]], ["Số báo giá", doc.quoteNo], ["Tỷ giá", doc.exchangeRate > 1 ? doc.exchangeRate.toLocaleString("vi-VN") : ""], ["Ghi chú", doc.note]],
-      items: doc.lines.map((line, index) => ({ key: `${line.code}-${index}`, title: costCodeLabel(line.code), sub: [line.nett ? `Giá nett ${formatVnd(line.nett)}` : "", line.contingency ? `Dự phòng ${formatVnd(line.contingency)}` : "", line.supplier, line.remark].filter(Boolean).join(" · "), left: "Ngân sách", right: formatVnd(line.budget) })),
+      items: doc.lines.map((line, index) => ({ key: `${line.code}-${index}`, title: costCodeLabel(line.code), sub: [line.nett ? `Giá nett ${formatVnd(line.nett)}` : "", line.contingency ? `Dự phòng ${formatVnd(line.contingency)}` : "", line.supplier && (quoteAmount(line.supplier) === null ? line.supplier : `NCC / thầu phụ báo ${formatVnd(quoteAmount(line.supplier)!)}`), line.remark].filter(Boolean).join(" · "), left: "Ngân sách", right: formatVnd(line.budget) })),
       totals: [["Giá báo khách", formatVnd(doc.offerPrice)], ["Giá trị hợp đồng", formatVnd(doc.contractValue)], ["Tổng ngân sách", formatVnd(sumOf(doc.lines.map((line) => line.budget)))]],
     };
   }

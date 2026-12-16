@@ -47,6 +47,10 @@ export const BUDGET_SHEET_STATUS_LABELS: Record<BudgetSheetStatus, string> = {
 export type Confirmation = "confirmed" | "tentative";
 export const CONFIRMATION_LABELS: Record<Confirmation, string> = { confirmed: "Xác nhận", tentative: "Xác nhận tạm" };
 
+/** Cột "Nhà cung cấp / thầu phụ" của P-COST-03 là số tiền NCC / thầu phụ báo giá, lưu dạng "62.380.000". Dữ liệu cũ ghi tên thì trả null. */
+export const quoteAmount = (value: string): number | null => (/^\d[\d.]*$/.test(value) ? Number(value.replace(/\./g, "")) : null);
+export const quoteText = (value: number): string => (value > 0 ? Math.round(value).toLocaleString("vi-VN") : "");
+
 export type BudgetLine = { code: string; nett: number; budget: number; supplier: string; contingency: number; remark: string };
 export type BudgetSheet = {
   id: string;

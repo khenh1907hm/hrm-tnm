@@ -5,7 +5,7 @@
  */
 import ExcelJS from "exceljs";
 import { signerLabel, type ApprovalRole, type ApprovalStep } from "../purchases/approval";
-import { costCodeLabel, sheetTotals, type BudgetSheet, type CostCode } from "../purchases/budget";
+import { quoteAmount, quoteText, costCodeLabel, sheetTotals, type BudgetSheet, type CostCode } from "../purchases/budget";
 import type { ContractDraft, ProjectContract } from "../purchases/contract";
 import { lineD, lineE, type ExplanatoryReport } from "../purchases/explanatory";
 import { cheapestByItem, quoteTotal, type MaterialQuote, type MaterialRequest } from "../purchases/materials";
@@ -263,7 +263,8 @@ export async function fillBudgetSheet(template: ArrayBuffer | Uint8Array, input:
     const [nett, budget, supplier, contingency] = place.right ? [13, 14, 15, 17] : [4, 5, 6, 8];
     ws.getCell(place.row, nett).value = line.nett || null;
     ws.getCell(place.row, budget).value = line.budget || null;
-    ws.getCell(place.row, supplier).value = line.supplier || null;
+    ws.getCell(place.row, supplier).value = quoteAmount(line.supplier) ?? (line.supplier || null);
+    if (quoteAmount(line.supplier) !== null) ws.getCell(place.row, supplier).numFmt = "#,##0";
     ws.getCell(place.row, contingency).value = line.contingency || (place.right && line.remark ? line.remark : null);
   }
   put(ws, "B6", `${box(sheet.confirmation === "confirmed")} XÁC NHẬN   /   ${box(sheet.confirmation === "tentative")} XN TẠM`);
@@ -832,7 +833,7 @@ export async function parseBudgetWorkbook(bytes: ArrayBuffer | Uint8Array, catal
         const code = textOf(row.getCell(col).value).trim();
         if (!known.has(code) || lines.has(code)) continue;
         const [nett, budget, supplier, contingency] = cols.map((index) => row.getCell(index).value);
-        const line = { code, nett: amount(nett!), budget: amount(budget!), supplier: textOf(supplier!).trim().slice(0, 200), contingency: typeof contingency === "string" ? 0 : amount(contingency!), remark: typeof contingency === "string" ? contingency.slice(0, 200) : "" };
+        const line = { code, nett: amount(nett!), budget: amount(budget!), supplier: typeof supplier === "number" || (supplier && typeof supplier === "object" && "result" in supplier && typeof supplier.result === "number") ? quoteText(numberOf(supplier)) : textOf(supplier!).trim().slice(0, 200), contingency: typeof contingency === "string" ? 0 : amount(contingency!), remark: typeof contingency === "string" ? contingency.slice(0, 200) : "" };
         if (line.nett || line.budget || line.contingency || line.supplier) lines.set(code, line);
       }
     });

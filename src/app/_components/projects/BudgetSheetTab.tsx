@@ -8,7 +8,7 @@ import { FilePlus2, FileUp, Save, Send, Trash2 } from "lucide-react";
 import type { ProjectContract } from "../../../modules/purchases/contract";
 import { FormExportButtons } from "../purchases/FormExport";
 import { formatVnd } from "../../../modules/projects/cost";
-import {
+import { quoteAmount,
   BUDGET_SHEET_STATUS_LABELS, CONFIRMATION_LABELS, COST_GROUP_LABELS, COST_GROUPS, sheetIssue, sheetTotals,
   type BudgetLine, type BudgetSheet, type BudgetSheetHeader, type Confirmation, type CostCode,
 } from "../../../modules/purchases/budget";
@@ -16,6 +16,8 @@ import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import { ApprovalChain } from "../purchases/ApprovalChain";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage, moneyInput, parseMoney } from "./projectShared";
+
+const sumQuotes = (values: string[]) => values.reduce((sum, value) => sum + (quoteAmount(value) ?? 0), 0);
 import { confirmDialog } from "../dialogs";
 
 const TONE: Record<BudgetSheet["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad", superseded: "" };
@@ -165,7 +167,7 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
             <label className="bs-toggle"><input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} /> {editable ? "Chỉ hiện mã đã nhập" : "Hiện tất cả mã chi phí"}</label>
             <div className="table-scroll">
               <table className="pj-table bs-table">
-                <thead><tr><th>Mã</th><th>Hạng mục công việc</th><th className="pj-num">Giá gốc (nett)</th><th className="pj-num">Ngân sách (C)</th><th>Nhà cung cấp / thầu phụ</th><th className="pj-num">Dự phòng (D)</th><th className="pj-num">C / tổng</th></tr></thead>
+                <thead><tr><th>Mã</th><th>Hạng mục công việc</th><th className="pj-num">Giá gốc (nett)</th><th className="pj-num">Ngân sách (C)</th><th className="pj-num">NCC / thầu phụ báo giá</th><th className="pj-num">Dự phòng (D)</th><th className="pj-num">C / tổng</th></tr></thead>
                 <tbody>
                   {COST_GROUPS.map((group) => {
                     const rows = codes.filter((code) => code.group === group && visible(code));
@@ -183,19 +185,19 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
                               {editable ? <>
                                 <td><input aria-label={`Giá gốc ${code.code}`} inputMode="numeric" value={moneyInput(line?.nett ?? 0)} onChange={(event) => setLine(code.code, { nett: parseMoney(event.target.value) })} /></td>
                                 <td><input aria-label={`Ngân sách ${code.code}`} inputMode="numeric" value={moneyInput(line?.budget ?? 0)} onChange={(event) => setLine(code.code, { budget: parseMoney(event.target.value) })} /></td>
-                                <td><input aria-label={`Nhà cung cấp ${code.code}`} value={line?.supplier ?? ""} onChange={(event) => setLine(code.code, { supplier: event.target.value })} /></td>
+                                <td><input aria-label={`Giá NCC / thầu phụ báo ${code.code}`} inputMode="numeric" value={line?.supplier ?? ""} onChange={(event) => setLine(code.code, { supplier: moneyInput(parseMoney(event.target.value)) })} /></td>
                                 <td><input aria-label={`Dự phòng ${code.code}`} inputMode="numeric" value={moneyInput(line?.contingency ?? 0)} onChange={(event) => setLine(code.code, { contingency: parseMoney(event.target.value) })} /></td>
                               </> : <>
                                 <td className="pj-num">{formatVnd(line?.nett ?? 0)}</td>
                                 <td className="pj-num"><b>{formatVnd(line?.budget ?? 0)}</b></td>
-                                <td>{line?.supplier ?? ""}</td>
+                                <td className="pj-num">{quoteAmount(line?.supplier ?? "") === null ? line?.supplier ?? "" : formatVnd(quoteAmount(line!.supplier)!)}</td>
                                 <td className="pj-num">{line?.contingency ? formatVnd(line.contingency) : ""}</td>
                               </>}
                               <td className="pj-num">{pctText(totals.total && line?.budget ? line.budget / totals.total : null)}</td>
                             </tr>
                           );
                         })}
-                        <tr className="bs-sub"><td colSpan={2}>Cộng #{group}</td><td className="pj-num">{formatVnd(sub.nett)}</td><td className="pj-num">{formatVnd(sub.budget)}</td><td /><td className="pj-num">{sub.contingency ? formatVnd(sub.contingency) : ""}</td><td className="pj-num">{pctText(totals.total ? sub.budget / totals.total : null)}</td></tr>
+                        <tr className="bs-sub"><td colSpan={2}>Cộng #{group}</td><td className="pj-num">{formatVnd(sub.nett)}</td><td className="pj-num">{formatVnd(sub.budget)}</td><td className="pj-num">{formatVnd(sumQuotes(codes.filter((code) => code.group === group).map((code) => lineOf(code.code)?.supplier ?? "")))}</td><td className="pj-num">{sub.contingency ? formatVnd(sub.contingency) : ""}</td><td className="pj-num">{pctText(totals.total ? sub.budget / totals.total : null)}</td></tr>
                       </Fragment>
                     );
                   })}
