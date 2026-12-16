@@ -152,7 +152,7 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
             {editing.kind === "warranty" && <label className="field"><span>Ngày hoàn thành (dự án bảo hành)</span><input type="date" value={editing.warrantyDoneOn ?? ""} onChange={(event) => setEditing({ ...editing, warrantyDoneOn: event.target.value || null })} /></label>}
           </div>
           <div className="table-scroll">
-            <table className="pj-table">
+            <table className="pj-table exp-table">
               <thead><tr><th>Mã số</th><th className="pj-num">A · Ngân sách gốc</th><th className="pj-num">B · Đã đặt hàng</th><th className="pj-num">C · Cần đặt hàng</th><th className="pj-num">D = B + C</th><th className="pj-num">E = D − A</th><th /></tr></thead>
               <tbody>
                 {editing.lines.map((line, index) => (
@@ -197,7 +197,7 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
 
       {reports.length > 0 && (
         <div className="table-scroll">
-          <table className="pj-table">
+          <table className="pj-table exp-table">
             <thead><tr><th>Số</th><th>Loại</th><th>Mã</th><th className="pj-num">Chênh lệch (E)</th><th>Người lập</th><th>Trạng thái</th><th /></tr></thead>
             <tbody>{reports.map((report) => (
               <tr key={report.id} className={report.id === openId ? "row-selected" : undefined}>
