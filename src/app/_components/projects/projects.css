@@ -107,6 +107,9 @@
 .po-forms { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line, #e2e8f0); }
 .po-form-item { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .bs-head .field.wide { grid-column: span 2; }
+/* Ô nhập C: phải thấy rõ là ô nhập (CSS nền của trang xóa viền input), rộng hết cột để bấm đâu cũng trúng */
+.pj-table input.exp-c { width: 100%; min-width: 150px; min-height: 36px; padding: 6px 10px; text-align: right; border: 1px solid var(--brand, #2563eb); border-radius: 8px; background: var(--surface, #fff); }
+.pj-table input.exp-c:focus { outline: 2px solid var(--brand, #2563eb); outline-offset: 1px; }
 .exp-blocked { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; background: var(--warn-soft, #fff7ed); margin: 8px 0; }
 .exp-form, .mr-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line, #e2e8f0); border-radius: 10px; margin: 10px 0; }
 .exp-attach { display: flex; flex-wrap: wrap; gap: 6px 18px; border: 1px solid var(--line, #e2e8f0); border-radius: 8px; padding: 8px 12px; }

@@ -160,7 +160,7 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
                     <td>{costCodeLabel(line.code, props.codes)}</td>
                     <td className="pj-num">{formatVnd(line.budgetA)}</td>
                     <td className="pj-num">{money(line.orderedB)}</td>
-                    <td><input aria-label={`Cần đặt hàng ${line.code}`} inputMode="numeric" value={moneyInput(line.neededC)} onChange={(event) => setEditing({ ...editing, lines: editing.lines.map((item, i) => i === index ? { ...item, neededC: parseMoney(event.target.value) } : item) })} /></td>
+                    <td className="pj-num"><input className="exp-c" placeholder="Nhập số tiền" aria-label={`Cần đặt hàng ${line.code}`} inputMode="numeric" value={moneyInput(line.neededC)} onChange={(event) => setEditing({ ...editing, lines: editing.lines.map((item, i) => i === index ? { ...item, neededC: parseMoney(event.target.value) } : item) })} /></td>
                     <td className="pj-num">{money(lineD(line))}</td>
                     <td className={`pj-num ${lineE(line) > 0 ? "warn-text" : ""}`}><b>{diff(lineE(line))}</b></td>
                     <td><button type="button" className="link-button" onClick={() => setEditing({ ...editing, lines: editing.lines.filter((_, i) => i !== index) })}>Bỏ</button></td>
