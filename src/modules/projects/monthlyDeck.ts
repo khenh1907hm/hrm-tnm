@@ -8,7 +8,7 @@ import PptxGenJS from "pptxgenjs";
 import type { Inspection } from "../inspections/types";
 import { countOn, holidayOn, holidaySpans, monthDays, planTotal, roman, taskCovers, withHolidays, type ManpowerChart } from "./manpowerChart";
 import {
-  BATTERY_TARGET, batteryRatio, equipmentOn, monthNo, newToolsIn, percentText, previousMonth, rowRatio,
+  BATTERY_TARGET, equipmentOn, monthNo, newToolsIn, percentText, previousMonth,
   type MonthlyProfile, type MonthlyReport,
 } from "./monthlyReport";
 import { ITEM_KEYS, type ToolCheck } from "./toolCheck";
@@ -141,7 +141,7 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
   manpowerSlides(input, slide, para, mNo);
 
   // ── IV. Mục lục phần thiết bị ──
-  const ratio = batteryRatio(report.battery);
+  const ratio = report.batteryPercent;
   {
     const s = slide("IV. KẾ HOẠCH DỰ KIẾN VẬT TƯ THIẾT BỊ VỀ DỰ ÁN");
     const items = [
@@ -202,16 +202,10 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
       { text: `Date: ${dmy(input.today)}`, options: { breakLine: true } },
       { text: "Nhà thầu: THIÊN NHẬT MINH", options: { breakLine: true } },
     ], { x: 0.6, y: 0.55, w: 5, h: 1.1 }, 10);
-    const head = ["STT", "Tên thiết bị", "Tổng số thiết bị cầm tay điện", "Tổng số thiết bị cầm tay pin", "Tổng số thiết bị", "Tỷ lệ thiết bị cầm tay dùng pin (%)"]
-      .map((text) => ({ text, options: { bold: true, fill: { color: "D9E2F3" }, align: "center" as const, valign: "middle" as const } }));
-    const body = report.battery.map((row, index) => [String(index + 1), row.name, String(row.electric), String(row.battery), String(row.electric + row.battery), percentText(rowRatio(row))]
-      .map((text, col) => ({ text, options: { align: (col === 1 ? "left" : "center") as "left" | "center" } })));
-    const electric = report.battery.reduce((sum, row) => sum + row.electric, 0);
-    const battery = report.battery.reduce((sum, row) => sum + row.battery, 0);
-    const verdict = ratio === null ? "—" : `${percentText(ratio)} ${ratio >= BATTERY_TARGET ? `>${BATTERY_TARGET}% ==> Đạt` : `<${BATTERY_TARGET}% ==> Chưa đạt`}`;
-    const total = [{ text: "TỔNG", options: { colspan: 2, bold: true, align: "center" as const } }, ...[String(electric), String(battery), String(electric + battery), verdict].map((text) => ({ text, options: { bold: true, align: "center" as const, color: ratio !== null && ratio < BATTERY_TARGET ? RED : "000000" } }))];
-    s.addTable([head, ...body, total], { x: 0.6, y: 1.75, w: 8.8, colW: [0.5, 3.1, 1.3, 1.3, 1.1, 1.5], fontFace: FONT, fontSize: 9, border: { type: "solid", pt: 0.5, color: "808080" }, rowH: 0.27 });
-    para(s, `Tháng ${mNo} TNM ${report.battery.length ? "duy trì" : "chưa nhập"} danh sách thiết bị dùng pin; mục tiêu ≥${BATTERY_TARGET}%.`, { x: 0.6, y: H - 0.55, w: 8.8, h: 0.3 }, 9, "595959");
+    const verdict = ratio === null ? "Chưa nhập tỷ lệ" : `${percentText(ratio)} ${ratio >= BATTERY_TARGET ? `≥ ${BATTERY_TARGET}% ==> Đạt` : `< ${BATTERY_TARGET}% ==> Chưa đạt`}`;
+    para(s, "Tỷ lệ thiết bị cầm tay dùng pin", { x: 0.6, y: 2, w: 8.8, h: 0.5 }, 16);
+    para(s, [{ text: verdict, options: { bold: true, color: ratio !== null && ratio < BATTERY_TARGET ? RED : "000000" } }], { x: 0.6, y: 2.6, w: 8.8, h: 0.8 }, 28);
+    para(s, `Mục tiêu tỷ lệ thiết bị cầm tay dùng pin ≥${BATTERY_TARGET}%.`, { x: 0.6, y: H - 0.55, w: 8.8, h: 0.3 }, 9, "595959");
   }
 
   // ── IV.6 Huấn luyện ──

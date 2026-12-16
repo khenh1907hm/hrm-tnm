@@ -4,7 +4,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Copy, ImagePlus, 
 import { addMonths } from "../../../lib/dates";
 import { monthDays } from "../../../modules/projects/manpowerChart";
 import {
-  BATTERY_TARGET, EQUIPMENT_LABEL, MAX_PHOTOS, batteryRatio, equipmentOn, percentText, progressFromManpower, progressSource, monthNo, planFromManpower, projectPeriod, rowRatio,
+  BATTERY_TARGET, EQUIPMENT_LABEL, MAX_PHOTOS, equipmentOn, percentText, progressFromManpower, progressSource, monthNo, planFromManpower, projectPeriod,
   type EquipmentKind, type EquipmentRow, type InputPart,
 } from "../../../modules/projects/monthlyReport";
 import { SkeletonTable } from "../Skeleton";
@@ -183,27 +183,13 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart }) {
   );
 
   if (part === "battery") {
-    const ratio = batteryRatio(report.battery);
+    const ratio = report.batteryPercent;
     return (
       <Panel title={`IV.5 Thiết bị cầm tay dùng pin${ratio === null ? "" : ` · ${percentText(ratio)}`}`} hint={`Mục tiêu tỷ lệ máy pin ≥ ${BATTERY_TARGET}%.`}>
-        <div className="mp-scroll"><table className="mr-table">
-          <thead><tr><th>STT</th><th>Tên thiết bị</th><th>Cầm tay điện</th><th>Cầm tay pin</th><th>Tổng</th><th>Tỷ lệ pin</th><th /></tr></thead>
-          <tbody>
-            {report.battery.map((row, index) => {
-              const set = (patch: Partial<typeof row>) => edit({ battery: report.battery.map((item) => (item.id === row.id ? { ...item, ...patch } : item)) });
-              return <tr key={row.id}>
-                <td>{index + 1}</td>
-                <td><input aria-label="Tên thiết bị" value={row.name} maxLength={200} readOnly={!canEdit} onChange={(event) => set({ name: event.target.value })} /></td>
-                <td><input type="number" min={0} aria-label={`${row.name}: số máy điện`} value={row.electric || ""} placeholder="0" readOnly={!canEdit} onChange={(event) => set({ electric: whole(event.target.value) })} /></td>
-                <td><input type="number" min={0} aria-label={`${row.name}: số máy pin`} value={row.battery || ""} placeholder="0" readOnly={!canEdit} onChange={(event) => set({ battery: whole(event.target.value) })} /></td>
-                <td>{row.electric + row.battery}</td><td>{percentText(rowRatio(row))}</td>
-                <td>{canEdit && <span className="mp-actions"><button type="button" aria-label={`Xóa ${row.name}`} onClick={() => edit({ battery: report.battery.filter((item) => item.id !== row.id) })}><Trash2 size={14} aria-hidden="true" /></button></span>}</td>
-              </tr>;
-            })}
-          </tbody>
-          <tfoot><tr><td colSpan={5}>Tổng</td><td colSpan={2}>{ratio === null ? "—" : <span className={`pill ${ratio >= BATTERY_TARGET ? "ok" : "bad"}`}>{percentText(ratio)} · {ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}</span>}</td></tr></tfoot>
-        </table></div>
-        {canEdit && <div className="button-row"><button type="button" className="button" onClick={() => edit({ battery: [...report.battery, { id: uid(), name: "", electric: 0, battery: 0 }] })}><Plus size={15} aria-hidden="true" /> Thêm thiết bị</button></div>}
+        <label className="field"><span>Tỷ lệ thiết bị cầm tay dùng pin (%)</span>
+          <input type="number" min={0} max={100} step="any" inputMode="decimal" value={ratio ?? ""} placeholder="Ví dụ 85" readOnly={!canEdit} onChange={(event) => edit({ batteryPercent: event.target.value === "" ? null : Math.min(100, Math.max(0, Number(event.target.value))) })} />
+        </label>
+        {ratio !== null && <p><span className={`pill ${ratio >= BATTERY_TARGET ? "ok" : "bad"}`}>{percentText(ratio)} · {ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}</span></p>}
       </Panel>
     );
   }
@@ -280,7 +266,7 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
   const { m, go } = props;
   const { ready, profile, report, done, canEdit, mNo, pNo, busy } = m;
   if (!ready || !profile || !done) return <section className="panel pj-section"><SkeletonTable rows={6} /></section>;
-  const ratio = report ? batteryRatio(report.battery) : null;
+  const ratio = report?.batteryPercent ?? null;
   const rows: { section: string; part: Part | null; ok: boolean; detail: string }[] = [
     { section: "I. Tổng quan dự án", part: "profile", ok: done.profile, detail: done.profile ? `${profile.scope.length} mục phạm vi${profile.sitePlan ? ", có ảnh mặt bằng" : ", chưa có ảnh mặt bằng"}` : "Chưa khai phạm vi công việc" },
     { section: "II. Sơ đồ tổ chức", part: null, ok: Boolean(ready.orgChart), detail: ready.orgChart ? "Lấy từ dự án (kèm chữ ký, mộc)" : "Chưa lưu: mục Sơ đồ & thành viên của dự án" },
