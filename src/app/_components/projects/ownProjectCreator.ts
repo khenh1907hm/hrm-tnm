@@ -37,3 +37,11 @@ export async function signsInProject(projectId: string): Promise<boolean> {
   const { data } = await client.rpc("i_sign_in_project", { pid: projectId });
   return data === true;
 }
+
+/** Kỹ sư / nhân viên kỹ thuật có trong dự án (làm được như PM, trừ thiết lập dự án). */
+export async function isProjectEngineer(projectId: string): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client) return false;
+  const { data } = await client.rpc("i_am_project_engineer", { pid: projectId });
+  return data === true;
+}

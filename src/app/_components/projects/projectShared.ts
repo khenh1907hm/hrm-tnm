@@ -40,10 +40,12 @@ export function viewerFor(actor: Actor, myEmployeeId: string | null, project: Pr
   const isAdmin = actor.role === "admin";
   const mine = myEmployeeId ? members.filter((member) => member.projectId === project.id && member.employeeId === myEmployeeId) : [];
   const isPm = isAdmin || (myEmployeeId !== null && project.pmEmployeeId === myEmployeeId) || mine.some((member) => member.role === "pm");
-  const isLead = isPm || mine.some((member) => member.role === "commander");
+  // Kỹ sư của dự án làm được như PM (trừ thiết lập dự án); máy chủ còn tính thêm nhân viên kỹ thuật
+  const isEngineer = mine.some((member) => member.role === "engineer");
+  const isLead = isPm || isEngineer || mine.some((member) => member.role === "commander");
   const leaderTeams = mine.filter((member) => member.role === "leader" && member.team).map((member) => member.team);
   // Tiền (vốn, ngân sách, đơn giá, chi phí): Admin, PM của dự án và người có quyền Tài chính dự án. Chỉ huy trưởng không thấy tiền.
-  return { isAdmin, isPm, isLead, leaderTeams, canSeeMoney: isPm || hasAccess(actor, "projects.finance"), canEditProject: isPm || hasAccess(actor, "projects.manage") };
+  return { isAdmin, isPm, isLead, leaderTeams, canSeeMoney: isPm || isEngineer || hasAccess(actor, "projects.finance"), canEditProject: isPm || hasAccess(actor, "projects.manage") };
 }
 
 export const canCreateProject = (actor: Actor) => actor.role === "admin" || hasAccess(actor, "projects.manage");

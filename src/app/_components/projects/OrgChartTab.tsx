@@ -401,7 +401,7 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
           </div>
         </div>
         <p className="muted oc-tip">
-          {canEdit ? "Bấm vào ô để sửa người đó, bấm ô “+” để thêm, nút × để bỏ ô. Thông tin lấy sẵn từ dữ liệu, sửa lại tùy ý." : "Bạn chỉ xem và in được sơ đồ; PM hoặc Chỉ huy trưởng mới sửa được."}
+          {canEdit ? "Bấm vào ô để sửa người đó, bấm ô “+” để thêm, nút × để bỏ ô. Thông tin lấy sẵn từ dữ liệu, sửa lại tùy ý." : "Bạn chỉ xem và in được sơ đồ; PM, Kỹ sư hoặc Chỉ huy trưởng của dự án mới sửa được."}
           {project && saved === null && canEdit && !unavailable ? " Sơ đồ đang dựng từ dữ liệu, chưa lưu." : ""}
           {!project ? " Bản này không gắn dự án: lập và in, không lưu lại." : ""}
         </p>

@@ -19,7 +19,7 @@ import { AsideSlotContext } from "./asideSlot";
 import { CONTRACT_STATE_UI, myAccount, projectApprovers, projectContractStates, type ContractState } from "../accountApi";
 import { OverviewTab } from "./OverviewTab";
 import { errorMessage, viewerFor, type EmployeeSource, type ProjectViewer } from "./projectShared";
-import { canPrepareContract, signsInProject } from "./ownProjectCreator";
+import { canPrepareContract, isProjectEngineer, signsInProject } from "./ownProjectCreator";
 import { formatDateVn } from "./ProjectsPage";
 import type { ProcurementStage } from "../purchases/ProjectProcurement";
 import { confirmDialog, promptDialog } from "../dialogs";
@@ -141,7 +141,19 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
     });
     return () => { active = false; };
   }, [store.mode, project.id, data]);
-  const viewer = useMemo(() => data ? viewerFor(actor, data.myEmployeeId, project, data.members) : null, [actor, data, project]);
+  // Nhân viên kỹ thuật (không mang vai trò Kỹ sư trong dự án) chỉ máy chủ mới biết
+  const [isEngineer, setIsEngineer] = useState(false);
+  useEffect(() => {
+    if (store.mode !== "live") return;
+    let active = true;
+    void isProjectEngineer(project.id).then((value) => { if (active) setIsEngineer(value); });
+    return () => { active = false; };
+  }, [store.mode, project.id]);
+  const viewer = useMemo(() => {
+    if (!data) return null;
+    const base = viewerFor(actor, data.myEmployeeId, project, data.members);
+    return isEngineer ? { ...base, isLead: true, canSeeMoney: true } : base;
+  }, [actor, data, project, isEngineer]);
   const signsHere = approverAccess.isApprover || approverAccess.isDirector;
   // Kỹ sư lập được Confirm Contract thì thấy tab này (không kèm tiền ở các tab khác)
   const [preparesContract, setPreparesContract] = useState(false);
