@@ -113,7 +113,9 @@
 /* Bảng báo cáo giải thích kẻ khung từng ô như biểu mẫu P-COST-05 */
 .pj-table.exp-table { border-collapse: collapse; border: 1px solid #94a3b8; }
 .pj-table.exp-table th, .pj-table.exp-table td { border: 1px solid #94a3b8; padding: 8px 10px; vertical-align: middle; }
-.pj-table.exp-table thead th { background: #e8eef7; color: #0f172a; text-align: center; }
+.pj-table.exp-table thead th { background: #e8eef7; color: #0f172a; }
+/* Cột số (tiêu đề, số, ô nhập) đều căn phải cho thẳng hàng, dễ bấm */
+.pj-table.exp-table th.pj-num, .pj-table.exp-table td.pj-num { text-align: right; }
 .pj-table.exp-table tfoot td { background: #f1f5f9; font-weight: 700; }
 .exp-blocked { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; background: var(--warn-soft, #fff7ed); margin: 8px 0; }
 .exp-form, .mr-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line, #e2e8f0); border-radius: 10px; margin: 10px 0; }
