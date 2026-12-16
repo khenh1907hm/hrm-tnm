@@ -49,3 +49,15 @@
 .am-link { justify-self: start; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--brand); font-weight: 600; padding: 6px 0; }
 .am-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(15, 23, 42, .08); }
 .am-actions .button { flex: 1; min-height: 48px; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 12px; }
+
+/* Nội dung đơn mua trong trang chi tiết */
+.am-facts { margin: 0; display: grid; gap: 6px; }
+.am-facts div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; font-size: 14px; }
+.am-facts dt { color: var(--muted); }
+.am-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.am-items { list-style: decimal inside; margin: 0; padding: 0; display: grid; gap: 8px; }
+.am-items li { border-top: 1px solid var(--line); padding-top: 8px; font-size: 14px; overflow-wrap: anywhere; }
+.am-items li > small { display: block; color: var(--muted); }
+.am-items li > span { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.am-items li > span small { color: var(--muted); }
+.am-totals { border-top: 1px solid var(--line); padding-top: 8px; }

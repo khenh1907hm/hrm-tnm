@@ -8,6 +8,7 @@ import { formatVnd } from "../../modules/projects/cost";
 import { openAppLink, type BoardCard, type BoardColumn } from "./accountApi";
 import { contractFiles, explanatoryFiles, formatSize, purchaseFiles, type Attachment, type AttachmentApi } from "./purchases/purchaseFiles";
 import { getPurchaseStore } from "./purchases/usePurchaseStore";
+import type { PurchaseOrder } from "../../modules/purchases/types";
 import { errorMessage } from "./projects/projectShared";
 import type { Notify } from "./Toast";
 import "./approvalMobile.css";
@@ -41,12 +42,59 @@ async function loadAttachments(card: BoardCard): Promise<{ api: AttachmentApi; i
   if (card.docType === "explanatory") return { api: explanatoryFiles, items: await explanatoryFiles.list(card.docId) };
   if (card.docType === "contract") return { api: contractFiles, items: await contractFiles.list(card.docId) };
   if (card.docType === "payment" || card.docType === "amendment") {
-    const client = getSupabaseClient();
-    const { data } = client ? await client.from(card.docType === "payment" ? "purchase_payments" : "purchase_amendments").select("order_id").eq("id", card.docId).maybeSingle() : { data: null };
-    const orderId = (data as { order_id?: string } | null)?.order_id;
+    const orderId = await orderIdOf(card);
     return orderId ? { api: purchaseFiles, items: await purchaseFiles.list(orderId) } : null;
   }
   return null;
+}
+
+/** Đơn mua đứng sau phiếu (đơn hàng, đề nghị thanh toán, phụ lục PO); loại khác trả về null. */
+async function orderIdOf(card: BoardCard): Promise<string | null> {
+  if (card.docType === "purchase") return card.docId;
+  if (card.docType !== "payment" && card.docType !== "amendment") return null;
+  const client = getSupabaseClient();
+  const { data } = client ? await client.from(card.docType === "payment" ? "purchase_payments" : "purchase_amendments").select("order_id").eq("id", card.docId).maybeSingle() : { data: null };
+  return (data as { order_id?: string } | null)?.order_id ?? null;
+}
+
+/** Nội dung đơn xem ngay trên điện thoại: thông tin chính và từng mặt hàng xếp dọc (không cần mở trang máy tính). */
+function OrderContent(props: { card: BoardCard }) {
+  const { card } = props;
+  const [order, setOrder] = useState<PurchaseOrder | null | undefined>(undefined);
+  useEffect(() => {
+    let active = true;
+    void orderIdOf(card).then((id) => (id ? getPurchaseStore("live").getOrder(id) : null)).then((value) => { if (active) setOrder(value); }, () => { if (active) setOrder(null); });
+    return () => { active = false; };
+  }, [card]);
+  if (order === undefined) return <section className="am-box"><h3>Nội dung đơn</h3><p className="muted">Đang tải…</p></section>;
+  if (!order) return <section className="am-box"><h3>Nội dung đơn</h3><p className="muted">Không đọc được đơn này.</p></section>;
+  const subtotal = order.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+  const vatRate = order.vatRate ?? 8;
+  const vat = Math.round((subtotal * vatRate) / 100);
+  const facts: [string, string][] = [
+    ["Số đơn", order.poNo || order.code], ["Nhà cung cấp", order.supplier], ["Người đề nghị", [order.requesterName, order.department].filter(Boolean).join(" · ")],
+    ["Cần ngày", dmy(order.neededBy)], ["Giao tới", order.deliveryAddress], ["Mã ngân sách", order.budgetCode ?? ""], ["Ghi chú", order.note],
+  ];
+  return (
+    <section className="am-box">
+      <h3>Nội dung đơn ({order.items.length} mặt hàng)</h3>
+      <dl className="am-facts">{facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <ol className="am-items">
+        {order.items.map((item) => (
+          <li key={item.id}>
+            <b>{item.name}</b>
+            {item.spec && <small>{item.spec}</small>}
+            <span><small>{item.quantity.toLocaleString("vi-VN")} {item.unit} × {formatVnd(item.unitPrice)}</small><b>{formatVnd(item.quantity * item.unitPrice)}</b></span>
+          </li>
+        ))}
+      </ol>
+      <dl className="am-facts am-totals">
+        <div><dt>Cộng (chưa VAT)</dt><dd>{formatVnd(subtotal)}</dd></div>
+        <div><dt>VAT {vatRate}%</dt><dd>{formatVnd(vat)}</dd></div>
+        <div><dt>Tổng cộng</dt><dd><b>{formatVnd(subtotal + vat)}</b></dd></div>
+      </dl>
+    </section>
+  );
 }
 
 /**
@@ -130,6 +178,8 @@ function ApprovalDetail(props: { card: BoardCard; projectLine: string; isDirecto
         <small className="muted">{card.creatorName ? `Người lập: ${card.creatorName}` : ""}{card.updatedAt ? ` · cập nhật ${dmy(card.updatedAt)}` : ""}</small>
       </section>
 
+      {(card.docType === "purchase" || card.docType === "payment" || card.docType === "amendment") && <OrderContent card={card} />}
+
       <section className="am-box">
         <h3>Giai đoạn ký ({card.signed}/{card.total})</h3>
         {!steps ? <p className="muted">Đang tải…</p> : (
@@ -165,7 +215,7 @@ function ApprovalDetail(props: { card: BoardCard; projectLine: string; isDirecto
             ))}
           </ul>
         )}
-        {card.link && <button type="button" className="am-link" onClick={() => openAppLink(card.link)}><ExternalLink size={15} aria-hidden="true" /> Mở phiếu đầy đủ</button>}
+        {card.link && <button type="button" className="am-link" onClick={() => openAppLink(card.link)}><ExternalLink size={15} aria-hidden="true" /> Mở bản đầy đủ (giao diện máy tính)</button>}
       </section>
 
       {(card.canSign && card.column === "todo") || (props.isDirector && card.column === "waiting") ? (
