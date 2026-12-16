@@ -61,3 +61,9 @@
 .am-items li > span { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .am-items li > span small { color: var(--muted); }
 .am-totals { border-top: 1px solid var(--line); padding-top: 8px; }
+.am-table { overflow-x: auto; }
+.am-table table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.am-table th, .am-table td { border: 1px solid #94a3b8; padding: 6px 8px; text-align: right; white-space: nowrap; }
+.am-table th:first-child, .am-table td:first-child { text-align: left; }
+.am-table th { background: #e8eef7; color: #0f172a; }
+.am-table tfoot td { background: #f1f5f9; color: #0f172a; font-weight: 700; }

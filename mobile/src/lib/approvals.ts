@@ -78,6 +78,7 @@ export const money = (value: number) => `${Math.round(value).toLocaleString("vi-
 export type DocDetail = {
   facts: [string, string][];
   items: { title: string; sub?: string; left?: string; right?: string }[];
+  table?: { columns: string[]; rows: string[][]; foot: string[] } | null;
   totals: [string, string][];
   files: { name: string; size: number; by: string; url: string | null }[];
   steps: { id: string; role: string; assignee: string; result: string; signer: string; note: string; actedAt: string; target: string }[];

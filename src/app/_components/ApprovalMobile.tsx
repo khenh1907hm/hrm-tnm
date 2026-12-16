@@ -18,6 +18,7 @@ import { getPurchaseStore } from "./purchases/usePurchaseStore";
 import type { PurchaseOrder } from "../../modules/purchases/types";
 import { errorMessage } from "./projects/projectShared";
 import type { Notify } from "./Toast";
+import { canSeeCodeBalance } from "./projects/ownProjectCreator";
 import "./approvalMobile.css";
 
 type Action = "approve" | "return" | "director";
@@ -190,7 +191,20 @@ export function ApprovalMobile(props: { cards: readonly BoardCard[]; isDirector:
   );
 }
 
-type DocView = { facts: [string, string][]; items: { key: string; title: string; sub?: string; left?: string; right?: string }[]; totals: [string, string][] };
+type DocTable = { columns: string[]; rows: string[][]; foot: string[] };
+const diffVnd = (value: number) => (value < 0 ? `(${formatVnd(-value)})` : formatVnd(value));
+/** Báo cáo giải thích thành bảng. Người không được xem số dư chỉ thấy ngân sách cũ và số cần đặt. */
+function explanatoryTable(lines: readonly { code: string; budgetA: number; orderedB: number; neededC: number }[], full: boolean): DocTable {
+  const cells = (a: number, b: number, c: number) => (full ? [formatVnd(a), formatVnd(b), formatVnd(c), formatVnd(b + c), diffVnd(b + c - a)] : [formatVnd(a), formatVnd(c)]);
+  const total = (pick: (line: { budgetA: number; orderedB: number; neededC: number }) => number) => sumOf(lines.map(pick));
+  return {
+    columns: full ? ["Mã", "Ngân sách cũ", "Đã đặt", "Cần đặt", "Ngân sách mới", "Chênh lệch"] : ["Mã", "Ngân sách cũ", "Cần đặt"],
+    rows: lines.map((line) => [line.code, ...cells(line.budgetA, line.orderedB, line.neededC)]),
+    foot: ["Tổng", ...cells(total((line) => line.budgetA), total((line) => line.orderedB), total((line) => line.neededC))],
+  };
+}
+
+type DocView = { facts: [string, string][]; items: { key: string; title: string; sub?: string; left?: string; right?: string }[]; totals: [string, string][]; table?: DocTable };
 
 const sumOf = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
 
@@ -223,9 +237,10 @@ async function loadDocView(card: BoardCard, showBalance: boolean): Promise<DocVi
     if (!doc) return null;
     return {
       facts: [["Số báo cáo", doc.number], ["Loại", EXPLANATORY_KIND_LABELS[doc.kind]], ["Người lập", doc.createdByName], ["Ngày hoàn thành", dmy(doc.warrantyDoneOn)], ["Hồ sơ kèm", Object.entries(ATTACHMENT_LABELS).filter(([key]) => doc.attachments[key as keyof typeof doc.attachments]).map(([, label]) => label).join("; ")], ["Giải thích", doc.explanation]],
-      // Số đã đặt và số vượt (tính ra số dư) chỉ Admin, sếp thấy
-      items: doc.lines.map((line) => ({ key: line.code, title: `Mã ${line.code}`, sub: showBalance ? `Ngân sách ${formatVnd(line.budgetA)} · đã đặt ${formatVnd(line.orderedB)}` : `Ngân sách ${formatVnd(line.budgetA)}`, left: "Cần đặt hàng", right: formatVnd(line.neededC) })),
-      totals: [["Tổng cần đặt hàng", formatVnd(sumOf(doc.lines.map((line) => line.neededC)))]],
+      // Số đã đặt và chênh lệch (tính ra số dư) chỉ người được xem số dư thấy
+      items: [],
+      table: explanatoryTable(doc.lines, showBalance || (await canSeeCodeBalance(card.projectId)) === true),
+      totals: [],
     };
   }
   if (card.docType === "budget") {
@@ -257,6 +272,11 @@ function DocContent(props: { card: BoardCard; showBalance: boolean }) {
       {view.items.length > 0 && <ol className="am-items">
         {view.items.map((item) => <li key={item.key}><b>{item.title}</b>{item.sub && <small>{item.sub}</small>}<span><small>{item.left}</small><b>{item.right}</b></span></li>)}
       </ol>}
+      {view.table && <div className="am-table"><table>
+        <thead><tr>{view.table.columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
+        <tbody>{view.table.rows.map((row) => <tr key={row[0]}>{row.map((cell, index) => <td key={index}>{cell}</td>)}</tr>)}</tbody>
+        <tfoot><tr>{view.table.foot.map((cell, index) => <td key={index}>{cell}</td>)}</tr></tfoot>
+      </table></div>}
       {view.totals.length > 0 && <dl className="am-facts am-totals">{view.totals.map(([label, value]) => <div key={label}><dt>{label}</dt><dd><b>{value}</b></dd></div>)}</dl>}
     </section>
   );

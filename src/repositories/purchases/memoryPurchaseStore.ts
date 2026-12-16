@@ -107,7 +107,13 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
   const editableStatus = (status: string) => status === "draft" || status === "rejected";
   /** PRC-41: Lãnh đạo duyệt P-COST-05 → đổi ngân sách mã thành D, tính lại 4 khoản. */
   const applyExplanatory = async (report: ExplanatoryReport) => {
-    const sheet = activeSheet(projectSheets(report.projectId)) ?? fail("PO_NO_BUDGET");
+    const prev = activeSheet(projectSheets(report.projectId)) ?? fail("PO_NO_BUDGET");
+    if (!budgetChanges(report.lines).length) return;
+    // Giữ nguyên bản cũ, số điều chỉnh nằm ở bản ngân sách mới
+    const revision = Math.max(...projectSheets(report.projectId).map((item) => item.revision)) + 1;
+    const sheet: BudgetSheet = { ...structuredClone(prev), id: newId(), revision, number: budgetNumber(await projectCode(report.projectId), revision), note: `Điều chỉnh theo ${report.number}`, createdAt: now(), submittedAt: now(), approvedAt: now() };
+    prev.status = "superseded";
+    data.sheets.push(sheet);
     for (const { code, budget } of budgetChanges(report.lines)) {
       const line = sheet.lines.find((item) => item.code === code);
       if (line) line.budget = budget;

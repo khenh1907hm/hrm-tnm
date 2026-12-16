@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { TextField } from "@/components/Fields";
 import { GradientButton, SecondaryButton } from "@/components/GradientButton";
 import { LogoLoader } from "@/components/LogoLoader";
@@ -64,6 +64,15 @@ export default function ApprovalScreen() {
             </Card>
           </> : null}
 
+          {detail.table ? <>
+            <SectionTitle>Ngân sách điều chỉnh</SectionTitle>
+            <Card><ScrollView horizontal><View style={styles.table}>
+              {[detail.table.columns, ...detail.table.rows, detail.table.foot].map((row, r, all) => <View key={r} style={[styles.tr, r === 0 && styles.th, r === all.length - 1 && styles.tf]}>
+                {row.map((cell, c) => <Text key={c} style={[styles.td, c === 0 ? styles.tdCode : null, r === 0 || r === all.length - 1 || c === 0 ? styles.tdBold : null]}>{cell}</Text>)}
+              </View>)}
+            </View></ScrollView></Card>
+          </> : null}
+
           {detail.totals.length ? <Card>
             {detail.totals.map(([label, value], index) => <View key={index} style={styles.row}><Text style={styles.factLabelWide}>{label}</Text><Text style={styles.strong}>{value}</Text></View>)}
           </Card> : null}
@@ -106,6 +115,13 @@ export default function ApprovalScreen() {
 
 const styles = StyleSheet.create({
   stack: { gap: space.sm },
+  table: { borderTopWidth: 1, borderLeftWidth: 1, borderColor: colors.line },
+  tr: { flexDirection: "row" },
+  th: { backgroundColor: "#e8eef7" },
+  tf: { backgroundColor: "#f1f5f9" },
+  td: { width: 108, paddingHorizontal: 6, paddingVertical: 8, borderRightWidth: 1, borderBottomWidth: 1, borderColor: colors.line, fontSize: 12, lineHeight: 18, textAlign: "right", fontFamily: fonts.regular, color: colors.ink },
+  tdCode: { width: 56, textAlign: "left" },
+  tdBold: { fontFamily: fonts.bold },
   title: { fontSize: text.body, lineHeight: 24, fontFamily: fonts.bold, color: colors.ink },
   amount: { fontSize: 20, lineHeight: 28, fontFamily: fonts.black, color: colors.skyDeep },
   muted: { fontSize: text.small, lineHeight: 20, fontFamily: fonts.regular, color: colors.muted },
