@@ -219,20 +219,24 @@ function PaymentCheck({ orderId, payment, onPay }: { orderId: string; payment: T
     } catch (error) { toast(errorText(error), "err"); await reload().catch(() => undefined); } finally { setReading(false); }
   };
   // Tải xong thì đọc luôn những tệp chưa đọc cho khoản này
-  const uploader = useUploader(orderId, "payment_proof", () => { void reload().then((next) => read(next.waiting.map((file) => file.id))); });
+  const uploader = useUploader(orderId, "payment_proof", () => { void reload().then((next) => (next.check ? read(next.waiting.map((file) => file.id)) : undefined)); });
   const mine = proofs?.mine ?? [];
   const sum = mine.reduce((total, proof) => total + (proof.amount ?? 0), 0);
-  const matched = mine.some((proof) => proof.amount === payment.amount) || (mine.length > 0 && sum === payment.amount);
+  const check = proofs?.check ?? true;
+  const attached = [...mine, ...(proofs?.waiting ?? [])];
+  const matched = check ? mine.some((proof) => proof.amount === payment.amount) || (mine.length > 0 && sum === payment.amount) : attached.length > 0;
   return (
     <View style={styles.proof}>
       <Text style={styles.itemName}>Chứng từ chi <Text style={styles.required}>(bắt buộc)</Text></Text>
-      {mine.map((proof) => <Text key={proof.id} style={styles.note}>{proof.name}: {proof.amount === null ? "không đọc được số tiền" : `đọc được ${vnd(proof.amount)}`}</Text>)}
-      {proofs?.waiting.map((file) => (
+      {check ? null : attached.map((file) => <Text key={file.id} style={styles.note}>Đã gửi: {file.name}</Text>)}
+      {check && mine.map((proof) => <Text key={proof.id} style={styles.note}>{proof.name}: {proof.amount === null ? "không đọc được số tiền" : `đọc được ${vnd(proof.amount)}`}</Text>)}
+      {check && proofs?.waiting.map((file) => (
         <Pressable key={file.id} onPress={() => { if (!reading) void read([file.id]); }} accessibilityRole="button">
           <Text style={[styles.note, { color: colors.warn }]}>{file.name}: chưa đọc. Bấm để đọc số tiền.</Text>
         </Pressable>
       ))}
       {reading ? <Text style={styles.note}>Đang đọc số tiền trên chứng từ…</Text>
+        : !check ? null
         : matched ? <Text style={[styles.note, { color: "#15803d" }]}>Khớp số tiền phải trả.</Text>
           : mine.length ? <Text style={[styles.note, { color: colors.warn }]}>Chưa khớp: phải trả {vnd(payment.amount)}, chứng từ đọc được {vnd(sum)}.</Text> : null}
       <UploadButtons {...uploader} />

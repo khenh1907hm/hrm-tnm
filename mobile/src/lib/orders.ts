@@ -149,15 +149,19 @@ export async function stockIn(orderId: string, receiptNo: string, location: stri
   const { error } = await supabase.rpc("purchase_stock_in", { p_order: orderId, p_receipt_no: receiptNo, p_location: location, p_note: note });
   fail(error);
 }
-export type PaymentProofs = { mine: { id: string; name: string; amount: number | null }[]; waiting: { id: string; name: string }[] };
+export type PaymentProofs = { check: boolean; mine: { id: string; name: string; amount: number | null }[]; waiting: { id: string; name: string }[] };
 /** Chứng từ chi của một khoản: tệp đã đọc số tiền cho khoản này, và tệp của đơn chưa đọc. */
 export async function loadProofs(orderId: string, paymentId: string): Promise<PaymentProofs> {
-  const files = await loadFiles(orderId, ["payment_proof"]);
-  if (!files.length) return { mine: [], waiting: [] };
+  const [files, flag] = await Promise.all([loadFiles(orderId, ["payment_proof"]), supabase.rpc("payment_amount_check")]);
+  fail(flag.error);
+  // Tắt đối chiếu số tiền thì chỉ cần có tệp chứng từ
+  const check = flag.data === true;
+  if (!files.length) return { check, mine: [], waiting: [] };
   const { data, error } = await supabase.from("purchase_payment_proofs").select("attachment_id, payment_id, amount_read").in("attachment_id", files.map((f) => f.id));
   fail(error);
   const rows = (data ?? []) as Row[];
   return {
+    check,
     mine: rows.filter((r) => str(r.payment_id) === paymentId).map((r) => ({ id: str(r.attachment_id), name: files.find((f) => f.id === str(r.attachment_id))?.name ?? "Tệp", amount: r.amount_read === null ? null : Number(r.amount_read) })),
     waiting: files.filter((f) => !rows.some((r) => str(r.attachment_id) === f.id)),
   };
