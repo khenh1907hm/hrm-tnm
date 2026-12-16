@@ -18,6 +18,7 @@ import { FormExportButtons, withSignBoxes } from "../purchases/FormExport";
 import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage, moneyInput, parseMoney } from "./projectShared";
+import { canPrepareContract } from "./ownProjectCreator";
 
 const TONE: Record<ProjectContract["status"], string> = { draft: "", submitted: "warn", approved: "ok", rejected: "bad", superseded: "" };
 
@@ -49,10 +50,18 @@ export function ContractTab({ store: projectStore, data, viewer, setNotice }: Ta
     void load().then((items) => { if (active) setList(items); }, (error: unknown) => { if (active) { setNotice(errorMessage(error), "error"); setList([]); } });
     return () => { active = false; };
   }, [load, setNotice, attempt]);
+  // Chế độ thật: hỏi máy chủ (cùng quyền với lúc lưu); demo: PM, CHT hoặc người quản lý dự án
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (projectStore.mode !== "live") return;
+    let active = true;
+    void canPrepareContract(data.project.id).then((value) => { if (active) setAllowed(value); });
+    return () => { active = false; };
+  }, [projectStore.mode, data.project.id]);
   if (!list) return <SkeletonDetail label="Đang tải xác nhận dự án…" />;
 
   const current = list.find((item) => item.id === selected) ?? list[0] ?? null;
-  const canEdit = viewer.isLead || viewer.canEditProject;
+  const canEdit = projectStore.mode === "live" ? allowed === true : viewer.isLead || viewer.canEditProject;
   const editable = Boolean(current && canEdit && (current.status === "draft" || current.status === "rejected"));
   const body = current ? (draft?.id === current.id ? draft.body : contractDraftOf(current)) : null;
   const set = (patch: Partial<ContractDraft>) => current && body && setDraft({ id: current.id, body: { ...body, ...patch } });
@@ -155,7 +164,7 @@ export function ContractTab({ store: projectStore, data, viewer, setNotice }: Ta
           </div>
         </div>
         {!list.length
-          ? <p className="muted">Chưa có xác nhận dự án. {canEdit ? "Bấm Lập xác nhận dự án khi trúng thầu (nhận PO / email thông báo) để ghi giá trị hợp đồng, điều khoản thanh toán của khách và đi ký." : "PM, CHT hoặc P. Kỹ thuật lập."}</p>
+          ? <p className="muted">Chưa có xác nhận dự án. {canEdit ? "Bấm Lập xác nhận dự án khi trúng thầu (nhận PO / email thông báo) để ghi giá trị hợp đồng, điều khoản thanh toán của khách và đi ký." : "PM, Kỹ sư hoặc P. Kỹ thuật lập."}</p>
           : (
             <div className="pj-tabs" role="tablist" aria-label="Các lần xác nhận">
               {list.map((item) => <button key={item.id} type="button" role="tab" aria-selected={current?.id === item.id} onClick={() => { setSelected(item.id); setDraft(null); }}>Lần {item.revision} <span className={`pill ${TONE[item.status]}`}>{CONTRACT_STATUS_LABELS[item.status]}</span></button>)}

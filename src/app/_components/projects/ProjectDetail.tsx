@@ -19,6 +19,7 @@ import { AsideSlotContext } from "./asideSlot";
 import { CONTRACT_STATE_UI, myAccount, projectApprovers, projectContractStates, type ContractState } from "../accountApi";
 import { OverviewTab } from "./OverviewTab";
 import { errorMessage, viewerFor, type EmployeeSource, type ProjectViewer } from "./projectShared";
+import { canPrepareContract } from "./ownProjectCreator";
 import { formatDateVn } from "./ProjectsPage";
 import type { ProcurementStage } from "../purchases/ProjectProcurement";
 
@@ -141,6 +142,14 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
   }, [store.mode, project.id, data]);
   const viewer = useMemo(() => data ? viewerFor(actor, data.myEmployeeId, project, data.members) : null, [actor, data, project]);
   const signsHere = approverAccess.isApprover || approverAccess.isDirector;
+  // Kỹ sư lập được Confirm Contract thì thấy tab này (không kèm tiền ở các tab khác)
+  const [preparesContract, setPreparesContract] = useState(false);
+  useEffect(() => {
+    if (store.mode !== "live") return;
+    let active = true;
+    void canPrepareContract(project.id).then((value) => { if (active) setPreparesContract(value === true); });
+    return () => { active = false; };
+  }, [store.mode, project.id]);
   const [contractState, setContractState] = useState<ContractState | null>(null);
   useEffect(() => {
     if (store.mode !== "live" || !data) return;
@@ -150,7 +159,7 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
   }, [store.mode, project.id, data]);
   const stateUi = contractState && !isMaintenance ? CONTRACT_STATE_UI[contractState] : null;
   // Dự án Bảo trì: người làm bảo trì (Org Chart & Members) chỉ PM (và người quản lý dự án) thấy
-  const visibleTabs = isMaintenance ? MAINTENANCE_TABS.filter(([key]) => key !== "members" || viewer?.isPm || viewer?.canEditProject) : TABS.filter(([key]) => (key !== "budget" && key !== "contract" && key !== "explanatory") || viewer?.canSeeMoney || signsHere || actor.role === "admin");
+  const visibleTabs = isMaintenance ? MAINTENANCE_TABS.filter(([key]) => key !== "members" || viewer?.isPm || viewer?.canEditProject) : TABS.filter(([key]) => (key !== "budget" && key !== "contract" && key !== "explanatory") || viewer?.canSeeMoney || signsHere || actor.role === "admin" || (key === "contract" && preparesContract));
   /** Daily Report, Monthly Report nằm trong tab Reports (đường dẫn cũ ?muc=bao-cao-ngay, ?muc=kiem-tra-dung-cu vẫn mở đúng). */
   const REPORT_TABS = new Set<Tab>(["reports", "daily", "monthly", "tools"]);
   const canDaily = Boolean(viewer?.isLead || viewer?.canEditProject);

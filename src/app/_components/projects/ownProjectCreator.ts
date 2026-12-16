@@ -21,3 +21,11 @@ export async function onlyMyProjects<T extends { id: string }>(projects: T[]): P
   const mine = new Set((data ?? []) as string[]);
   return projects.filter((project) => mine.has(project.id));
 }
+
+/** Người đang đăng nhập có lập được Confirm Contract của dự án không (kỹ sư, PM, P. Kỹ thuật…). Null: chế độ demo / chưa đăng nhập. */
+export async function canPrepareContract(projectId: string): Promise<boolean | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client.rpc("contract_can_prepare", { pid: projectId });
+  return error ? false : data === true;
+}
