@@ -133,6 +133,10 @@ export function mobileAppPath(pathname: string, search: string): string {
     if (id) return `/app/inspection?id=${encodeURIComponent(id)}`;
     return params.get("muc") === "thiet-bi" ? "/app/tool-check" : "/app/monthly";
   }
+  // Link phiếu (thông báo, email): đơn hàng mở thẳng chi tiết, phiếu của dự án về trang Duyệt
+  const order = params.get("don") ?? (pathname.startsWith(`${VIEW_PATHS.purchases}/`) ? pathname.slice(VIEW_PATHS.purchases.length + 1) : "");
+  if (/^[0-9a-f-]{36}$/i.test(order)) return `/app/phieu?type=purchase&id=${order}`;
+  if (pathname.startsWith("/du-an/") && ["hop-dong", "ngan-sach", "bao-cao-giai-thich", "yeu-cau-vat-tu", "dat-hang"].includes(params.get("muc") ?? "")) return "/app/approve";
   if (pathname.startsWith(VIEW_PATHS.purchases)) return "/app/orders";
   if (pathname.startsWith(VIEW_PATHS.approvals)) return "/app/approve";
   if (pathname.startsWith(VIEW_PATHS.timesheet)) return "/app/";

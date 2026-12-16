@@ -67,3 +67,25 @@ export async function directorApprove(docType: string, docId: string, note: stri
 }
 
 export const money = (value: number) => `${Math.round(value).toLocaleString("vi-VN")} đ`;
+
+export type DocDetail = {
+  facts: [string, string][];
+  items: { title: string; sub?: string; left?: string; right?: string }[];
+  totals: [string, string][];
+  files: { name: string; size: number; by: string; url: string | null }[];
+  steps: { id: string; role: string; assignee: string; result: string; signer: string; note: string; actedAt: string; target: string }[];
+};
+
+/** Toàn bộ một phiếu để xem ngay trong app; null khi không có quyền hoặc phiếu không còn. */
+export async function loadDetail(docType: string, docId: string): Promise<DocDetail | null> {
+  const { data, error } = await supabase.rpc("approval_doc_detail", { p_type: docType, p_doc: docId });
+  fail(error);
+  if (!data) return null;
+  const raw = data as Omit<DocDetail, "files"> & { files: { bucket: string; path: string; name: string; size: number; by: string }[] };
+  // Xin link sẵn để bấm là mở ngay (trình duyệt điện thoại chặn cửa sổ mở sau khi chờ)
+  const files = await Promise.all(raw.files.map(async (file) => {
+    const { data: signed } = await supabase.storage.from(file.bucket).createSignedUrl(file.path, 3600);
+    return { name: file.name, size: file.size, by: file.by, url: signed?.signedUrl ?? null };
+  }));
+  return { ...raw, files };
+}

@@ -35,6 +35,10 @@ export default function NotificationsScreen() {
     // Báo cáo công trình mở ngay trong app
     const inspection = /^\/bao-cao-hang-thang\?(?:.*&)?phieu=([0-9a-f-]{36})/i.exec(item.link ?? "");
     if (inspection) { router.push(`/inspection?id=${encodeURIComponent(inspection[1]!)}` as Href); return; }
+    // Đơn hàng mở thẳng trang chi tiết, phiếu khác về tab Duyệt: không mở bản web máy tính
+    const order = /[?&]don=([0-9a-f-]{36})|^\/dat-hang\/([0-9a-f-]{36})/i.exec(item.link ?? "");
+    if (order) { router.push(`/phieu?type=purchase&id=${order[1] ?? order[2]}` as Href); return; }
+    if (item.kind.startsWith("approval_") || /^\/(du-an|dat-hang|don-can-duyet)/.test(item.link ?? "")) { router.push("/approve" as Href); return; }
     if (item.link) void Linking.openURL(item.link.startsWith("http") ? item.link : `${webBase()}${item.link}`);
   };
 

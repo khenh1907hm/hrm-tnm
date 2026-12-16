@@ -48,6 +48,7 @@ function RootStack() {
         <Stack.Screen name="inspection" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="monthly" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="order-new" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="phieu" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="role-report" options={{ animation: "slide_from_right" }} />
       </Stack.Protected>
     </Stack>

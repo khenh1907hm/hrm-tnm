@@ -1,6 +1,6 @@
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { TextField } from "@/components/Fields";
 import { GradientButton, SecondaryButton } from "@/components/GradientButton";
 import { LogoLoader } from "@/components/LogoLoader";
@@ -11,7 +11,6 @@ import * as api from "@/lib/approvals";
 import type { ApprovalCard } from "@/lib/approvals";
 import { dmy } from "@/lib/dates";
 import { errorText } from "@/lib/errors";
-import { webBase } from "@/lib/notifications";
 import { colors, fonts, radius, space, text } from "@/lib/theme";
 
 type Filter = "buy" | "all";
@@ -43,7 +42,7 @@ function ApprovalItem({ card, director, onDone }: { card: ApprovalCard; director
       </Pressable>
       {open ? (
         <View style={styles.actions}>
-          {card.link ? <SecondaryButton label="Xem chi tiết phiếu" onPress={() => void Linking.openURL(`${webBase()}${card.link}`)} /> : null}
+          <SecondaryButton label="Xem chi tiết phiếu" onPress={() => router.push(`/phieu?type=${card.docType}&id=${card.docId}` as Href)} />
           {mine || directorCan ? <TextField label="Ghi chú (bắt buộc khi trả về)" value={note} onChange={setNote} placeholder="vd Đồng ý / Sửa lại đơn giá dòng 3" multiline /> : null}
           {mine ? <>
             <GradientButton label="Ký duyệt" busy={busy} onPress={() => void run(() => api.sign(card.stepId!, true, note.trim()), "Đã ký duyệt.")} />
