@@ -92,7 +92,7 @@ export function ProjectsPage(props: Props) {
   // Tải lại sau khi sửa / tạo dự án: tính lại ngân sách
   const reloadAll = useCallback(async () => { fetchedUsage.current.clear(); setUsage({}); await load(); setUsageRound((value) => value + 1); }, [load]);
 
-  // Kỹ sư / nhân viên kỹ thuật không có quyền quản lý mọi dự án: chỉ tạo được dự án do mình làm PM
+  // Kỹ sư / nhân viên kỹ thuật không có quyền quản lý mọi dự án: tạo được dự án và chọn PM; không sửa được dự án của người khác
   const [selfPm, setSelfPm] = useState<OwnProjectCreator | null>(null);
   const manages = canCreateProject(actor);
   useEffect(() => {
@@ -196,10 +196,9 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
   const [draft, setDraft] = useState<ProjectInput>(() => props.initial ?? {
     code: "", name: "", customerId: null, customerName: "", site: "", address: "", pmEmployeeId: null, plannedStart: today, plannedEnd: today, actualStart: null, actualEnd: null,
     stdHours: 8, weeklyOff: [0], status: "planning", note: "", ...DEFAULT_SITE_SETTINGS, openingWorkdays: 0, openingHours: 0, openingAsOf: null,
-    ...(props.selfPm ? { pmEmployeeId: props.selfPm.id } : {}),
   });
-  const [pmName, setPmName] = useState(props.selfPm ? `${props.selfPm.code} · ${props.selfPm.name}` : "");
-  // Người tạo dự án của chính mình không có quyền xem nhân sự: chọn thành viên từ danh bạ sơ đồ tổ chức
+  const [pmName, setPmName] = useState("");
+  // Kỹ sư / nhân viên kỹ thuật tạo dự án không có quyền xem nhân sự: chọn PM, thành viên từ danh bạ sơ đồ tổ chức
   const { store, employees, selfPm } = props;
   const source = useMemo<EmployeeSource>(() => employees ?? (selfPm ? { search: async (query: string) => (await store.orgChartPeople(query)).map((person) => ({ id: person.id, code: person.code, name: person.name, position: person.position })) } : null), [employees, selfPm, store]);
   // Khi tạo: thành viên tham gia (người duyệt cài ở tab Quy trình duyệt của dự án)
@@ -238,6 +237,7 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
     if (opening > 0 && !draft.openingAsOf) { setError("Chọn ngày tính đến của giờ công đã thực hiện."); return; }
     if (opening > 0 && draft.openingAsOf! > today) { setError("Ngày tính đến của giờ công đã thực hiện không được sau hôm nay."); return; }
     if ((draft.siteLat === null) !== (draft.siteLng === null)) { setError("Nhập đủ cả vĩ độ và kinh độ của công trường, hoặc để trống cả hai."); return; }
+    if (!props.initial && props.selfPm && !draft.pmEmployeeId) { setError("Chọn PM của dự án."); return; }
     setBusy(true); setError("");
     try {
       // Địa điểm công trường = link Google Maps của điểm ghim (đặt ở mục Vị trí công trường bên dưới)
@@ -246,7 +246,8 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
       if (!props.initial) {
         // Dự án Bảo trì không lập ngân sách
         const empty: ProjectBudget[] = (["labor", "subcontract", "material", "other"] as const).map((category) => ({ category, amount: 0, warnPct: 80, plannedHours: null }));
-        if (!maintenance) await props.store.saveBudgets(saved.id, empty, "Tạo dự án");
+        // Người tạo không phải PM thì không có quyền ghi ngân sách: để PM lập sau
+        if (!maintenance && (!props.selfPm || saved.pmEmployeeId === props.selfPm.id)) await props.store.saveBudgets(saved.id, empty, "Tạo dự án");
         if (saved.pmEmployeeId && pmName) {
           await props.store.saveMember({ projectId: saved.id, employeeId: saved.pmEmployeeId, displayName: pmName.split(" · ")[1] ?? pmName, employeeCode: pmName.split(" · ")[0] ?? "", role: "pm", parentId: null, team: "", subcontractId: null, joinedOn: saved.plannedStart, leftOn: null });
         }
@@ -322,8 +323,7 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
           <label className="field"><span>Trạng thái</span><select value={draft.status} onChange={(event) => set("status", event.target.value as ProjectStatus)}>{(Object.keys(PROJECT_STATUS_LABELS) as ProjectStatus[]).map((key) => <option key={key} value={key}>{PROJECT_STATUS_LABELS[key]}</option>)}</select></label>
           <label className="field" style={{ gridColumn: "1 / -1" }}><span>Địa chỉ công trình{maintenance ? "" : " *"}</span><input value={draft.address ?? ""} maxLength={300} placeholder="Số nhà / lô, đường, phường / KCN, tỉnh / thành" onChange={(event) => set("address", event.target.value)} />
             {!maintenance && <small className="field-hint">In làm nơi giao hàng khi đơn mua chọn Giao tới: Dự án. Vị trí ghim bản đồ bên dưới chỉ dùng để chấm công GPS.</small>}</label>
-          {!props.initial && props.selfPm && <label className="field"><span>PM (quản lý dự án)</span><input value={pmName} readOnly /><small className="field-hint">Dự án bạn tạo thì bạn là PM.</small></label>}
-          {!props.initial && !props.selfPm && <EmployeePicker label="PM (quản lý dự án)" source={props.employees} onPick={(option) => { set("pmEmployeeId", option?.id ?? null); setPmName(option ? `${option.code} · ${option.name}` : ""); }} />}
+          {!props.initial && <EmployeePicker label={props.selfPm ? "PM (quản lý dự án) *" : "PM (quản lý dự án)"} source={source} onPick={(option) => { set("pmEmployeeId", option?.id ?? null); setPmName(option ? `${option.code} · ${option.name}` : ""); }} />}
           {!maintenance && <>
           <label className="field"><span>Giờ chuẩn mỗi ngày</span><input type="number" min={1} max={12} step={0.5} value={draft.stdHours} onChange={(event) => set("stdHours", Number(event.target.value) || 8)} /></label>
           <label className="field"><span>Bắt đầu dự kiến *</span><input type="date" value={draft.plannedStart} onChange={(event) => set("plannedStart", event.target.value)} /></label>

@@ -1,7 +1,7 @@
 "use client";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 
-/** Kỹ sư / nhân viên kỹ thuật được tạo dự án do chính mình làm PM (hàm own_project_creator ở Supabase); người khác trả về null. */
+/** Kỹ sư / nhân viên kỹ thuật được tạo dự án (chọn PM bất kỳ) (hàm own_project_creator ở Supabase); người khác trả về null. */
 export type OwnProjectCreator = { id: string; code: string; name: string };
 export async function ownProjectCreator(): Promise<OwnProjectCreator | null> {
   const client = getSupabaseClient();
