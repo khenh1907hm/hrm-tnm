@@ -4,7 +4,7 @@ import { createMemoryProjectStore } from "../../repositories/projects/memoryProj
 import { createMemoryPurchaseStore } from "../../repositories/purchases/memoryPurchaseStore";
 import { CHAINS } from "./approval";
 import { contractIssue, missingAttachments, noContractAttachments, type ContractDraft } from "./contract";
-import { budgetIncrements, explanatoryIssue, explanatoryTotals, noAttachments } from "./explanatory";
+import { budgetChanges, explanatoryIssue, explanatoryTotals, noAttachments } from "./explanatory";
 import { cheapestByItem, materialIssue, needsSecondQuote, ordersFromQuote, quoteTotal, type MaterialQuote, type MaterialRequest } from "./materials";
 
 const clock = fixedClock("2026-11-12T09:00:00+07:00");
@@ -28,7 +28,7 @@ describe("báo cáo giải thích P-COST-05", () => {
   it("PRC_40 A–E theo mẫu và điều kiện gửi ký", async () => {
     const lines = [{ code: "175", budgetA: 12_000_000, orderedB: 8_000_000, neededC: 8_000_000 }, { code: "177", budgetA: 10_000_000, orderedB: 2_000_000, neededC: 1_000_000 }];
     expect(explanatoryTotals(lines)).toEqual({ a: 22_000_000, b: 10_000_000, c: 9_000_000, d: 19_000_000, e: -3_000_000 });
-    expect(budgetIncrements(lines)).toEqual([{ code: "175", amount: 4_000_000 }]);
+    expect(budgetChanges(lines)).toEqual([{ code: "175", budget: 16_000_000 }, { code: "177", budget: 3_000_000 }]);
     const base = { kind: "budget_change" as const, warrantyDoneOn: null, explanation: "Khách đổi thiết bị, cần tăng tủ điện", lines };
     expect(explanatoryIssue(base, true)).toBeNull();
     expect(explanatoryIssue({ ...base, lines: [] }, true)).toBe("EXP_NO_LINES");

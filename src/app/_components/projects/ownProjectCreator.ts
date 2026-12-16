@@ -30,6 +30,14 @@ export async function canPrepareContract(projectId: string): Promise<boolean | n
   return error ? false : data === true;
 }
 
+/** Được thấy số đã đặt / số dư theo mã (Admin, Giám đốc, PM, kỹ sư dự án). Null: chế độ demo / chưa đăng nhập. */
+export async function canSeeCodeBalance(projectId: string): Promise<boolean | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client.rpc("i_can_see_code_balance", { pid: projectId });
+  return error ? false : data === true;
+}
+
 /** Người đang đăng nhập có phiếu phải ký (hoặc đã ký) trong dự án không. */
 export async function signsInProject(projectId: string): Promise<boolean> {
   const client = getSupabaseClient();

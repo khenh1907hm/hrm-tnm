@@ -49,8 +49,8 @@ export function explanatoryTotals(lines: readonly ExplanatoryLine[]) {
   return lines.reduce((sum, line) => ({ a: sum.a + line.budgetA, b: sum.b + line.orderedB, c: sum.c + line.neededC, d: sum.d + lineD(line), e: sum.e + lineE(line) }), { a: 0, b: 0, c: 0, d: 0, e: 0 });
 }
 
-/** PRC-41: phần ngân sách được cộng thêm cho từng mã khi Lãnh đạo duyệt (chỉ các dòng E > 0). */
-export const budgetIncrements = (lines: readonly ExplanatoryLine[]) => lines.filter((line) => lineE(line) > 0).map((line) => ({ code: line.code, amount: lineE(line) }));
+/** PRC-41: ngân sách mới của từng mã khi Lãnh đạo duyệt = D (tăng hoặc giảm); mã không chênh lệch thì giữ nguyên. */
+export const budgetChanges = (lines: readonly ExplanatoryLine[]) => lines.filter((line) => lineE(line) !== 0).map((line) => ({ code: line.code, budget: lineD(line) }));
 
 export const explanatoryNumber = (projectCode: string, seq: number) => `GT-${projectCode}-${String(seq).padStart(2, "0")}`;
 

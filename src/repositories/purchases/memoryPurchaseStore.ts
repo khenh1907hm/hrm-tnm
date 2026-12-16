@@ -6,7 +6,7 @@ import type { PurchaseApprover, PurchaseEvent, PurchaseOrder, PurchasePayment, P
 import { buildSteps, currentStep, DEPARTMENTS, type ApprovalStep, type DepartmentMembers } from "../../modules/purchases/approval";
 import { activeSheet, budgetNumber, categoryAmounts, DEFAULT_COST_CODES, sheetIssue, type BudgetSheet } from "../../modules/purchases/budget";
 import { BUDGET_CATEGORIES } from "../../modules/projects/types";
-import { budgetIncrements, explanatoryIssue, explanatoryNumber, type ExplanatoryReport } from "../../modules/purchases/explanatory";
+import { budgetChanges, explanatoryIssue, explanatoryNumber, type ExplanatoryReport } from "../../modules/purchases/explanatory";
 import { allGroupsOrdered, materialIssue, materialNumber, orderFromGroup, ordersFromQuote, type MaterialQuote, type MaterialRequest } from "../../modules/purchases/materials";
 import { contractIssue, noContractAttachments, type ProjectContract } from "../../modules/purchases/contract";
 import { amendmentIssue, rescheduleIssue, termsFields, termsOf, type PurchaseAmendment } from "../../modules/purchases/schedule";
@@ -105,13 +105,13 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
   };
   const contractOf = (id: string) => data.contracts.find((item) => item.id === id) ?? fail("CONTRACT_NOT_FOUND");
   const editableStatus = (status: string) => status === "draft" || status === "rejected";
-  /** PRC-41: Lãnh đạo duyệt P-COST-05 → cộng E vào mã của ngân sách đang dùng, tính lại 4 khoản. */
+  /** PRC-41: Lãnh đạo duyệt P-COST-05 → đổi ngân sách mã thành D, tính lại 4 khoản. */
   const applyExplanatory = async (report: ExplanatoryReport) => {
     const sheet = activeSheet(projectSheets(report.projectId)) ?? fail("PO_NO_BUDGET");
-    for (const { code, amount } of budgetIncrements(report.lines)) {
+    for (const { code, budget } of budgetChanges(report.lines)) {
       const line = sheet.lines.find((item) => item.code === code);
-      if (line) line.budget += amount;
-      else sheet.lines.push({ code, nett: 0, budget: amount, supplier: "", contingency: 0, remark: `Tăng theo ${report.number}` });
+      if (line) line.budget = budget;
+      else sheet.lines.push({ code, nett: 0, budget, supplier: "", contingency: 0, remark: `Điều chỉnh theo ${report.number}` });
     }
     sheet.lines.sort((a, b) => a.code.localeCompare(b.code));
     if (options.projects) {

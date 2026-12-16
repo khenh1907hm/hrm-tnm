@@ -1,4 +1,5 @@
 "use client";
+import { canSeeCodeBalance } from "./ownProjectCreator";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
@@ -29,7 +30,7 @@ const dmy = (iso: string | null) => iso ? iso.slice(0, 10).split("-").reverse().
 /**
  * Báo cáo giải thích (P-COST-05) trong tab Ngân sách: khi đơn hàng vượt ngân sách của một mã, đổi mã, công việc bảo hành.
  * A, B lấy tự động từ ngân sách đang dùng; C là số cần đặt thêm (lấy từ đơn nháp bị chặn hoặc nhập tay).
- * Lãnh đạo ký xong thì mã có E > 0 được cộng thêm E vào ngân sách, đơn nháp gửi duyệt lại được.
+ * Lãnh đạo ký xong thì ngân sách mỗi mã trong báo cáo đổi thành D (tăng hoặc giảm), đơn nháp gửi duyệt lại được.
  */
 export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project; codes: readonly CostCode[]; showBudget: boolean; canEdit: boolean; setNotice: Notify; onApproved: () => void; refreshKey?: unknown }) {
   const { store, project, setNotice } = props;
@@ -74,8 +75,17 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
     return () => { active = false; };
   }, [load, setNotice, attempt, props.refreshKey]);
 
-  // Số đã đặt và số dư (B, D, E) chỉ Admin, Giám đốc; máy chủ tự điền B khi lưu
-  const money = (value: number) => (props.showBudget ? formatVnd(value) : "—");
+  // Số đã đặt và số dư (B, D, E): Admin, Giám đốc, PM, kỹ sư dự án; máy chủ tự điền B khi lưu
+  const [mayBalance, setMayBalance] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void canSeeCodeBalance(project.id).then((value) => { if (active) setMayBalance(value === true); });
+    return () => { active = false; };
+  }, [project.id]);
+  const showNumbers = props.showBudget || mayBalance;
+  const money = (value: number) => (showNumbers ? formatVnd(value) : "—");
+  // Chênh lệch âm (dư ngân sách) ghi trong ngoặc như mẫu P-COST-05
+  const diff = (value: number) => (value < 0 && showNumbers ? `(${formatVnd(-value)})` : money(value));
 
   if (!reports) return null;
   const opened = reports.find((report) => report.id === openId) ?? null;
@@ -123,7 +133,7 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
         <h2 id="exp-title">Báo cáo giải thích <small className="muted">(P-COST-05)</small></h2>
         {props.canEdit && !editing && <button type="button" className="button" disabled={busy} onClick={() => void startNew()}><FilePlus2 className="ico" size={16} aria-hidden="true" /> Lập báo cáo giải thích</button>}
       </div>
-      <p className="muted">Dùng khi đơn hàng vượt ngân sách còn lại của mã, đổi mã số hoặc công việc bảo hành. Lãnh đạo duyệt xong, ngân sách các mã có E &gt; 0 được cộng thêm E và đơn bị chặn gửi duyệt lại được.</p>
+      <p className="muted">Dùng khi đơn hàng vượt ngân sách còn lại của mã, đổi mã số hoặc công việc bảo hành. Ô C nhập số còn phải đặt thêm; không đặt nữa thì để 0 để giải ngân phần còn lại. E trong ngoặc là mã dư ngân sách. Lãnh đạo duyệt xong, ngân sách mỗi mã đổi thành D và đơn bị chặn gửi duyệt lại được.</p>
       {props.canEdit && !editing && blocked.length > 0 && (
         <div className="exp-blocked">
           <b>Đơn nháp đang vượt ngân sách còn lại của mã:</b>
@@ -152,12 +162,12 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
                     <td className="pj-num">{money(line.orderedB)}</td>
                     <td><input aria-label={`Cần đặt hàng ${line.code}`} inputMode="numeric" value={moneyInput(line.neededC)} onChange={(event) => setEditing({ ...editing, lines: editing.lines.map((item, i) => i === index ? { ...item, neededC: parseMoney(event.target.value) } : item) })} /></td>
                     <td className="pj-num">{money(lineD(line))}</td>
-                    <td className={`pj-num ${lineE(line) > 0 ? "warn-text" : ""}`}><b>{money(lineE(line))}</b></td>
+                    <td className={`pj-num ${lineE(line) > 0 ? "warn-text" : ""}`}><b>{diff(lineE(line))}</b></td>
                     <td><button type="button" className="link-button" onClick={() => setEditing({ ...editing, lines: editing.lines.filter((_, i) => i !== index) })}>Bỏ</button></td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><td>Tổng</td><td className="pj-num">{formatVnd(totals.a)}</td><td className="pj-num">{money(totals.b)}</td><td className="pj-num">{formatVnd(totals.c)}</td><td className="pj-num">{money(totals.d)}</td><td className="pj-num"><b>{money(totals.e)}</b></td><td /></tr></tfoot>
+              <tfoot><tr><td>Tổng</td><td className="pj-num">{formatVnd(totals.a)}</td><td className="pj-num">{money(totals.b)}</td><td className="pj-num">{formatVnd(totals.c)}</td><td className="pj-num">{money(totals.d)}</td><td className="pj-num"><b>{diff(totals.e)}</b></td><td /></tr></tfoot>
             </table>
           </div>
           <div className="button-row">
@@ -188,13 +198,13 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
       {reports.length > 0 && (
         <div className="table-scroll">
           <table className="pj-table">
-            <thead><tr><th>Số</th><th>Loại</th><th>Mã</th><th className="pj-num">Tăng (E)</th><th>Người lập</th><th>Trạng thái</th><th /></tr></thead>
+            <thead><tr><th>Số</th><th>Loại</th><th>Mã</th><th className="pj-num">Chênh lệch (E)</th><th>Người lập</th><th>Trạng thái</th><th /></tr></thead>
             <tbody>{reports.map((report) => (
               <tr key={report.id} className={report.id === openId ? "row-selected" : undefined}>
                 <td>{report.number}<br /><small className="muted">{dmy(report.createdAt)}</small></td>
                 <td>{EXPLANATORY_KIND_LABELS[report.kind].split(" (")[0]}</td>
                 <td>{report.lines.map((line) => line.code).join(", ")}</td>
-                <td className="pj-num">{money(Math.max(0, report.lines.reduce((sum, line) => sum + Math.max(0, lineE(line)), 0)))}</td>
+                <td className="pj-num">{diff(explanatoryTotals(report.lines).e)}</td>
                 <td>{report.createdByName || "—"}</td>
                 <td><span className={`pill ${TONE[report.status]}`}>{EXPLANATORY_STATUS_LABELS[report.status]}</span></td>
                 <td className="button-row">

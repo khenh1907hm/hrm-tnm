@@ -224,8 +224,8 @@ async function loadDocView(card: BoardCard, showBalance: boolean): Promise<DocVi
     return {
       facts: [["Số báo cáo", doc.number], ["Loại", EXPLANATORY_KIND_LABELS[doc.kind]], ["Người lập", doc.createdByName], ["Ngày hoàn thành", dmy(doc.warrantyDoneOn)], ["Hồ sơ kèm", Object.entries(ATTACHMENT_LABELS).filter(([key]) => doc.attachments[key as keyof typeof doc.attachments]).map(([, label]) => label).join("; ")], ["Giải thích", doc.explanation]],
       // Số đã đặt và số vượt (tính ra số dư) chỉ Admin, sếp thấy
-      items: doc.lines.map((line) => ({ key: line.code, title: `Mã ${line.code}`, sub: showBalance ? `Ngân sách ${formatVnd(line.budgetA)} · đã đặt ${formatVnd(line.orderedB)}` : `Ngân sách ${formatVnd(line.budgetA)}`, left: "Cần thêm", right: formatVnd(line.neededC) })),
-      totals: [["Tổng cần thêm", formatVnd(sumOf(doc.lines.map((line) => line.neededC)))]],
+      items: doc.lines.map((line) => ({ key: line.code, title: `Mã ${line.code}`, sub: showBalance ? `Ngân sách ${formatVnd(line.budgetA)} · đã đặt ${formatVnd(line.orderedB)}` : `Ngân sách ${formatVnd(line.budgetA)}`, left: "Cần đặt hàng", right: formatVnd(line.neededC) })),
+      totals: [["Tổng cần đặt hàng", formatVnd(sumOf(doc.lines.map((line) => line.neededC)))]],
     };
   }
   if (card.docType === "budget") {
