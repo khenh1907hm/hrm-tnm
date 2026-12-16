@@ -253,6 +253,11 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
         if (saved.pmEmployeeId && pmName) {
           await props.store.saveMember({ projectId: saved.id, employeeId: saved.pmEmployeeId, displayName: pmName.split(" · ")[1] ?? pmName, employeeCode: pmName.split(" · ")[0] ?? "", role: "pm", parentId: null, team: "", subcontractId: null, joinedOn: saved.plannedStart, leftOn: null });
         }
+        // Người tạo (kỹ sư / kỹ thuật) luôn là thành viên, để đủ quyền làm dự án; đã là PM hoặc đã chọn ở dưới thì thôi
+        const creator = props.selfPm;
+        if (creator && creator.id !== saved.pmEmployeeId && !members.some((member) => member.id === creator.id)) {
+          await props.store.saveMember({ projectId: saved.id, employeeId: creator.id, displayName: creator.name, employeeCode: creator.code, role: "engineer", parentId: null, team: "", subcontractId: null, joinedOn: saved.plannedStart, leftOn: null });
+        }
         // Thành viên tham gia với vai trò Kỹ sư / Chỉ huy trưởng / Công nhân; máy chủ cấp quyền mặc định (Xem, kỹ thuật có thêm Đặt mua)
         for (const member of members) {
           if (member.id === saved.pmEmployeeId) continue;
