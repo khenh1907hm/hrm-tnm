@@ -19,7 +19,7 @@ import { AsideSlotContext } from "./asideSlot";
 import { CONTRACT_STATE_UI, myAccount, projectApprovers, projectContractStates, type ContractState } from "../accountApi";
 import { OverviewTab } from "./OverviewTab";
 import { errorMessage, viewerFor, type EmployeeSource, type ProjectViewer } from "./projectShared";
-import { canPrepareContract } from "./ownProjectCreator";
+import { canPrepareContract, signsInProject } from "./ownProjectCreator";
 import { formatDateVn } from "./ProjectsPage";
 import type { ProcurementStage } from "../purchases/ProjectProcurement";
 
@@ -135,8 +135,8 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
   useEffect(() => {
     if (store.mode !== "live" || !data) return;
     let active = true;
-    void Promise.all([projectApprovers(project.id).catch(() => []), myAccount()]).then(([list, account]) => {
-      if (active) setApproverAccess({ isApprover: Boolean(data.myEmployeeId) && list.some((item) => item.employeeId === data.myEmployeeId), isDirector: Boolean(account?.isDirector) });
+    void Promise.all([projectApprovers(project.id).catch(() => []), myAccount(), signsInProject(project.id)]).then(([list, account, hasStep]) => {
+      if (active) setApproverAccess({ isApprover: hasStep || (Boolean(data.myEmployeeId) && list.some((item) => item.employeeId === data.myEmployeeId)), isDirector: Boolean(account?.isDirector) });
     });
     return () => { active = false; };
   }, [store.mode, project.id, data]);

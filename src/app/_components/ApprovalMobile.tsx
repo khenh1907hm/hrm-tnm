@@ -149,6 +149,77 @@ export function ApprovalMobile(props: { cards: readonly BoardCard[]; isDirector:
   );
 }
 
+type DocView = { facts: [string, string][]; items: { key: string; title: string; sub?: string; left?: string; right?: string }[]; totals: [string, string][] };
+
+const sumOf = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
+
+/** Nội dung các phiếu không phải đơn mua: Confirm Contract, yêu cầu vật tư, báo cáo giải thích, ngân sách. */
+async function loadDocView(card: BoardCard, showBalance: boolean): Promise<DocView | null> {
+  const store = getPurchaseStore("live");
+  if (card.docType === "material") {
+    const doc = (await store.listMaterialRequests(card.projectId)).find((item) => item.id === card.docId);
+    if (!doc) return null;
+    return {
+      facts: [["Số phiếu", doc.number], ["Người yêu cầu", doc.requesterName], ["Ngày yêu cầu", dmy(doc.requestedOn)], ["Ghi chú", doc.note]],
+      items: doc.items.map((item) => ({ key: item.id, title: item.name, sub: [item.spec, item.maker, item.note].filter(Boolean).join(" · "), left: item.neededOn ? `Cần ngày ${dmy(item.neededOn)}` : "", right: `${item.quantity.toLocaleString("vi-VN")} ${item.unit}` })),
+      totals: [],
+    };
+  }
+  if (!card.projectId) return null;
+  if (card.docType === "contract") {
+    const doc = (await store.listContracts(card.projectId)).find((item) => item.id === card.docId);
+    if (!doc) return null;
+    return {
+      facts: [["Lần", String(doc.revision)], ["Nội dung", doc.description], ["Khách hàng", doc.customerName], ["Chủ đầu tư", doc.ownerName], ["Số báo giá", doc.quoteNo], ["PO / email khách", [doc.customerDocNo, dmy(doc.customerDocDate)].filter(Boolean).join(" · ")],
+        ["Thời gian", [dmy(doc.startOn), dmy(doc.endOn)].filter(Boolean).join(" – ")], ["Thanh toán", doc.paymentTerms], ["Ghi chú", doc.note]],
+      items: [],
+      totals: [["Giá trị báo giá", formatVnd(doc.quoteValue)], ["Giá trị xác nhận", formatVnd(doc.confirmedValue)]],
+    };
+  }
+  if (card.docType === "explanatory") {
+    const doc = (await store.listExplanatory(card.projectId)).find((item) => item.id === card.docId);
+    if (!doc) return null;
+    return {
+      facts: [["Số báo cáo", doc.number], ["Người lập", doc.createdByName], ["Giải thích", doc.explanation]],
+      // Số đã đặt và số vượt (tính ra số dư) chỉ Admin, sếp thấy
+      items: doc.lines.map((line) => ({ key: line.code, title: `Mã ${line.code}`, sub: showBalance ? `Ngân sách ${formatVnd(line.budgetA)} · đã đặt ${formatVnd(line.orderedB)}` : `Ngân sách ${formatVnd(line.budgetA)}`, left: "Cần thêm", right: formatVnd(line.neededC) })),
+      totals: [["Tổng cần thêm", formatVnd(sumOf(doc.lines.map((line) => line.neededC)))]],
+    };
+  }
+  if (card.docType === "budget") {
+    const doc = (await store.listBudgetSheets(card.projectId)).find((item) => item.id === card.docId);
+    if (!doc) return null;
+    return {
+      facts: [["Số ngân sách", doc.number], ["Số báo giá", doc.quoteNo], ["Ghi chú", doc.note]],
+      items: doc.lines.map((line, index) => ({ key: `${line.code}-${index}`, title: `Mã ${line.code}`, sub: [line.supplier, line.remark].filter(Boolean).join(" · "), left: "Ngân sách", right: formatVnd(line.budget) })),
+      totals: [["Giá trị hợp đồng", formatVnd(doc.contractValue)], ["Tổng ngân sách", formatVnd(sumOf(doc.lines.map((line) => line.budget)))]],
+    };
+  }
+  return null;
+}
+
+function DocContent(props: { card: BoardCard; showBalance: boolean }) {
+  const { card, showBalance } = props;
+  const [view, setView] = useState<DocView | null | undefined>(undefined);
+  useEffect(() => {
+    let active = true;
+    void loadDocView(card, showBalance).then((value) => { if (active) setView(value); }, () => { if (active) setView(null); });
+    return () => { active = false; };
+  }, [card, showBalance]);
+  if (view === undefined) return <section className="am-box"><h3>Nội dung phiếu</h3><p className="muted">Đang tải…</p></section>;
+  if (!view) return <section className="am-box"><h3>Nội dung phiếu</h3><p className="muted">Không đọc được phiếu này.</p></section>;
+  return (
+    <section className="am-box">
+      <h3>Nội dung phiếu</h3>
+      <dl className="am-facts">{view.facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      {view.items.length > 0 && <ol className="am-items">
+        {view.items.map((item) => <li key={item.key}><b>{item.title}</b>{item.sub && <small>{item.sub}</small>}<span><small>{item.left}</small><b>{item.right}</b></span></li>)}
+      </ol>}
+      {view.totals.length > 0 && <dl className="am-facts am-totals">{view.totals.map(([label, value]) => <div key={label}><dt>{label}</dt><dd><b>{value}</b></dd></div>)}</dl>}
+    </section>
+  );
+}
+
 function ApprovalDetail(props: { card: BoardCard; projectLine: string; isDirector: boolean; onBack: () => void; onAction: (action: Action) => void; setNotice: Notify }) {
   const { card, setNotice } = props;
   const [steps, setSteps] = useState<ApprovalStep[] | null>(null);
@@ -178,7 +249,7 @@ function ApprovalDetail(props: { card: BoardCard; projectLine: string; isDirecto
         <small className="muted">{card.creatorName ? `Người lập: ${card.creatorName}` : ""}{card.updatedAt ? ` · cập nhật ${dmy(card.updatedAt)}` : ""}</small>
       </section>
 
-      {(card.docType === "purchase" || card.docType === "payment" || card.docType === "amendment") && <OrderContent card={card} />}
+      {card.docType === "purchase" || card.docType === "payment" || card.docType === "amendment" ? <OrderContent card={card} /> : <DocContent card={card} showBalance={props.isDirector} />}
 
       <section className="am-box">
         <h3>Giai đoạn ký ({card.signed}/{card.total})</h3>

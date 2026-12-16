@@ -29,3 +29,11 @@ export async function canPrepareContract(projectId: string): Promise<boolean | n
   const { data, error } = await client.rpc("contract_can_prepare", { pid: projectId });
   return error ? false : data === true;
 }
+
+/** Người đang đăng nhập có phiếu phải ký (hoặc đã ký) trong dự án không. */
+export async function signsInProject(projectId: string): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client) return false;
+  const { data } = await client.rpc("i_sign_in_project", { pid: projectId });
+  return data === true;
+}
