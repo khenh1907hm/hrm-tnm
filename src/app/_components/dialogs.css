@@ -1,5 +1,6 @@
 /* Hộp thoại thay cho popup mặc định của trình duyệt */
-.app-dialog { border: 1px solid var(--line); border-radius: 14px; padding: 20px; width: min(440px, calc(100vw - 32px)); background: var(--surface); color: inherit; box-shadow: 0 20px 50px rgb(0 0 0 / 25%); }
+/* margin auto: CSS nền của trang xóa margin nên phải đặt lại, không thì hộp dính góc trên trái */
+.app-dialog { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100dvh - 32px); border: 1px solid var(--line); border-radius: 14px; padding: 20px; width: min(440px, calc(100vw - 32px)); background: var(--surface); color: inherit; box-shadow: 0 20px 50px rgb(0 0 0 / 25%); }
 .app-dialog::backdrop { background: rgb(15 23 42 / 45%); }
 .app-dialog p { margin: 0 0 16px; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; max-height: 55vh; overflow-y: auto; }
 .app-dialog textarea { width: 100%; margin-bottom: 16px; }
