@@ -203,6 +203,8 @@ export type OrgChartEditorProps = {
   onChartChange?: (chart: OrgChart | null) => void;
   /** Chọn người cho ô PM / Chỉ huy trưởng thì đặt luôn ở Cài đặt dự án (người có quyền sửa dự án). Không có = ô đó chỉ đổi được ở Cài đặt. */
   onKeyRole?: ((role: KeyRole, option: EmployeeOption) => Promise<void>) | undefined;
+  /** Ô nhân sự chủ chốt người đang xem được đổi người. */
+  assignableRoles?: readonly KeyRole[] | undefined;
 };
 
 /**
@@ -412,7 +414,7 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
         </div>
       </section>
       {current && canEdit && (
-        <PersonModal key={current.id} person={current} header={chart.header} employees={employees} setNotice={setNotice} onKeyRole={props.onKeyRole}
+        <PersonModal key={current.id} person={current} header={chart.header} employees={employees} setNotice={setNotice} onKeyRole={current.keyRole && props.assignableRoles?.includes(current.keyRole) ? props.onKeyRole : undefined}
           onChange={(patch) => setPerson(current.id, patch)} onRemove={() => remove(current.id)} onMove={(step) => move(current.id, step)} onClose={() => setEditing(null)} />
       )}
     </div>
@@ -428,7 +430,8 @@ export function OrgChartTab(props: TabProps) {
     <div className="pj-page">
       <OrgChartEditor store={store} project={data.project} members={data.members} today={data.today} canEdit={viewer.isLead || viewer.canEditProject}
         canSetTemplate={actor.role === "admin" || hasAccess(actor, "projects.manage")} employees={employees} setNotice={setNotice} onChartChange={setChart}
-        onKeyRole={viewer.canEditProject ? async (role, option) => { await assignKeyRole(store, data.project, data.members, data.today, role, option); await props.reload(); } : undefined} />
+        assignableRoles={viewer.canEditProject ? ["pm", "commander"] : viewer.isLead ? ["commander"] : []}
+        onKeyRole={async (role, option) => { await assignKeyRole(store, data.project, data.members, data.today, role, option); await props.reload(); }} />
       <OrgPeopleExport chart={chart} employees={employees} setNotice={setNotice} />
       <section className="panel pj-section bch-bar">
         <div><b>Quyết định thành lập Ban chỉ huy công trường</b><br /><small className="muted">Theo mẫu công ty: chỉ lấy người trên sơ đồ tổ chức ở trên (kể cả chưa lưu) và thông tin dự án. Xuất Excel hoặc PDF.</small></div>
@@ -530,7 +533,7 @@ function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employe
       <section className="modal-card oc-modal" role="dialog" aria-modal="true" aria-labelledby="oc-person-title">
         <header><h2 id="oc-person-title">{person.titleEn || "Ô sơ đồ"}{person.name ? ` · ${person.name}` : ""}</h2><button type="button" className="close" aria-label="Đóng" onClick={props.onClose}>×</button></header>
         <div className="oc-modal-body">
-        {keyRole && <p className="oc-key-note">Ô này là <b>{KEY_ROLE_LABELS[keyRole]}</b> theo Cài đặt dự án (tab Settings). {props.onKeyRole ? "Chọn người khác ở đây sẽ đổi luôn trong Cài đặt." : "Chỉ PM / Admin đổi được người, ở tab Settings."}</p>}
+        {keyRole && <p className="oc-key-note">Ô này là <b>{KEY_ROLE_LABELS[keyRole]}</b> theo Cài đặt dự án (tab Settings). {props.onKeyRole ? "Chọn người khác ở đây sẽ đổi luôn trong Cài đặt." : "Chỉ PM / Admin đổi được người."}</p>}
         {(!keyRole || props.onKeyRole) && <EmployeePicker label={keyRole ? `Đổi ${KEY_ROLE_LABELS[keyRole]} (lấy tên, số điện thoại, email, ảnh từ hồ sơ)` : "Chọn nhân viên (lấy tên, số điện thoại, email, ảnh từ hồ sơ)"} source={props.employees} onPick={async (option) => {
           if (!option || assigning) return;
           if (keyRole && props.onKeyRole) {
@@ -541,7 +544,7 @@ function PersonModal(props: { person: OrgPerson; header: OrgChartHeader; employe
             return;
           }
           onChange({ employeeId: option.id, name: option.name.toUpperCase(), phone: option.phone ?? "", email: option.email ?? "", photo: null });
-          if (option.hasPhoto && props.employees?.photo) {
+          if (option.hasPhoto !== false && props.employees?.photo) {
             setLoading(true);
             void props.employees.photo(option.id).then((blob) => blob ? pickPhoto(blob) : undefined).catch(() => props.setNotice("Không tải được ảnh của nhân viên, hãy chọn ảnh thủ công.", "error")).finally(() => setLoading(false));
           }
