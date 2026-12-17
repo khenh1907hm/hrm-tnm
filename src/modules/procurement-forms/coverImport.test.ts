@@ -70,15 +70,13 @@ describe("parseCoverWorkbook (import cover file 3 sheet)", () => {
     expect(status("Mã dự án")?.status).toBe("ok");
     expect(status("Địa chỉ công trình")?.status).toBe("check");
     expect(status("Số chứng từ khách (PO / HĐ) và ngày")).toBeUndefined();
-    expect(status("File đính kèm: Báo giá có ký xác nhận hoặc PO / HĐ")).toMatchObject({ status: "manual", required: true });
+    expect(status("File đính kèm: Báo giá có ký xác nhận hoặc PO / HĐ")).toBeUndefined();
+    expect(status("Dự phòng")).toBeUndefined();
+    expect(status("Lợi nhuận báo giá")).toBeUndefined();
     expect(status("Chủ đầu tư")).toMatchObject({ status: "manual", required: false });
-    expect(status("Dự phòng")).toMatchObject({ status: "manual", required: false });
     expect(status("Số ngân sách")?.value).toBe("Pr2026-147-01");
     expect(status("Giá NCC / thầu phụ")?.status).toBe("ok");
     expect(status("Tổng BoQ")?.status).toBe("ok");
-    // Web tính lợi nhuận trên cả mã 399 (2 triệu), Excel ghi 4 triệu: phải báo để người dùng biết
-    expect(status("Lợi nhuận báo giá")).toMatchObject({ status: "check" });
-    expect(status("Lợi nhuận báo giá")?.note).toContain("4.000.000");
   });
 
   it("file chỉ có báo giá, thiếu Budget Sheet thì mã dự án và ngân sách phải nhập tay", async () => {

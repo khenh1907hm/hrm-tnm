@@ -340,7 +340,9 @@
 .ci-body p { margin: 0; }
 .ci-counts { display: flex; flex-wrap: wrap; gap: 8px; }
 .ci-form { padding: 0; }
-.ci-group h3, .ci-todo-title { font-size: 14px; margin: 4px 0 6px; }
+.ci-box { border: 1px solid var(--line, #d9dee7); border-radius: 10px; padding: 12px 14px; margin: 0; min-width: 0; }
+.ci-box > h3, .ci-box > legend, .ci-todo-title { font-size: 14px; font-weight: 600; margin: 0 0 8px; padding: 0 4px; }
+.ci-box > legend { margin: 0; }
 .ci-table td { vertical-align: top; }
 .ci-table td:first-child { white-space: nowrap; }
 .ci-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

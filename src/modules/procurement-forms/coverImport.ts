@@ -143,8 +143,6 @@ export async function parseCoverWorkbook(bytes: ArrayBuffer | Uint8Array, catalo
     const hit = find(budgetSheet, "thoi gian du an");
     if (hit) for (let col = hit.col + 1; col <= hit.col + 12; col += 1) { const date = dateOf(budgetSheet.getCell(hit.row, col).value); if (date) dates.push(date); }
   }
-  const excelProfit = numberOf(b("loi nhuan bao gia", (value) => numberOf(value) !== null, "starts"));
-  const excelPct = numberOf(b("profit (%)", (value) => typeof plain(value) === "number"));
 
   // ── BoQ chi tiết ──
   const boqName = boq ? textOf(boq.getCell("A1").value).replace(/^project\s*:?\s*/i, "").trim() : "";
@@ -194,8 +192,6 @@ export async function parseCoverWorkbook(bytes: ArrayBuffer | Uint8Array, catalo
   have("contract", "Điều khoản thanh toán", terms, false);
   add("contract", "Trường hợp (Xác nhận / Xác nhận tạm)", "check", "Xác nhận tạm", "File không ghi rõ, hệ thống để mặc định. Chọn lại ở tab Confirm Contract nếu đã xác nhận chính thức.");
   if (boqOwner) add("contract", "Chủ đầu tư", "ok", boqOwner); else add("contract", "Chủ đầu tư", "manual", "", "Ô OWNER ở BoQ trống.", false);
-  add("contract", "File đính kèm: Báo giá có ký xác nhận hoặc PO / HĐ", "manual", "", "Bắt buộc trước khi gửi ký.", true);
-  add("contract", "File đính kèm: Báo giá TNM có ký đóng dấu, Tiến độ tổng, Bản vẽ", "manual", "", "Tùy loại xác nhận; thiếu vẫn gửi ký được.", false);
 
   if (budget) {
     const totals = sheetTotals({ lines: budget.lines, offerPrice: budget.offerPrice, contractValue: budget.contractValue });
@@ -204,15 +200,9 @@ export async function parseCoverWorkbook(bytes: ArrayBuffer | Uint8Array, catalo
     const noSupplier = budget.lines.filter((line) => line.budget > 0 && !line.supplier);
     if (noSupplier.length) add("budget", "Giá NCC / thầu phụ", "check", "", `Mã chưa có giá NCC: ${noSupplier.map((line) => line.code).join(", ")}.`);
     else add("budget", "Giá NCC / thầu phụ", "ok", `${budget.lines.length} / ${budget.lines.length} mã có giá`);
-    if (budget.lines.some((line) => line.contingency > 0)) add("budget", "Dự phòng", "ok", money(budget.lines.reduce((sum, line) => sum + line.contingency, 0)));
-    else add("budget", "Dự phòng", "manual", "", "Tùy dự án; để trống nếu không để dự phòng.", false);
     add("budget", "Tỷ giá VND/USD", "ok", budget.exchangeRate.toLocaleString("vi-VN"), "Web mặc định 26.500; lấy theo file.");
     if (contract.confirmedValue && budget.contractValue && budget.contractValue !== contract.confirmedValue) add("budget", "Giá trị HĐ ở Budget Sheet", "check", money(budget.contractValue), `Khác giá trị báo giá ${money(contract.confirmedValue)}. Khi Confirm Contract được duyệt, ngân sách lấy theo Confirm Contract.`);
     else add("budget", "Giá báo khách / Giá trị HĐ", "ok", money(budget.contractValue), "Khớp báo giá. Bị khóa theo Confirm Contract sau khi duyệt.");
-    const pctText = (value: number | null) => value === null ? "—" : `${(value * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
-    const fileProfit = excelProfit;
-    if (fileProfit !== null && Math.round(fileProfit) !== Math.round(totals.quoteProfit)) add("budget", "Lợi nhuận báo giá", "check", `Web ${money(totals.quoteProfit)} (${pctText(totals.quoteProfitPct)})`, `Sheet Excel ghi ${money(fileProfit)}${excelPct !== null ? ` (${pctText(excelPct)})` : ""}. Web lấy giá báo trừ tổng giá gốc của mọi mã (kể cả #300 như 399), nên có thể thấp hơn.`);
-    else add("budget", "Lợi nhuận báo giá", "ok", `${money(totals.quoteProfit)} (${pctText(totals.quoteProfitPct)})`);
   } else add("budget", "Ngân sách theo mã", "manual", "", "Không tìm thấy mã chi phí nào trong file, lập ở tab Ngân sách.", true);
 
   if (boq) {

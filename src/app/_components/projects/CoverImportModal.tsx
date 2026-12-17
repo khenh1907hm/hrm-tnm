@@ -70,7 +70,7 @@ export function CoverImportModal(props: {
   };
 
   // Các mục này nhập ngay ở form bên dưới nên không liệt kê trong bảng
-  const inForm = new Set(["Chủ đầu tư", "Thành viên tham gia", "Vị trí GPS công trường", "Trường hợp (Xác nhận / Xác nhận tạm)"]);
+  const inForm = new Set(["Địa chỉ công trình", "Chủ đầu tư", "Thành viên tham gia", "Vị trí GPS công trường", "Trường hợp (Xác nhận / Xác nhận tạm)"]);
   const fileItems = cover ? cover.items.filter((item) => !inForm.has(item.label)) : [];
   const counts = cover ? {
     ok: fileItems.filter((item) => item.status === "ok").length,
@@ -83,7 +83,7 @@ export function CoverImportModal(props: {
     const rows = items.filter((item) => item.section === section);
     if (!rows.length) return null;
     return (
-      <div key={section} className="ci-group">
+      <div key={section} className="ci-box">
         <h3>{COVER_SECTION_LABELS[section]}</h3>
         <div className="table-scroll"><table className="pj-table ci-table"><tbody>
           {rows.map((item) => <tr key={item.label} style={{ cursor: "default" }}><td>{STATUS_PILL(item)}</td><td><b>{item.label}</b></td><td>{item.value}</td><td className="muted">{item.note}</td></tr>)}
@@ -121,19 +121,18 @@ export function CoverImportModal(props: {
               <div className="ci-counts">
                 <span className="pill ok">{counts.ok} đã có</span><span className="pill warn">{counts.check} cần kiểm tra</span><span className="pill bad">{counts.required} phải nhập tay</span><span className="pill">{counts.optional} tùy chọn</span>
               </div>
-              <div className="form-grid ci-form">
+              <div className="ci-box"><h3>Thông tin dự án</h3><div className="form-grid ci-form">
                 <label className="field"><span>Mã dự án *</span><input value={code} maxLength={40} onChange={(event) => setCode(event.target.value)} /></label>
                 <label className="field"><span>Tên dự án *</span><input value={name} maxLength={300} onChange={(event) => setName(event.target.value)} /></label>
-                <label className="field" style={{ gridColumn: "1 / -1" }}><span>Địa chỉ công trình *</span><input value={address} maxLength={300} placeholder="Số nhà / lô, đường, KCN, tỉnh / thành" onChange={(event) => setAddress(event.target.value)} /></label>
-              </div>
+                <label className="field" style={{ gridColumn: "1 / -1" }}><span>Địa chỉ công trình *</span><input value={address} maxLength={300} placeholder="Số nhà / lô, đường, KCN, tỉnh / thành" onChange={(event) => setAddress(event.target.value)} />{address && !/[\d,]/.test(address) && <small className="field-hint">Chỉ có tên tỉnh / thành, nên nhập đủ số nhà / lô, đường, KCN.</small>}</label>
+              </div></div>
               {table(fileItems)}
-              <h3 className="ci-todo-title">Nhập thêm (file không có)</h3>
-              <div className="form-grid ci-form">
+              <div className="ci-box"><h3>Nhập thêm (file không có)</h3><div className="form-grid ci-form">
                 <label className="field"><span>Chủ đầu tư</span><input value={owner} maxLength={200} onChange={(event) => setOwner(event.target.value)} /></label>
                 <label className="field"><span>Trường hợp Confirm Contract</span><select value={confirmation} onChange={(event) => setConfirmation(event.target.value as "confirmed" | "tentative")}><option value="tentative">Xác nhận tạm</option><option value="confirmed">Xác nhận</option></select></label>
                 {props.employeePicker(selfPm ? "PM (quản lý dự án) *" : "PM (quản lý dự án)", setPm)}
-              </div>
-              <fieldset className="pj-create-block">
+              </div></div>
+              <fieldset className="ci-box">
                 <legend>Thành viên tham gia dự án</legend>
                 <Fragment key={memberPicker}>{props.employeePicker("Thêm người", (person) => { if (!person) return; setMembers((list) => [...list, { ...person, role: "engineer" }]); setMemberPicker((value) => value + 1); }, new Set([...members.map((member) => member.id), ...(pm ? [pm.id] : [])]))}</Fragment>
                 {members.length > 0 && <ul className="pj-create-list">{members.map((member) => (
@@ -144,7 +143,7 @@ export function CoverImportModal(props: {
                     <button type="button" className="link-button" onClick={() => setMembers((list) => list.filter((other) => other.id !== member.id))}>Bỏ</button></li>
                 ))}</ul>}
               </fieldset>
-              <fieldset className="pj-create-block"><legend>Vị trí công trường (chấm công GPS)</legend><SiteFields draft={site} set={setSiteField} /></fieldset>
+              <fieldset className="ci-box"><legend>Vị trí công trường (chấm công GPS)</legend><SiteFields draft={site} set={setSiteField} /></fieldset>
             </>
           )}
           {done && cover && (
