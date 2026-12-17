@@ -181,7 +181,7 @@ export function ProjectsPage(props: Props) {
       {coverOpen && <CoverImportModal store={store} selfPm={selfPm}
         onClose={() => { setCoverOpen(false); void reloadAll(); }}
         onOpenProject={(saved) => { setCoverOpen(false); void reloadAll(); props.onOpen(saved.id); }}
-        pmPicker={(onPick, required) => <EmployeePicker label={required ? "PM (quản lý dự án) *" : "PM (quản lý dự án)"} source={coverPmSource} onPick={(option) => onPick(option ? { id: option.id, code: option.code, name: option.name } : null)} />} />}
+        employeePicker={(label, onPick, exclude) => <EmployeePicker label={label} source={coverPmSource} {...(exclude ? { exclude } : {})} onPick={(option) => onPick(option ? { id: option.id, code: option.code, name: option.name } : null)} />} />}
     </section>
   );
 }

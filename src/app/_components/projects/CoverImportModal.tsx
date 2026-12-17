@@ -1,13 +1,14 @@
 "use client";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { FileUp } from "lucide-react";
 import { systemClock, todayVN } from "../../../lib/clock";
 import { COVER_SECTION_LABELS, type CoverImport, type CoverItem, type CoverSection } from "../../../modules/procurement-forms/coverImport";
 import type { ProjectStore } from "../../../modules/projects/store";
-import type { Project } from "../../../modules/projects/types";
+import { ADD_MEMBER_ROLES, DEFAULT_SITE_SETTINGS, MEMBER_ROLE_LABELS, type MemberRole, type Project, type ProjectInput } from "../../../modules/projects/types";
 import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import { createFromCover, type CoverPm, type CoverStep } from "./coverCreate";
+import { SiteFields } from "./SiteFields";
 import type { OwnProjectCreator } from "./ownProjectCreator";
 import { errorMessage } from "./projectShared";
 
@@ -20,8 +21,8 @@ const STATUS_PILL = (item: CoverItem) => item.status === "ok" ? <span className=
  */
 export function CoverImportModal(props: {
   store: ProjectStore; selfPm: OwnProjectCreator | null; onClose: () => void; onOpenProject: (project: Project) => void;
-  /** Ô chọn PM (dùng lại bộ chọn nhân sự của form Tạo dự án). */
-  pmPicker: (onPick: (pm: CoverPm | null) => void, required: boolean) => ReactNode;
+  /** Ô chọn một nhân sự (dùng lại bộ chọn của form Tạo dự án). */
+  employeePicker: (label: string, onPick: (person: CoverPm | null) => void, exclude?: ReadonlySet<string>) => ReactNode;
 }) {
   const { store, selfPm } = props;
   const today = todayVN(systemClock);
@@ -32,6 +33,16 @@ export function CoverImportModal(props: {
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [pm, setPm] = useState<CoverPm | null>(null);
+  // Phần file không có: người dùng nhập ngay trong modal
+  const [owner, setOwner] = useState("");
+  const [confirmation, setConfirmation] = useState<"confirmed" | "tentative">("tentative");
+  const [members, setMembers] = useState<(CoverPm & { role: MemberRole })[]>([]);
+  const [memberPicker, setMemberPicker] = useState(0);
+  const [site, setSite] = useState<ProjectInput>(() => ({
+    code: "", name: "", customerId: null, customerName: "", site: "", address: "", pmEmployeeId: null, plannedStart: today, plannedEnd: today, actualStart: null, actualEnd: null,
+    stdHours: 8, weeklyOff: [0], status: "planning", note: "", ...DEFAULT_SITE_SETTINGS,
+  }));
+  const setSiteField = <K extends keyof ProjectInput>(key: K, value: ProjectInput[K]) => setSite((current) => ({ ...current, [key]: value }));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ project: Project; steps: CoverStep[] } | null>(null);
@@ -51,14 +62,21 @@ export function CoverImportModal(props: {
     if (!address.trim()) { setError("Nhập địa chỉ công trình (dùng làm nơi giao hàng của đơn mua cho dự án)."); return; }
     if (selfPm && !pm) { setError("Chọn PM của dự án."); return; }
     setBusy(true); setError("");
-    try { setDone(await createFromCover({ store, purchase, cover, today, code, name, address, pm, selfPm })); } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
+    if ((site.siteLat === null) !== (site.siteLng === null)) { setError("Nhập đủ cả vĩ độ và kinh độ của công trường, hoặc để trống cả hai."); setBusy(false); return; }
+    try {
+      const { siteLat, siteLng, workStart, workEnd, lunchStart, lunchEnd } = site;
+      setDone(await createFromCover({ store, purchase, cover, today, code, name, address, pm, selfPm, extras: { ownerName: owner, confirmation, site: { siteLat, siteLng, workStart, workEnd, lunchStart, lunchEnd }, members } }));
+    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
   };
 
+  // Các mục này nhập ngay ở form bên dưới nên không liệt kê trong bảng
+  const inForm = new Set(["Chủ đầu tư", "Thành viên tham gia", "Vị trí GPS công trường", "Trường hợp (Xác nhận / Xác nhận tạm)"]);
+  const fileItems = cover ? cover.items.filter((item) => !inForm.has(item.label)) : [];
   const counts = cover ? {
-    ok: cover.items.filter((item) => item.status === "ok").length,
-    check: cover.items.filter((item) => item.status === "check").length,
-    required: cover.items.filter((item) => item.status === "manual" && item.required).length,
-    optional: cover.items.filter((item) => item.status === "manual" && !item.required).length,
+    ok: fileItems.filter((item) => item.status === "ok").length,
+    check: fileItems.filter((item) => item.status === "check").length,
+    required: fileItems.filter((item) => item.status === "manual" && item.required).length,
+    optional: fileItems.filter((item) => item.status === "manual" && !item.required).length,
   } : null;
 
   const table = (items: readonly CoverItem[]) => SECTIONS.map((section) => {
@@ -74,10 +92,14 @@ export function CoverImportModal(props: {
     );
   });
 
-  // Màn hình kết quả: việc còn phải làm tay, phải nhập trước rồi tùy chọn
-  const todo = cover ? [
-    ...(pm ? [] : [{ section: "project", label: "PM của dự án", status: "manual", value: "", note: "Chọn ở Sửa dự án (hoặc tab Settings).", required: false } satisfies CoverItem]),
-    ...cover.items.filter((item) => item.status !== "ok").sort((a, b) => Number(Boolean(b.required)) - Number(Boolean(a.required)) || (a.status === "manual" ? 0 : 1) - (b.status === "manual" ? 0 : 1)),
+  // Màn hình kết quả: việc còn phải làm tay (mục nhập ở form mà để trống cũng tính), phải nhập trước rồi tùy chọn
+  const left = (label: string, note: string): CoverItem => ({ section: "project", label, status: "manual", value: "", note, required: false });
+  const todo: CoverItem[] = cover ? [
+    ...(pm ? [] : [left("PM của dự án", "Chọn ở Sửa dự án.")]),
+    ...(members.length ? [] : [left("Thành viên tham gia", "Thêm ở tab Sơ đồ & thành viên.")]),
+    ...(site.siteLat !== null ? [] : [left("Vị trí GPS công trường", "Chỉ cần khi cho chấm công GPS (Sửa dự án).")]),
+    ...(owner.trim() ? [] : [{ ...left("Chủ đầu tư", "Nhập ở tab Confirm Contract."), section: "contract" as const }]),
+    ...fileItems.filter((item) => item.status !== "ok").sort((a, b) => Number(Boolean(b.required)) - Number(Boolean(a.required)) || (a.status === "manual" ? 0 : 1) - (b.status === "manual" ? 0 : 1)),
   ] : [];
 
   return (
@@ -103,9 +125,26 @@ export function CoverImportModal(props: {
                 <label className="field"><span>Mã dự án *</span><input value={code} maxLength={40} onChange={(event) => setCode(event.target.value)} /></label>
                 <label className="field"><span>Tên dự án *</span><input value={name} maxLength={300} onChange={(event) => setName(event.target.value)} /></label>
                 <label className="field" style={{ gridColumn: "1 / -1" }}><span>Địa chỉ công trình *</span><input value={address} maxLength={300} placeholder="Số nhà / lô, đường, KCN, tỉnh / thành" onChange={(event) => setAddress(event.target.value)} /></label>
-                {props.pmPicker(setPm, Boolean(selfPm))}
               </div>
-              {table(cover.items)}
+              {table(fileItems)}
+              <h3 className="ci-todo-title">Nhập thêm (file không có)</h3>
+              <div className="form-grid ci-form">
+                <label className="field"><span>Chủ đầu tư</span><input value={owner} maxLength={200} onChange={(event) => setOwner(event.target.value)} /></label>
+                <label className="field"><span>Trường hợp Confirm Contract</span><select value={confirmation} onChange={(event) => setConfirmation(event.target.value as "confirmed" | "tentative")}><option value="tentative">Xác nhận tạm</option><option value="confirmed">Xác nhận</option></select></label>
+                {props.employeePicker(selfPm ? "PM (quản lý dự án) *" : "PM (quản lý dự án)", setPm)}
+              </div>
+              <fieldset className="pj-create-block">
+                <legend>Thành viên tham gia dự án</legend>
+                <Fragment key={memberPicker}>{props.employeePicker("Thêm người", (person) => { if (!person) return; setMembers((list) => [...list, { ...person, role: "engineer" }]); setMemberPicker((value) => value + 1); }, new Set([...members.map((member) => member.id), ...(pm ? [pm.id] : [])]))}</Fragment>
+                {members.length > 0 && <ul className="pj-create-list">{members.map((member) => (
+                  <li key={member.id}>{member.code} · {member.name}
+                    <select aria-label={`Vai trò của ${member.name}`} value={member.role} onChange={(event) => { const role = event.target.value as MemberRole; setMembers((list) => list.map((other) => other.id === member.id ? { ...other, role } : other)); }}>
+                      {ADD_MEMBER_ROLES.map((role) => <option key={role} value={role}>{MEMBER_ROLE_LABELS[role]}</option>)}
+                    </select>
+                    <button type="button" className="link-button" onClick={() => setMembers((list) => list.filter((other) => other.id !== member.id))}>Bỏ</button></li>
+                ))}</ul>}
+              </fieldset>
+              <fieldset className="pj-create-block"><legend>Vị trí công trường (chấm công GPS)</legend><SiteFields draft={site} set={setSiteField} /></fieldset>
             </>
           )}
           {done && cover && (

@@ -193,7 +193,6 @@ export async function parseCoverWorkbook(bytes: ArrayBuffer | Uint8Array, catalo
   else add("contract", "Giá trị báo giá / Giá trị hợp đồng", "manual", "", "Không đọc được SUB-TOTAL.", true);
   have("contract", "Điều khoản thanh toán", terms, false);
   add("contract", "Trường hợp (Xác nhận / Xác nhận tạm)", "check", "Xác nhận tạm", "File không ghi rõ, hệ thống để mặc định. Chọn lại ở tab Confirm Contract nếu đã xác nhận chính thức.");
-  add("contract", "Số chứng từ khách (PO / HĐ) và ngày", "manual", "", "Không có trong file. Bắt buộc nếu loại Xác nhận mà không đính kèm Báo giá có ký / PO.", true);
   if (boqOwner) add("contract", "Chủ đầu tư", "ok", boqOwner); else add("contract", "Chủ đầu tư", "manual", "", "Ô OWNER ở BoQ trống.", false);
   add("contract", "File đính kèm: Báo giá có ký xác nhận hoặc PO / HĐ", "manual", "", "Bắt buộc trước khi gửi ký.", true);
   add("contract", "File đính kèm: Báo giá TNM có ký đóng dấu, Tiến độ tổng, Bản vẽ", "manual", "", "Tùy loại xác nhận; thiếu vẫn gửi ký được.", false);

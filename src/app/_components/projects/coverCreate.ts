@@ -2,12 +2,20 @@ import { contractDraftOf } from "../../../modules/purchases/contract";
 import type { PurchaseStore } from "../../../modules/purchases/store";
 import type { CoverImport } from "../../../modules/procurement-forms/coverImport";
 import type { ProjectStore } from "../../../modules/projects/store";
-import { DEFAULT_SITE_SETTINGS, SITE_RADIUS_M, type Project, type ProjectBudget } from "../../../modules/projects/types";
+import { mapsOpenUrl } from "../../../lib/mapsLink";
+import { DEFAULT_SITE_SETTINGS, SITE_RADIUS_M, type MemberRole, type Project, type ProjectBudget } from "../../../modules/projects/types";
 import type { OwnProjectCreator } from "./ownProjectCreator";
 import { errorMessage } from "./projectShared";
 
 export type CoverStep = { label: string; ok: boolean; detail?: string | undefined };
 export type CoverPm = { id: string; code: string; name: string };
+/** Phần người dùng nhập thêm trong form của modal (những gì file không có). */
+export type CoverExtras = {
+  ownerName: string;
+  confirmation: "confirmed" | "tentative";
+  site: { siteLat: number | null; siteLng: number | null; workStart: string; workEnd: string; lunchStart: string; lunchEnd: string };
+  members: (CoverPm & { role: MemberRole })[];
+};
 
 /**
  * Tạo dự án từ cover file đã phân tích: dự án (bắt buộc, lỗi thì dừng) → Confirm Contract nháp → ngân sách nháp.
@@ -15,17 +23,18 @@ export type CoverPm = { id: string; code: string; name: string };
  */
 export async function createFromCover(input: {
   store: ProjectStore; purchase: PurchaseStore; cover: CoverImport; today: string;
-  code: string; name: string; address: string; pm: CoverPm | null; selfPm: OwnProjectCreator | null;
+  code: string; name: string; address: string; pm: CoverPm | null; selfPm: OwnProjectCreator | null; extras: CoverExtras;
 }): Promise<{ project: Project; steps: CoverStep[] }> {
-  const { store, purchase, cover, today, selfPm } = input;
+  const { store, purchase, cover, today, selfPm, extras } = input;
+  const { siteLat, siteLng } = extras.site;
   const plannedStart = cover.project.plannedStart ?? today;
   const plannedEnd = cover.project.plannedEnd && cover.project.plannedEnd >= plannedStart ? cover.project.plannedEnd : plannedStart;
   const steps: CoverStep[] = [];
 
   const project = await store.saveProject({
-    code: input.code.trim(), name: input.name.trim(), customerId: null, customerName: cover.project.customerName, site: "", address: input.address.trim(),
+    code: input.code.trim(), name: input.name.trim(), customerId: null, customerName: cover.project.customerName, site: siteLat !== null && siteLng !== null ? mapsOpenUrl({ lat: siteLat, lng: siteLng }) : "", address: input.address.trim(),
     pmEmployeeId: input.pm?.id ?? null, plannedStart, plannedEnd, actualStart: null, actualEnd: null, stdHours: 8, weeklyOff: [0], status: "planning", note: "",
-    ...DEFAULT_SITE_SETTINGS, siteRadiusM: SITE_RADIUS_M, openingWorkdays: 0, openingHours: 0, openingAsOf: null,
+    ...DEFAULT_SITE_SETTINGS, ...extras.site, siteRadiusM: SITE_RADIUS_M, openingWorkdays: 0, openingHours: 0, openingAsOf: null,
   });
   steps.push({ label: "Tạo dự án", ok: true, detail: `${project.code} · ${project.name}` });
 
@@ -54,13 +63,22 @@ export async function createFromCover(input: {
     });
   }
 
+  for (const member of extras.members) {
+    if (member.id === input.pm?.id || member.id === selfPm?.id) continue;
+    await attempt(`Thêm thành viên ${member.code}`, async () => {
+      await store.saveMember({ projectId: project.id, employeeId: member.id, displayName: member.name, employeeCode: member.code, role: member.role, parentId: null, team: "", subcontractId: null, joinedOn: plannedStart, leftOn: null });
+      return member.name;
+    });
+  }
+
   let confirmation: "confirmed" | "tentative" | null = null;
   await attempt("Confirm Contract nháp (lần 1)", async () => {
     const id = await purchase.newContract(project.id);
     const created = (await purchase.listContracts(project.id)).find((item) => item.id === id);
     if (!created) throw new Error("CONTRACT_NOT_FOUND");
-    await purchase.saveContract(id, { ...contractDraftOf(created), ...cover.contract });
-    confirmation = created.confirmation;
+    const owner = extras.ownerName.trim();
+    await purchase.saveContract(id, { ...contractDraftOf(created), ...cover.contract, confirmation: extras.confirmation, ...(owner ? { ownerName: owner.slice(0, 200) } : {}) });
+    confirmation = extras.confirmation;
     return `${Object.keys(cover.contract).length} mục đã điền`;
   });
 

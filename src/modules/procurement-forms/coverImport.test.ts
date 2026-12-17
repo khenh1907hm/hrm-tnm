@@ -69,7 +69,7 @@ describe("parseCoverWorkbook (import cover file 3 sheet)", () => {
     const status = (label: string) => items.find((item) => item.label === label);
     expect(status("Mã dự án")?.status).toBe("ok");
     expect(status("Địa chỉ công trình")?.status).toBe("check");
-    expect(status("Số chứng từ khách (PO / HĐ) và ngày")).toMatchObject({ status: "manual", required: true });
+    expect(status("Số chứng từ khách (PO / HĐ) và ngày")).toBeUndefined();
     expect(status("File đính kèm: Báo giá có ký xác nhận hoặc PO / HĐ")).toMatchObject({ status: "manual", required: true });
     expect(status("Chủ đầu tư")).toMatchObject({ status: "manual", required: false });
     expect(status("Dự phòng")).toMatchObject({ status: "manual", required: false });
@@ -108,11 +108,13 @@ describe("createFromCover (tạo dự án + Confirm Contract nháp + ngân sách
     const projects = createMemoryProjectStore({ clock, newId: () => `p${++seq}` });
     const purchase = createMemoryPurchaseStore({ clock, newId: () => `id${++seq}`, projects });
     const cover = await parseCoverWorkbook(await buildCover());
-    const { project, steps } = await createFromCover({ store: projects, purchase, cover, today: "2026-12-17", code: cover.project.code, name: cover.project.name, address: "KCN Biên Hòa 2, Đồng Nai", pm: null, selfPm: null });
+    const { project, steps } = await createFromCover({ store: projects, purchase, cover, today: "2026-12-17", code: cover.project.code, name: cover.project.name, address: "KCN Biên Hòa 2, Đồng Nai", pm: null, selfPm: null, extras: { ownerName: "Murata Vietnam", confirmation: "confirmed", site: { siteLat: 10.95, siteLng: 106.85, workStart: "08:00", workEnd: "17:00", lunchStart: "12:00", lunchEnd: "13:00" }, members: [{ id: "e1", code: "NV001", name: "Nguyễn Văn A", role: "engineer" }] } });
     expect(steps.filter((step) => !step.ok)).toEqual([]);
     expect(project).toMatchObject({ code: "Pr2026-147", name: "MURATA BIEN HOA FACTORY", customerName: "TAIKISHA VIETNAM ENGINEERING INC.", address: "KCN Biên Hòa 2, Đồng Nai", plannedStart: "2026-09-17", plannedEnd: "2026-10-17", status: "planning" });
     const [contract] = await purchase.listContracts(project.id);
-    expect(contract).toMatchObject({ status: "draft", quoteNo: "TNM Q-170926 (MURATA) R0", confirmedValue: 10_000_000, customerName: "TAIKISHA VIETNAM ENGINEERING INC." });
+    expect(project).toMatchObject({ siteLat: 10.95, siteLng: 106.85 });
+    expect(await projects.listMembers(project.id)).toMatchObject([{ employeeId: "e1", role: "engineer" }]);
+    expect(contract).toMatchObject({ status: "draft", confirmation: "confirmed", ownerName: "Murata Vietnam", quoteNo: "TNM Q-170926 (MURATA) R0", confirmedValue: 10_000_000, customerName: "TAIKISHA VIETNAM ENGINEERING INC." });
     const [sheet] = await purchase.listBudgetSheets(project.id);
     expect(sheet).toMatchObject({ number: "Pr2026-147-01", status: "draft", exchangeRate: 25_000, offerPrice: 10_000_000, contractValue: 10_000_000, confirmation: contract!.confirmation });
     expect(sheet!.lines.map((line) => [line.code, line.budget, line.supplier])).toEqual([["182", 6_000_000, "6.000.000"], ["399", 2_000_000, "2.000.000"]]);
