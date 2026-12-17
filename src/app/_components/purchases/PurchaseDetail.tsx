@@ -48,6 +48,8 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
   const [amendments, setAmendments] = useState<PurchaseAmendment[]>([]);
   /** Khoản chi đang mở khung Thực hiện chi / Từ chối (thay hộp hỏi của trình duyệt). */
   const [payDecision, setPayDecision] = useState<{ paymentId: string; mode: "pay" | "reject" } | null>(null);
+  // Bổ sung số hóa đơn sau khi đã lập đề nghị (NCC có thể xuất hóa đơn sau khi nhận tiền)
+  const [invoiceEdit, setInvoiceEdit] = useState<{ paymentId: string; no: string; date: string } | null>(null);
   /** Khu thao tác cuối khung đơn: form đang mở (đặt hàng, đề nghị thanh toán…) và thanh nút. */
   const bottomRef = useRef<HTMLDivElement>(null);
   // Mở form từ thanh nút dưới: cuộn để thấy đầu form (form nằm ngay trên thanh nút)
@@ -189,7 +191,19 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
             <tbody>{list.map((payment) => (
               <tr key={payment.id}>
                 <td>{payment.rfpNo || PAYMENT_KIND_LABELS[payment.kind]}<br /><small className="muted">{dateTime(payment.requestedAt)}{payment.note ? ` · ${payment.note}` : ""}</small></td>
-                <td>{payment.invoiceNo || "—"}{payment.invoiceDate ? <><br /><small className="muted">{dmy(payment.invoiceDate)}</small></> : null}</td>
+                <td>{invoiceEdit?.paymentId === payment.id ? (
+                  <div className="po-invoice-edit">
+                    <input aria-label="Số hóa đơn" placeholder="Số hóa đơn" value={invoiceEdit.no} onChange={(event) => setInvoiceEdit({ ...invoiceEdit, no: event.target.value })} />
+                    <input type="date" aria-label="Ngày hóa đơn" value={invoiceEdit.date} onChange={(event) => setInvoiceEdit({ ...invoiceEdit, date: event.target.value })} />
+                    <span className="button-row">
+                      <button type="button" className="button primary" onClick={() => void act(async () => { await store.setInvoice(payment.id, invoiceEdit.no, invoiceEdit.date || null); setInvoiceEdit(null); }, "Đã cập nhật hóa đơn.")}>Lưu</button>
+                      <button type="button" className="button" onClick={() => setInvoiceEdit(null)}>Hủy</button>
+                    </span>
+                  </div>
+                ) : <>
+                  {payment.invoiceNo || "—"}{payment.invoiceDate ? <><br /><small className="muted">{dmy(payment.invoiceDate)}</small></> : null}
+                  {payment.kind !== "advance" && payment.status !== "rejected" && (requestKinds.length > 0 || props.roles.isPayer || props.roles.isApprover) && <><br /><button type="button" className="link-button" onClick={() => setInvoiceEdit({ paymentId: payment.id, no: payment.invoiceNo, date: payment.invoiceDate ?? "" })}>{payment.invoiceNo ? "Sửa hóa đơn" : "Cập nhật hóa đơn"}</button></>}
+                </>}</td>
                 <td className="pj-num"><b>{formatVnd(payment.amount + payment.vatAmount)}</b>{payment.vatAmount ? <><br /><small className="muted">VAT {formatVnd(payment.vatAmount)}</small></> : null}</td>
                 <td>{payment.payee}</td>
                 <td><span className={`pill ${PAY_TONE[payment.status]}`}>{PURCHASE_PAYMENT_STATUS_LABELS[payment.status]}</span>{payment.paidAt && <><br /><small className="muted">{dateTime(payment.paidAt)}{payment.paidMethod ? ` · ${payment.paidMethod}` : ""}</small></>}{payment.decisionNote && <><br /><small className="muted">{payment.decisionNote}</small></>}</td>

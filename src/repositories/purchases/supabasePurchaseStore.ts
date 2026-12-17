@@ -190,6 +190,7 @@ export function createSupabasePurchaseStore(client: SupabaseClient): PurchaseSto
     async requestPayment(id, input) {
       await rpc("purchase_request_rfp", { p_order: id, p_kind: input.kind, p_amount: input.amount, p_vat: input.vatAmount, p_invoice_no: input.invoiceNo, p_invoice_date: input.invoiceDate, p_payee: input.payee, p_note: input.note });
     },
+    async setInvoice(paymentId, invoiceNo, invoiceDate) { await rpc("purchase_set_invoice", { p_payment: paymentId, p_invoice_no: invoiceNo, p_invoice_date: invoiceDate }); },
     async decidePayment(paymentId, approve, note) { await rpc("purchase_decide_payment", { p_payment: paymentId, p_approve: approve, p_note: note }); },
     async pay(paymentId, method, note) { await rpc("purchase_pay", { p_payment: paymentId, p_method: method, p_note: note }); },
     async receive(id, lines, note, record) {

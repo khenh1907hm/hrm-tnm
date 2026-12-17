@@ -212,6 +212,12 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
       Object.assign(payment, { status: approve ? "approved" : "rejected", approvedAt: now(), decisionNote: note.trim() });
       log(payment.orderId, `${approve ? "payment_approve" : "payment_reject"}:${payment.kind}`, `${payment.amount} đ`); return done();
     },
+    async setInvoice(paymentId, invoiceNo, invoiceDate) {
+      const payment = data.payments.find((item) => item.id === paymentId) ?? fail("PO_NOT_FOUND");
+      if (payment.kind === "advance" || payment.status === "rejected") fail("PO_BAD_PAYMENT");
+      Object.assign(payment, { invoiceNo: invoiceNo.trim(), invoiceDate });
+      log(payment.orderId, `invoice:${payment.kind}`, [payment.rfpNo, invoiceNo.trim() || "xóa số hóa đơn"].join(" · ")); return done();
+    },
     async pay(paymentId, method, note) {
       const payment = data.payments.find((item) => item.id === paymentId) ?? fail("PO_NOT_FOUND");
       if (payment.status !== "approved") fail("PO_PAYMENT_NOT_APPROVED");

@@ -41,6 +41,8 @@ export interface PurchaseStore {
   markOrdered(id: string, supplier: string, contact: string, expected: string | null, note: string): Promise<void>;
   track(id: string, note: string, expected: string | null): Promise<void>;
   requestPayment(id: string, input: PaymentRequestInput): Promise<void>;
+  /** Bổ sung / sửa số và ngày hóa đơn của một đề nghị thanh toán (kể cả sau khi đã chi: NCC có thể xuất hóa đơn sau). Không áp dụng cho tạm ứng và khoản bị từ chối. */
+  setInvoice(paymentId: string, invoiceNo: string, invoiceDate: string | null): Promise<void>;
   decidePayment(paymentId: string, approve: boolean, note: string): Promise<void>;
   pay(paymentId: string, method: string, note: string): Promise<void>;
   receive(id: string, lines: readonly ReceiveLine[], note: string, record?: ReceiptRecord): Promise<void>;

@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileSearch, Plus, ShoppingCart, Sparkles, Trash2 } from "lucide-react";
 import { formatVnd } from "../../../modules/projects/cost";
 import type { Project } from "../../../modules/projects/types";
 import { draftIssue, estimateTotal, lineTotal, paymentSplit, paymentTermsLabel, termsIssue, TNM_PAYMENT_RULE } from "../../../modules/purchases/flow";
+import { nextPurchaseRound, orderTitle } from "../../../modules/purchases/orderTitle";
 import type { PurchaseStore } from "../../../modules/purchases/store";
 import { PURCHASE_KIND_LABELS, type PurchaseDraft, type PurchaseKind, type PurchaseOrder } from "../../../modules/purchases/types";
 import { errorMessage, moneyInput, parseMoney, projectText } from "../projects/projectShared";
@@ -115,8 +116,21 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
     setDelivery(kind);
     set("deliveryAddress", deliveryAddressFor(kind, projectById(draft.projectId), draft.deliveryAddress));
   };
+  // Tên đơn tự đặt POD-<mã dự án>-<mã vật tư>-<lần mua> khi chọn dự án và mã; nếu người lập đã tự gõ tên khác thì giữ nguyên
+  const autoTitle = useRef("");
+  const applyAutoTitle = async (projectId: string | null, budgetCode: string | null) => {
+    const project = projectById(projectId);
+    if (!project || !budgetCode) return;
+    try {
+      const round = nextPurchaseRound(await props.store.listOrders({ projectId: project.id }), project.id, budgetCode, start?.id);
+      const title = orderTitle(project.code, budgetCode, round);
+      setDraft((current) => (current.title.trim() && current.title !== autoTitle.current ? current : { ...current, title }));
+      autoTitle.current = title;
+    } catch { /* không lấy được danh sách đơn: để người lập tự nhập tên */ }
+  };
   const chooseProject = (id: string | null) => {
     set("projectId", id);
+    void applyAutoTitle(id, draft.budgetCode);
     if (delivery === "project") set("deliveryAddress", deliveryAddressFor("project", projectById(id)));
   };
   // Giá cuối cùng theo báo giá (một dòng "Theo báo giá …"): chỉ hiện một ô giá, chọn VAT để tự tách giá chưa VAT
@@ -202,7 +216,7 @@ export function PurchaseFormModal(props: { store: PurchaseStore; projects: reado
             </select>{!usable.length && <small className="field-hint">Bạn chưa thuộc dự án nào đang mở.</small>}</label>
             : null}</>}
           {draft.kind === "project"
-            ? <label className="field"><span>Mã ngân sách *</span><select value={draft.budgetCode ?? ""} disabled={!projectId} onChange={(event) => set("budgetCode", event.target.value || null)}>
+            ? <label className="field"><span>Mã ngân sách *</span><select value={draft.budgetCode ?? ""} disabled={!projectId} onChange={(event) => { const code = event.target.value || null; set("budgetCode", code); void applyAutoTitle(draft.projectId, code); }}>
               <option value="">— Chọn mã chi phí —</option>
               {codeOptions.map((code) => <option key={code} value={code}>{costCodeLabel(code, codes)}</option>)}
             </select>{projectId && status?.key.startsWith(`${projectId}:`) && !budget && <small className="field-hint">Dự án chưa có ngân sách theo mã được duyệt (tab Ngân sách trong dự án).</small>}</label>
