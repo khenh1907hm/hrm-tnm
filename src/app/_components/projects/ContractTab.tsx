@@ -78,7 +78,6 @@ export function ContractTab({ store: projectStore, data, viewer, setNotice }: Ta
     const final = fileFlags ? { ...body, attachments: fileFlags } : body;
     const issue = contractIssue(final, submit);
     if (issue) throw new Error(issue);
-    if (submit && live && !fileFlags?.signedQuoteOrPo) throw new Error("CONTRACT_ATTACH_REQUIRED");
     await store.saveContract(current.id, final);
     if (submit) await store.submitContract(current.id);
   }, submit ? "Đã gửi xác nhận dự án đi ký duyệt." : "Đã lưu xác nhận dự án.");
@@ -204,7 +203,7 @@ export function ContractTab({ store: projectStore, data, viewer, setNotice }: Ta
                 <label key={key}><input type="checkbox" disabled={!editable} checked={body.attachments[key]} onChange={(event) => set({ attachments: { ...body.attachments, [key]: event.target.checked } })} /> {CONTRACT_ATTACHMENT_LABELS[key]}</label>
               ))}
             </fieldset>
-            {missing.length > 0 && <p className="warn-text">Còn thiếu hồ sơ: {missing.map((key) => CONTRACT_ATTACHMENT_LABELS[key]).join("; ")}.{missing.includes("signedQuoteOrPo") ? " Báo giá có ký là bắt buộc trước khi gửi ký." : " Vẫn gửi ký được, người ký sẽ thấy."}</p>}
+            {missing.length > 0 && <p className="warn-text">Còn thiếu hồ sơ: {missing.map((key) => CONTRACT_ATTACHMENT_LABELS[key]).join("; ")}.{" Vẫn gửi ký được, người ký sẽ thấy."}</p>}
             <label className="field"><span>Lưu ý</span><input disabled={!editable} value={body.note} onChange={(event) => set({ note: event.target.value })} /></label>
             {current.status === "approved" && <p className="muted">Đã duyệt: giá trị hợp đồng {formatVnd(current.confirmedValue)} được gợi ý khi lập ngân sách P-COST-03 (tab Ngân sách).</p>}
           </>

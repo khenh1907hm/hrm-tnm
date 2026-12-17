@@ -62,8 +62,7 @@ export function contractIssue(draft: ContractDraft, submitting: boolean): string
   if (!submitting) return null;
   if (!(draft.confirmedValue > 0)) return "CONTRACT_VALUE_REQUIRED";
   if (draft.customerName.trim().length < 2) return "CONTRACT_CUSTOMER_REQUIRED";
-  // Xác nhận chính thức phải có chứng từ của khách (PO / hợp đồng / báo giá có ký xác nhận)
-  if (draft.confirmation === "confirmed" && !draft.customerDocNo.trim() && !draft.attachments.signedQuoteOrPo) return "CONTRACT_CUSTOMER_DOC_REQUIRED";
+  // Số PO / HĐ và hồ sơ đính kèm không bắt buộc để gửi ký: thiếu thì người ký thấy cảnh báo (missingAttachments)
   return null;
 }
 
