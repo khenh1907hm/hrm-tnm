@@ -236,11 +236,11 @@ export function orderBlock(order: Partial<Pick<PurchaseOrder, "advanceRequired" 
   return payments.some((payment) => payment.kind === "advance" && payment.status === "paid") ? null : "PO_ADVANCE_NOT_PAID";
 }
 
-/** PRC-32: kiểm tra một đề nghị trước khi gửi: số tiền > 0, thuế không âm, có số hóa đơn (tạm ứng thì "tạm ứng"), tổng trước thuế không vượt giá trị đơn. */
+/** PRC-32: kiểm tra một đề nghị trước khi gửi: số tiền > 0, thuế không âm, số hóa đơn không bắt buộc (tạm ứng ghi "tạm ứng"), tổng trước thuế không vượt giá trị đơn. */
 export function paymentIssue(order: Pick<PurchaseOrder, "totalEstimate" | "totalActual"> & Partial<Pick<PurchaseOrder, "advanceRequired" | "advancePct" | "prepayRequired" | "prepayPct">>, payments: readonly (Pick<PurchasePayment, "amount" | "status"> & Partial<Pick<PurchasePayment, "kind">>)[], input: { kind: PaymentKind; amount: number; vatAmount: number; invoiceNo: string }): string | null {
   if (!(input.amount > 0) || !Number.isInteger(input.amount)) return "PO_BAD_AMOUNT";
   if (!(input.vatAmount >= 0) || !Number.isInteger(input.vatAmount)) return "PO_BAD_AMOUNT";
-  if (input.kind !== "advance" && input.invoiceNo.trim().length < 1) return "PO_INVOICE_REQUIRED";
+  // Số hóa đơn không bắt buộc: có trường hợp phải thanh toán trước thì NCC mới xuất hóa đơn
   const basis = order.totalActual ?? order.totalEstimate;
   const live = payments.filter((payment) => payment.status !== "rejected");
   if (live.reduce((sum, payment) => sum + payment.amount, 0) + input.amount > basis) return "PO_PAY_OVER";

@@ -101,7 +101,7 @@ Mỗi ca chạy trọn từ PO đã duyệt đến Hoàn tất (mục 4–6), v�
 | 3.11 | Đã đặt / đã nhận hàng nhưng **chưa thu đủ chứng từ**, lập thanh toán còn lại | A, C, F | ⛔ `PO_FINAL_TOO_EARLY` |
 | 3.12 | Tổng các khoản (trừ khoản bị từ chối) **vượt giá trị đơn** | Mọi ca | ⛔ `PO_PAY_OVER` |
 | 3.13 | Số tiền 0 / âm / số lẻ; thuế âm | Mọi ca | ⛔ `PO_BAD_AMOUNT` |
-| 3.14 | TT trước giao / thanh toán còn lại **không có số hóa đơn** | Mọi ca trừ tạm ứng | ⛔ `PO_INVOICE_REQUIRED` (tạm ứng không cần hóa đơn) |
+| 3.14 | TT trước giao / thanh toán còn lại **không có số hóa đơn** | Mọi ca | ✅ Lập được (số hóa đơn không bắt buộc, có NCC chỉ xuất hóa đơn sau khi nhận tiền) |
 | 3.15 | 👁 Số RFP `RFP-YYMM-NNNN` tăng dần, in đúng trên P-CF-03 | Mọi ca | |
 | 3.16 | 👁 Bảng tiền: đã tạm ứng / đã TT trước / đã TT sau / **còn phải trả** | Mọi ca | Còn phải trả = giá trị thực nhận − tổng đã chi |
 

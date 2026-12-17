@@ -126,10 +126,10 @@ describe("procurement phase A", () => {
     expect((await store.getOrder(order.id))?.status).toBe("ordered");
   });
 
-  it("PRC_32 a payment request needs an invoice number (except advances) and the total before tax cannot exceed the order value", () => {
+  it("PRC_32 a payment request does not need an invoice number (NCC may invoice only after payment) and the total before tax cannot exceed the order value", () => {
     const order = { totalEstimate: 40_000_000, totalActual: null };
     const paid = [{ amount: 12_000_000, status: "paid" as const }, { amount: 5_000_000, status: "rejected" as const }];
-    expect(paymentIssue(order, paid, { kind: "prepayment", amount: 10_000_000, vatAmount: 800_000, invoiceNo: "" })).toBe("PO_INVOICE_REQUIRED");
+    expect(paymentIssue(order, paid, { kind: "prepayment", amount: 10_000_000, vatAmount: 800_000, invoiceNo: "" })).toBeNull();
     expect(paymentIssue(order, paid, { kind: "advance", amount: 10_000_000, vatAmount: 0, invoiceNo: "" })).toBeNull();
     expect(paymentIssue(order, paid, { kind: "final", amount: 28_000_001, vatAmount: 0, invoiceNo: "HD9" })).toBe("PO_PAY_OVER");
     expect(paymentIssue(order, paid, { kind: "final", amount: 28_000_000, vatAmount: 2_240_000, invoiceNo: "HD9" })).toBeNull();

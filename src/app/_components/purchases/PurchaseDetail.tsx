@@ -397,7 +397,7 @@ function PaymentPanel(props: { kinds: PaymentKind[]; order: PurchaseOrder; payme
       {isAdvance
         ? <p className="field"><span>Số hóa đơn</span><small className="field-hint">Tạm ứng: ghi “tạm ứng”, hóa đơn nộp khi thanh toán.</small></p>
         : <>
-          <label className="field"><span>Số hóa đơn *</span><input value={invoiceNo} onChange={(event) => setInvoiceNo(event.target.value)} /></label>
+          <label className="field"><span>Số hóa đơn</span><input value={invoiceNo} placeholder="Để trống nếu NCC chưa xuất hóa đơn" onChange={(event) => setInvoiceNo(event.target.value)} /></label>
           <label className="field"><span>Ngày hóa đơn</span><input type="date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} /></label>
         </>}
       <label className="field"><span>Người nhận</span><input value={payee} onChange={(event) => setPayee(event.target.value)} /></label>
