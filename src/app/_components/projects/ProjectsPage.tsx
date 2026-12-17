@@ -2,7 +2,7 @@
 import { myAccount } from "../accountApi";
 import { openingHoursOf } from "../../../modules/projects/openingHours";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { FolderKanban, Plus, Search } from "lucide-react";
+import { FileUp, FolderKanban, Plus, Search } from "lucide-react";
 import { systemClock, todayVN } from "../../../lib/clock";
 import { addDays } from "../../../lib/dates";
 import { normalizeText } from "../../../lib/text";
@@ -15,6 +15,7 @@ import { isLink, mapsOpenUrl } from "../../../lib/mapsLink";
 import { CONTRACT_STATE_UI, projectContractStates, type ContractState } from "../accountApi";
 import type { Participant } from "./ProjectApproversPanel";
 import type { Notify } from "../Toast";
+import { CoverImportModal } from "./CoverImportModal";
 import { ProjectDetail } from "./ProjectDetail";
 import { onlyMyProjects, ownProjectCreator, type OwnProjectCreator } from "./ownProjectCreator";
 import { canCreateProject, defaultJoinDate, defaultLeaveDate, errorMessage, type EmployeeOption, type EmployeeSource } from "./projectShared";
@@ -42,6 +43,7 @@ export function ProjectsPage(props: Props) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<ProjectStatus | "open" | "all">("open");
   const [form, setForm] = useState<Project | "new" | null>(null);
+  const [coverOpen, setCoverOpen] = useState(false);
   // Dự án chỉ "tạo thành công" khi Confirm Contract được duyệt: xanh lá = đã duyệt, đỏ = bị từ chối, xanh dương = chờ duyệt
   const [states, setStates] = useState<Record<string, ContractState>>({});
   useEffect(() => {
@@ -104,6 +106,7 @@ export function ProjectsPage(props: Props) {
     return () => { active = false; };
   }, [manages, store.mode]);
   const mayCreate = manages || selfPm !== null;
+  const coverPmSource = useMemo<EmployeeSource>(() => props.employees ?? (selfPm ? { search: async (query: string) => (await store.orgChartPeople(query)).map((person) => ({ id: person.id, code: person.code, name: person.name, position: person.position })) } : null), [props.employees, selfPm, store]);
 
   const current = props.projectId ? projects?.find((project) => project.id === props.projectId) ?? null : null;
   if (props.projectId) {
@@ -118,7 +121,10 @@ export function ProjectsPage(props: Props) {
     <section className="pj-page">
       <div className="page-head">
         <div><h1>Dự án</h1><p>Ngày bắt đầu, kết thúc, sơ đồ nhân sự, chấm công và ngân sách của từng dự án.</p></div>
-        {mayCreate && <button type="button" className="button primary" onClick={() => setForm("new")}><Plus className="ico" size={16} aria-hidden="true" /> Tạo dự án</button>}
+        {mayCreate && <div className="button-row">
+          <button type="button" className="button" onClick={() => setCoverOpen(true)} title="Tạo dự án từ file Excel 3 sheet: báo giá, BoQ, Budget Sheet"><FileUp className="ico" size={16} aria-hidden="true" /> Import cover file</button>
+          <button type="button" className="button primary" onClick={() => setForm("new")}><Plus className="ico" size={16} aria-hidden="true" /> Tạo dự án</button>
+        </div>}
       </div>
       <div className="pj-toolbar">
         <label className="sr-only" htmlFor="pj-search">Tìm dự án</label>
@@ -172,6 +178,10 @@ export function ProjectsPage(props: Props) {
         </div>
       )}
       {form && <ProjectFormModal store={store} employees={props.employees} selfPm={form === "new" ? selfPm : null} initial={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={(saved) => { setForm(null); setNotice("Đã tạo dự án.", "success"); void reloadAll(); props.onOpen(saved.id); }} />}
+      {coverOpen && <CoverImportModal store={store} selfPm={selfPm}
+        onClose={() => { setCoverOpen(false); void reloadAll(); }}
+        onOpenProject={(saved) => { setCoverOpen(false); void reloadAll(); props.onOpen(saved.id); }}
+        pmPicker={(onPick, required) => <EmployeePicker label={required ? "PM (quản lý dự án) *" : "PM (quản lý dự án)"} source={coverPmSource} onPick={(option) => onPick(option ? { id: option.id, code: option.code, name: option.name } : null)} />} />}
     </section>
   );
 }

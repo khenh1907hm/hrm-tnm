@@ -333,3 +333,14 @@
 .pj-kind button { flex: 1; min-width: 96px; height: 34px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--muted, #5b6474); font: inherit; font-weight: 600; cursor: pointer; }
 .pj-kind button[aria-checked="true"] { background: var(--brand, #1f3a68); color: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); }
 .pj-kind button:focus-visible { outline: 2px solid var(--accent, #f5a623); outline-offset: 1px; }
+
+/* Import cover file (CoverImportModal) */
+.ci-card { max-width: 980px; }
+.ci-body { padding: 18px 20px; display: grid; gap: 12px; }
+.ci-body p { margin: 0; }
+.ci-counts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ci-form { padding: 0; }
+.ci-group h3, .ci-todo-title { font-size: 14px; margin: 4px 0 6px; }
+.ci-table td { vertical-align: top; }
+.ci-table td:first-child { white-space: nowrap; }
+.ci-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
