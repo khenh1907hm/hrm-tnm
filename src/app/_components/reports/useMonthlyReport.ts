@@ -10,12 +10,13 @@ import type { Inspection } from "../../../modules/inspections/types";
 import type { OrgChart } from "../../../modules/projects/orgChart";
 import type { ProjectStore } from "../../../modules/projects/store";
 import type { Project } from "../../../modules/projects/types";
-import { ITEM_KEYS, type ToolCheck } from "../../../modules/projects/toolCheck";
+import { type ToolCheck } from "../../../modules/projects/toolCheck";
 import { orgChartPdfBytes, signatureOf } from "../projects/OrgChartTab";
 import type { EmployeeSource } from "../projects/projectShared";
 import { downloadBytes } from "../purchases/FormExport";
 import type { Notify } from "../Toast";
-import { listInspections } from "./inspectionApi";
+import { listInspections, photoBytes } from "./inspectionApi";
+import { burnMarks } from "./PhotoMarker";
 import * as mp from "./manpowerApi";
 import * as api from "./monthlyReportApi";
 import { confirmDialog } from "../dialogs";
@@ -101,7 +102,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       if (wanted.current !== now) return;
       setLoaded({
         key: now, canEdit: canEditValue, profileSaved: profileValue.saved, saved: Boolean(saved), previous, manpower, manpowerPrev, actual, orgChart,
-        toolChecks: checks, inspections: inspections.filter((item) => item.status !== "draft" && item.checkDate.slice(0, 7) === prev).sort((a, b) => a.checkDate.localeCompare(b.checkDate)),
+        toolChecks: checks, inspections: inspections.filter((item) => item.status !== "draft" && (item.checkDate.slice(0, 7) === prev || item.checkDate.slice(0, 7) === month)).sort((a, b) => a.checkDate.localeCompare(b.checkDate)),
         inspectionMonths: inspections.map((item) => item.checkDate.slice(0, 7)),
         pmName: pm?.name ?? "",
       });
@@ -183,15 +184,25 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     if (!ready || !profile || !report || !project) return;
     setBusy("Đang chuẩn bị…");
     try {
-      const prevChecks = ready.toolChecks.filter((check) => check.date.slice(0, 7) === P);
-      const toolPaths = prevChecks.flatMap((check) => check.rows.map((row) => ITEM_KEYS.map((k) => row.photos[k]).find(Boolean) ?? "")).filter(Boolean).slice(0, 8);
-      const inspectionPaths = ready.inspections.flatMap((item) => item.items.flatMap((row) => [row.beforePhoto, row.afterPhoto])).filter((path): path is string => Boolean(path)).slice(0, 4);
+      const { buildMonthlyDeck, monthlyDeckFileName, toolPhotoItems } = await import("../../../modules/projects/monthlyDeck");
+      const toolPaths = toolPhotoItems(ready.toolChecks, month).map((item) => item.path);
+      const inspectionPaths = ready.inspections.flatMap((item) => item.items.flatMap((row) => [row.beforePhoto, row.afterPhoto])).filter((path): path is string => Boolean(path));
       const items = [
         ...paths.map((path) => ({ bucket: api.PHOTO_BUCKET, path })),
         ...toolPaths.map((path) => ({ bucket: api.TOOL_BUCKET, path })),
         ...inspectionPaths.map((path) => ({ bucket: api.INSPECTION_BUCKET, path })),
       ];
       const images = await api.loadImages(items, 1400, (done, total) => setBusy(`Đang tải ảnh ${done}/${total}…`));
+      // Ảnh lỗi công trường: vẽ lại các nét khoanh của người kiểm tra
+      for (const row of ready.inspections.flatMap((item) => item.items)) {
+        for (const [path, marks] of [[row.beforePhoto, row.beforeMarks], [row.afterPhoto, row.afterMarks]] as const) {
+          if (!path || !marks.length) continue;
+          try {
+            const burned = await burnMarks(await photoBytes(path), marks);
+            images.set(path, await api.imageFromBlob(new Blob([burned.bytes as BlobPart], { type: "image/jpeg" })));
+          } catch { /* không vẽ được: giữ ảnh gốc */ }
+        }
+      }
       setBusy("Đang vẽ sơ đồ tổ chức…");
       let orgChart = null;
       if (ready.orgChart) {
@@ -202,7 +213,6 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       }
       const [left, right] = await Promise.all([api.publicImage("/org-chart/taikisha.png"), api.publicImage("/org-chart/bsi.png")]);
       setBusy("Đang tạo file PowerPoint…");
-      const { buildMonthlyDeck, monthlyDeckFileName } = await import("../../../modules/projects/monthlyDeck");
       const bytes = await buildMonthlyDeck({
         project: { code: project.code, name: project.name, customerName: project.customerName, pmName: ready.pmName, ...projectPeriod(project) },
         profile, report, manpower: ready.manpower ? { chart: ready.manpower, actual: ready.actual } : null, orgChart,
@@ -212,7 +222,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     } catch (error) { setNotice(message(error, "Chưa xuất được PowerPoint."), "error"); } finally { setBusy(""); }
   };
 
-  const prevChecks = ready ? ready.toolChecks.filter((check) => check.date.slice(0, 7) === P) : [];
+  const prevChecks = ready ? ready.toolChecks.filter((check) => check.date.slice(0, 7) === P || check.date.slice(0, 7) === month) : [];
   const freshTools = ready ? [...new Set([...newToolsIn(ready.toolChecks, P), ...newToolsIn(ready.toolChecks, month)])] : [];
   const parts = partsDone(report, profile, Boolean(ready?.profileSaved));
   const done: Record<Part, boolean> | null = ready ? {

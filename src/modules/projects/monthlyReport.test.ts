@@ -111,7 +111,8 @@ describe("báo cáo họp tháng", () => {
       manpower: { chart, actual: { 1: 5, 2: 6 } },
       orgChart: img,
       toolChecks: [check("2026-11-04", ["A1", "B2"])],
-      inspections: [inspection],
+      // Phiếu ghi ngay trong tháng báo cáo cũng phải lên slide
+      inspections: [inspection, { checkDate: "2026-12-14", reporterName: "Sếp", items: [{ problem: "Dây điện để dưới sàn", location: "Tầng 2", beforePhoto: "i/1.jpg", afterPhoto: null }] } as unknown as Inspection],
       images: new Map(["m/plan.jpg", "m/tr.jpg", "m/site.jpg", "i/1.jpg", "p/A1.jpg"].map((path) => [path, img])),
       logos: { left: img, right: null },
       today: "2026-12-03",
@@ -121,7 +122,7 @@ describe("báo cáo họp tháng", () => {
     // bìa, I, II, III (bảng + biểu đồ chung hoặc 2 trang), IV, IV.1, IV.2, IV.3, IV.4 (bảng + ảnh), IV.5, IV.6, IV.7, V, VI, VI.2, VII
     expect(slides.length).toBeGreaterThanOrEqual(17);
     const all = (await Promise.all(slides.map((name) => zip.file(name)!.async("string")))).join("\n");
-    for (const text of ["TỔNG QUAN DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", "KẾ HOẠCH NHÂN SỰ THÁNG 12", "IV.5", "83.33%", "TIẾN ĐỘ CÔNG VIỆC THÁNG 11", "LÀM IWP THÁNG 12", "Nguyễn Gia Luân", "bắt đầu từ: 10/2026 dự kiến đến 4/2027"]) expect(all).toContain(text);
+    for (const text of ["TỔNG QUAN DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", "KẾ HOẠCH NHÂN SỰ THÁNG 12", "IV.5", "83.33%", "TIẾN ĐỘ CÔNG VIỆC THÁNG 11", "LÀM IWP THÁNG 12", "Nguyễn Gia Luân", "BÁO CÁO KIỂM TRA CÔNG TRƯỜNG", "Dây điện để dưới sàn", "bắt đầu từ: 10/2026 dự kiến đến 4/2027"]) expect(all).toContain(text);
     expect(Object.keys(zip.files).some((name) => name.startsWith("ppt/charts/"))).toBe(true);
     expect(monthlyDeckFileName("2026-12", "MEGA", "x")).toBe("20261201 - MEGA - Báo cáo họp tháng Thiên Nhật Minh (T 12)");
   });

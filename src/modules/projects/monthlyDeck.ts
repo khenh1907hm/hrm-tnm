@@ -11,7 +11,16 @@ import {
   BATTERY_TARGET, overallRatio, equipmentOn, monthNo, newToolsIn, percentText, previousMonth, rowRatio,
   type MonthlyProfile, type MonthlyReport,
 } from "./monthlyReport";
-import { ITEM_KEYS, type ToolCheck } from "./toolCheck";
+import { ITEM_KEYS, ITEM_LABEL, type ToolCheck } from "./toolCheck";
+
+/** Đo thiết bị và BGĐ kiểm tra: lấy cả tháng trước lẫn tháng báo cáo (dữ liệu ghi ngay trong tháng không bị bỏ sót). */
+export const inDeckMonths = (date: string, month: string) => date.slice(0, 7) === month || date.slice(0, 7) === previousMonth(month);
+/** Mọi ảnh đo thiết bị (mỗi thiết bị tối đa 4 ảnh theo hạng mục), tối đa 3 trang × 8 ảnh. */
+export function toolPhotoItems(checks: readonly ToolCheck[], month: string): { path: string; caption: string }[] {
+  return checks.filter((check) => inDeckMonths(check.date, month)).sort((a, b) => a.date.localeCompare(b.date))
+    .flatMap((check) => check.rows.flatMap((row) => ITEM_KEYS.flatMap((key) => row.photos[key] ? [{ path: row.photos[key]!, caption: `${row.serial || row.typeName} · ${ITEM_LABEL[key].vi}` }] : [])))
+    .slice(0, 24);
+}
 
 /** Ảnh đã tải: data URL và kích thước (để giữ tỷ lệ). */
 export type DeckImage = { data: string; width: number; height: number };
@@ -232,13 +241,12 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
       { text: "1. MỤC TIÊU: ", options: { bold: true, color: BLUE } }, { text: "BGĐ nhà thầu kiểm tra công trường.", options: { breakLine: true } },
       { text: "- Giám đốc của nhà thầu phụ phải thực hiện việc tuần tra, kiểm tra tình hình thực thi an toàn và chất lượng của nhà thầu mình tại dự án mỗi tháng 1 - 2 lần.", options: { breakLine: true } },
       { text: "- Sau đó, gửi báo cáo cho nhân viên quản lý của mình tại dự án để thực hiện khắc phục.", options: { breakLine: true } },
-      { text: "2. KẾT QUẢ THỰC HIỆN: ", options: { bold: true, color: BLUE } }, { text: done.length ? done.join(" ") : `Tháng ${pNo} chưa có báo cáo Ban Giám đốc kiểm tra.`, options: { breakLine: true } },
+      { text: "2. KẾT QUẢ THỰC HIỆN: ", options: { bold: true, color: BLUE } }, { text: done.length ? done.join(" ") : `Tháng ${pNo}-${mNo} chưa có báo cáo Ban Giám đốc kiểm tra.`, options: { breakLine: true } },
     ], { x: 0.4, y: 0.5, w: 9.2, h: 1.65 }, 10);
-    const photos = input.inspections.flatMap((item) => item.items.flatMap((row) => [row.beforePhoto, row.afterPhoto])).filter((path): path is string => Boolean(path)).slice(0, 4);
-    photosRow(s, photos, { x: 0.4, y: 2.2, w: 9.2, h: 2.65 });
     const next = report.notes.inspectionNext.trim() || `Dự kiến trong tháng ${mNo}, BGĐ công ty TNM sẽ lên kế hoạch đi kiểm soát chất lượng an toàn tại dự án và thông báo lịch trình với giám sát ${client}.`;
-    para(s, [{ text: "3. HÀNH ĐỘNG TIẾP THEO: ", options: { bold: true, color: BLUE } }, { text: next }], { x: 0.4, y: H - 0.72, w: 9.2, h: 0.55 }, 10);
+    para(s, [{ text: "3. HÀNH ĐỘNG TIẾP THEO: ", options: { bold: true, color: BLUE } }, { text: next }], { x: 0.4, y: H - 1.6, w: 9.2, h: 1.2 }, 10);
   }
+  inspectionSlides(input, slide, para, photosRow);
 
   // ── V. Tiến độ tháng trước ──
   if (!report.progress.length) para(slide(`V. TIẾN ĐỘ CÔNG VIỆC THÁNG ${pNo}`), "Chưa nhập tiến độ.", { x: 0.5, y: 0.7, w: 9, h: 0.5 }, 13, "7F7F7F");
@@ -365,12 +373,11 @@ function equipmentSlides(input: DeckInput, slide: SlideFn) {
 
 /** IV.4 Đo thiết bị điện: bảng kết quả từng thiết bị (14 dòng một trang), một trang ảnh, hành động tiếp theo. */
 function toolSlides(input: DeckInput, slide: SlideFn, para: ParaFn, photosRow: PhotosFn, ctx: { pNo: number; mNo: number; year: string; client: string }) {
-  const P = previousMonth(input.report.month);
-  const checks = input.toolChecks.filter((check) => check.date.slice(0, 7) === P).sort((a, b) => a.date.localeCompare(b.date));
+  const checks = input.toolChecks.filter((check) => inDeckMonths(check.date, input.report.month)).sort((a, b) => a.date.localeCompare(b.date));
   const rows = checks.flatMap((check) => check.rows.map((row) => ({ check, row })));
   const title = "IV.4. ĐO THIẾT BỊ ĐIỆN ĐỊNH KỲ HÀNG THÁNG";
   const intro = checks.length
-    ? `Trong tháng ${ctx.pNo}/${ctx.year}, TNM đã tiến hành đo kiểm tra ${rows.length} thiết bị điện định kỳ theo yêu cầu của ${ctx.client} tại dự án (ngày ${checks.map((check) => dm(check.date)).join(", ")}; người kiểm tra: ${[...new Set(checks.map((check) => check.checkedBy).filter(Boolean))].join(", ") || "—"}). Kết quả: ${rows.filter(({ row }) => row.result === "OK").length} đạt, ${rows.filter(({ row }) => row.result === "NG").length} không đạt.`
+    ? `Trong tháng ${[...new Set(checks.map((check) => monthNo(check.date.slice(0, 7))))].join(", ")}/${ctx.year}, TNM đã tiến hành đo kiểm tra ${rows.length} thiết bị điện định kỳ theo yêu cầu của ${ctx.client} tại dự án (ngày ${checks.map((check) => dm(check.date)).join(", ")}; người kiểm tra: ${[...new Set(checks.map((check) => check.checkedBy).filter(Boolean))].join(", ") || "—"}). Kết quả: ${rows.filter(({ row }) => row.result === "OK").length} đạt, ${rows.filter(({ row }) => row.result === "NG").length} không đạt.`
     : `Trong tháng ${ctx.pNo}/${ctx.year}, chưa có báo cáo đo kiểm tra thiết bị điện trên hệ thống.`;
   const next = input.report.notes.measureNext.trim() || `Dự kiến tháng ${ctx.mNo}/${ctx.year} TNM sẽ đo thiết bị định kỳ theo yêu cầu của giám sát ${ctx.client} tại dự án & sẽ mời ban quản lý dự án ${ctx.client} cùng tham gia, đánh giá thiết bị điện của nhà thầu TNM.`;
   const PER = 14;
@@ -389,14 +396,38 @@ function toolSlides(input: DeckInput, slide: SlideFn, para: ParaFn, photosRow: P
     ]);
     s.addTable([head, ...body], { x: 0.3, y: p === 0 ? 1.15 : 0.55, w: 9.4, colW: [0.4, 2.9, 0.8, 0.85, 1, 1.05, 0.9, 0.75, 0.75], rowH: 0.24, fontFace: FONT, fontSize: 8, border: { type: "solid", pt: 0.4, color: "808080" }, margin: 0.02 });
   }
-  // Trang ảnh: mỗi thiết bị một ảnh (ảnh Out look trước), tối đa 8
-  const picked = rows.map(({ row }) => ({ path: ITEM_KEYS.map((key) => row.photos[key]).find(Boolean) ?? "", name: row.serial || row.typeName })).filter((item) => item.path && input.images.has(item.path)).slice(0, 8);
-  const s = slide(`${title} (TT)`);
-  if (picked.length) {
-    para(s, "Dưới đây là 1 số hình ảnh, báo cáo chi tiết TNM đã gửi cho ban chỉ huy tại dự án.", { x: 0.3, y: 0.48, w: 9.4, h: 0.3 }, 10);
-    photosRow(s, picked.map((item) => item.path), { x: 0.3, y: 0.82, w: 9.4, h: 3.95 }, picked.map((item) => item.name));
+  // Trang ảnh: ảnh từng hạng mục đo của từng thiết bị, 8 ảnh một trang
+  const picked = toolPhotoItems(checks, input.report.month).filter((item) => input.images.has(item.path));
+  const shots = Math.max(1, Math.ceil(picked.length / 8));
+  for (let p = 0; p < shots; p++) {
+    const s = slide(`${title} (TT)`);
+    const part = picked.slice(p * 8, p * 8 + 8);
+    if (part.length) {
+      para(s, "Dưới đây là 1 số hình ảnh, báo cáo chi tiết TNM đã gửi cho ban chỉ huy tại dự án.", { x: 0.3, y: 0.48, w: 9.4, h: 0.3 }, 10);
+      photosRow(s, part.map((item) => item.path), { x: 0.3, y: 0.82, w: 9.4, h: 3.95 }, part.map((item) => item.caption));
+    }
+    if (p === shots - 1) para(s, [{ text: "2. HÀNH ĐỘNG TIẾP THEO: ", options: { bold: true, color: BLUE } }, { text: next }], part.length ? { x: 0.3, y: H - 0.72, w: 9.4, h: 0.55 } : { x: 0.3, y: 0.6, w: 9.4, h: 1 }, 10);
   }
-  para(s, [{ text: "2. HÀNH ĐỘNG TIẾP THEO: ", options: { bold: true, color: BLUE } }, { text: next }], picked.length ? { x: 0.3, y: H - 0.72, w: 9.4, h: 0.55 } : { x: 0.3, y: 0.6, w: 9.4, h: 1 }, 10);
+}
+
+/** IV.7 (TT): báo cáo công trường của BGĐ, mỗi vấn đề một khối (nội dung bên trái, ảnh trước / sau khi sửa bên phải), 2 khối một trang. */
+function inspectionSlides(input: DeckInput, slide: SlideFn, para: ParaFn, photosRow: PhotosFn) {
+  const rows = input.inspections.flatMap((report) => report.items.map((item) => ({ report, item })));
+  for (let at = 0; at < rows.length; at += 2) {
+    const s = slide("IV.7. BÁO CÁO KIỂM TRA CÔNG TRƯỜNG (TT)");
+    rows.slice(at, at + 2).forEach(({ report, item }, index) => {
+      const top = 0.55 + index * 2.4;
+      const info: [string, string][] = [
+        ["Ngày kiểm tra", `${dmy(report.checkDate)}${report.reporterName ? ` · ${report.reporterName}` : ""}`],
+        ["Vị trí", item.location], ["Vấn đề", item.problem], ["Biện pháp", item.countermeasure],
+        ["Hoàn thành", item.finishDate ? dmy(item.finishDate) : ""], ["Nhận xét", item.comment],
+      ];
+      para(s, info.filter(([, value]) => value?.trim()).flatMap(([label, value]) => [{ text: `${label}: `, options: { bold: true, color: BLUE } }, { text: value, options: { breakLine: true } }]), { x: 0.3, y: top, w: 3.9, h: 2.25 }, 10);
+      ([[item.beforePhoto, "Trước khi sửa"], [item.afterPhoto, "Sau khi sửa"]] as const).forEach(([path, caption], side) => {
+        if (path) photosRow(s, [path], { x: 4.35 + side * 2.75, y: top, w: 2.65, h: 2.25 }, [caption]);
+      });
+    });
+  }
 }
 
 export const monthlyDeckFileName = (month: string, projectCode: string, projectName: string) =>
