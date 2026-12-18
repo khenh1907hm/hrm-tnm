@@ -1,4 +1,5 @@
 "use client";
+import { podNameOf } from "../../../modules/purchases/orderTitle";
 import { SkeletonPage } from "../Skeleton";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -120,9 +121,13 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
       return forms.fillPaymentRequest(template!, { payment, order, project: base.project, budgetNumber: base.budgetNumber, history, steps: payment.usesChain ? await store.listSteps("payment", payment.id) : [] });
     }} />
   );
+  const podFileName = async () => {
+    const [{ project }, orders] = await Promise.all([orderFormInput(), order.projectId ? store.listOrders({ projectId: order.projectId }) : Promise.resolve([])]);
+    return podNameOf(order, project.code, orders);
+  };
   const PAY_KIND: Partial<Record<PathKey, PaymentKind>> = { advance: "advance", advance_pay: "advance", prepayment: "prepayment", prepayment_pay: "prepayment", final: "final", final_pay: "final" };
   const stepForms = (key: PathKey) => {
-    if (key === "draft" || key === "submitted" || key === "approved") return <span className="po-form-item">Đơn nháp <FormExportButtons code="P-CC-07" fileBase={`${order.code} ${order.title}`} setNotice={setNotice} build={async (forms, template) => forms.fillPurchaseDraft(template!, await orderFormInput())} /></span>;
+    if (key === "draft" || key === "submitted" || key === "approved") return <span className="po-form-item">Đơn nháp <FormExportButtons code="P-CC-07" fileBase={`${order.code} ${order.title}`} fileName={podFileName} setNotice={setNotice} build={async (forms, template) => forms.fillPurchaseDraft(template!, await orderFormInput())} /></span>;
     if (key === "po" && order.poNo) return <span className="po-form-item">PO <FormExportButtons code="P-CC-08" fileBase={`${order.poNo} ${order.supplier}`} setNotice={setNotice} build={async (forms, template) => forms.fillPurchaseOrder(template!, await orderFormInput())} />
       {store.mode === "live" && <PoBundleButton fileBase={`${order.poNo} ${order.supplier}`} orderId={order.id} setNotice={setNotice} build={async (forms, template) => forms.fillPurchaseOrder(template, await orderFormInput())} />}</span>;
     const kind = PAY_KIND[key];

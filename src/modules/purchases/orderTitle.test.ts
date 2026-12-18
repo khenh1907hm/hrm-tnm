@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextPurchaseRound, orderTitle } from "./orderTitle";
+import { nextPurchaseRound, orderTitle, podNameOf } from "./orderTitle";
 
 describe("tên đơn hàng nháp POD-<mã dự án>-<mã vật tư>-<lần mua>", () => {
   const orders = [
@@ -17,5 +17,18 @@ describe("tên đơn hàng nháp POD-<mã dự án>-<mã vật tư>-<lần mua>"
   it("ghép tên, lần mua 2 chữ số", () => {
     expect(orderTitle("Pr2026-147", "182", 1)).toBe("POD-Pr2026-147-182-01");
     expect(orderTitle(" DA-1 ", "177", 12)).toBe("POD-DA-1-177-12");
+  });
+});
+
+const order = (id: string, createdAt: string, title = "YCVT-X-001 · cảm biến", budgetCode: string | null = "182") => ({ id, projectId: "p1", budgetCode, title, createdAt });
+
+describe("podNameOf", () => {
+  it("đặt tên POD-<mã dự án>-<mã vật tư>-<lần đặt> cho đơn mang tên phiếu vật tư", () => {
+    const orders = [order("a", "2026-12-01"), order("b", "2026-12-02")];
+    expect(podNameOf(orders[1]!, "Pr2026-149", orders)).toBe("POD-Pr2026-149-182-02");
+  });
+  it("giữ tên đã là POD; chưa có mã vật tư thì chưa đặt được", () => {
+    expect(podNameOf(order("a", "2026-12-01", "POD-Pr2026-149-182-001"), "Pr2026-149", [])).toBe("POD-Pr2026-149-182-001");
+    expect(podNameOf(order("a", "2026-12-01", "Mua hàng", null), "Pr2026-149", [])).toBeNull();
   });
 });

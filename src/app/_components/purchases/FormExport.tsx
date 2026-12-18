@@ -91,7 +91,7 @@ const safeName = (text: string) => text.normalize("NFC").replace(/[\\/:*?"<>|]+/
  * Hai nút "Excel <tên biểu mẫu>" và "PDF": điền dữ liệu đang xem vào đúng mẫu công ty rồi tải về.
  * PDF chuyển từ chính file Excel đó trên máy chủ (cần máy chuyển PDF đã cài; chưa có thì báo rõ).
  */
-export function FormExportButtons(props: { code: FormCode; fileBase: string; build: (forms: FormsModule, template: ArrayBuffer | null) => Promise<Uint8Array>; setNotice: Notify; compact?: boolean; attachments?: (() => Promise<{ api: AttachmentApi; items: Attachment[] }>) | undefined }) {
+export function FormExportButtons(props: { code: FormCode; fileBase: string; build: (forms: FormsModule, template: ArrayBuffer | null) => Promise<Uint8Array>; setNotice: Notify; compact?: boolean; attachments?: (() => Promise<{ api: AttachmentApi; items: Attachment[] }>) | undefined; fileName?: (() => Promise<string | null>) | undefined }) {
   const [busy, setBusy] = useState<"xlsx" | "pdf" | "print" | null>(null);
   const run = async (format: "xlsx" | "pdf" | "print") => {
     setBusy(format);
@@ -99,7 +99,9 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
       const [forms, template] = await Promise.all([import("../../../modules/procurement-forms/forms"), loadTemplate(props.code)]);
       const bytes = await withSigns(forms, format === "print", () => props.build(forms, template));
       // Tên file theo tên biểu mẫu (vd "Phiếu yêu cầu vật tư YCVT-PR-2612-002.xlsx"), không dùng mã P-COST-08
-      const name = safeName(`${FORM_TITLES[props.code]} ${props.fileBase}${format === "print" ? " (bản in)" : ""}`);
+      // fileName đặt cả tên file (vd POD-<mã dự án>-<mã vật tư>-<lần đặt>); không có thì "<tên biểu mẫu> <mã phiếu>"
+      const custom = await props.fileName?.();
+      const name = safeName(`${custom || `${FORM_TITLES[props.code]} ${props.fileBase}`}${format === "print" ? " (bản in)" : ""}`);
       if (format === "xlsx") downloadBytes(bytes, `${name}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       else {
         const { convertXlsxToPdf } = await import("../profileExport");
