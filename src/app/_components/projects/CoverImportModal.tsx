@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { FileUp } from "lucide-react";
 import { systemClock, todayVN } from "../../../lib/clock";
@@ -8,6 +8,9 @@ import type { ProjectStore } from "../../../modules/projects/store";
 import { ADD_MEMBER_ROLES, DEFAULT_SITE_SETTINGS, MEMBER_ROLE_LABELS, type MemberRole, type Project, type ProjectInput } from "../../../modules/projects/types";
 import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import { createFromCover, type CoverPm, type CoverStep } from "./coverCreate";
+import { SubmitForSigning } from "./SubmitForSigning";
+import type { Notify } from "../Toast";
+import { projectCodeKey } from "../../../modules/projects/rules";
 import { SiteFields } from "./SiteFields";
 import type { OwnProjectCreator } from "./ownProjectCreator";
 import { errorMessage } from "./projectShared";
@@ -20,7 +23,7 @@ const STATUS_PILL = (item: CoverItem) => item.status === "ok" ? <span className=
  * → tạo dự án + Confirm Contract nháp + ngân sách nháp. Các nút "Nhập từ Excel" riêng của từng tab vẫn giữ nguyên.
  */
 export function CoverImportModal(props: {
-  store: ProjectStore; selfPm: OwnProjectCreator | null; onClose: () => void; onOpenProject: (project: Project) => void;
+  store: ProjectStore; selfPm: OwnProjectCreator | null; setNotice: Notify; onClose: () => void; onOpenProject: (project: Project) => void;
   /** Ô chọn một nhân sự (dùng lại bộ chọn của form Tạo dự án). */
   employeePicker: (label: string, onPick: (person: CoverPm | null) => void, exclude?: ReadonlySet<string>) => ReactNode;
 }) {
@@ -47,6 +50,15 @@ export function CoverImportModal(props: {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ project: Project; steps: CoverStep[] } | null>(null);
 
+  // Báo trùng mã ngay khi đọc file / gõ mã (máy chủ vẫn chặn lần cuối, kể cả dự án người này không nhìn thấy)
+  const [taken, setTaken] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    void store.listProjects().then((list) => { if (active) setTaken(list.map((project) => projectCodeKey(project.code))); }, () => undefined);
+    return () => { active = false; };
+  }, [store]);
+  const duplicate = Boolean(code.trim()) && taken.includes(projectCodeKey(code));
+
   const read = async (file: File) => {
     setBusy(true); setError("");
     try {
@@ -59,6 +71,7 @@ export function CoverImportModal(props: {
   const create = async () => {
     if (!cover) return;
     if (!code.trim() || !name.trim()) { setError("Nhập mã và tên dự án."); return; }
+    if (duplicate) { setError("Mã dự án đã tồn tại."); return; }
     if (!address.trim()) { setError("Nhập địa chỉ công trình (dùng làm nơi giao hàng của đơn mua cho dự án)."); return; }
     if (selfPm && !pm) { setError("Chọn PM của dự án."); return; }
     setBusy(true); setError("");
@@ -122,7 +135,7 @@ export function CoverImportModal(props: {
                 <span className="pill ok">{counts.ok} đã có</span><span className="pill warn">{counts.check} cần kiểm tra</span><span className="pill bad">{counts.required} phải nhập tay</span><span className="pill">{counts.optional} tùy chọn</span>
               </div>
               <div className="ci-box"><h3>Thông tin dự án</h3><div className="form-grid ci-form">
-                <label className="field"><span>Mã dự án *</span><input value={code} maxLength={40} onChange={(event) => setCode(event.target.value)} /></label>
+                <label className="field"><span>Mã dự án *</span><input value={code} maxLength={40} aria-invalid={duplicate} onChange={(event) => setCode(event.target.value)} />{duplicate && <small className="form-error" role="alert">Mã dự án đã tồn tại.</small>}</label>
                 <label className="field"><span>Tên dự án *</span><input value={name} maxLength={300} onChange={(event) => setName(event.target.value)} /></label>
                 <label className="field" style={{ gridColumn: "1 / -1" }}><span>Địa chỉ công trình *</span><input value={address} maxLength={300} placeholder="Số nhà / lô, đường, KCN, tỉnh / thành" onChange={(event) => setAddress(event.target.value)} />{address && !/[\d,]/.test(address) && <small className="field-hint">Chỉ có tên tỉnh / thành, nên nhập đủ số nhà / lô, đường, KCN.</small>}</label>
               </div></div>
@@ -148,7 +161,8 @@ export function CoverImportModal(props: {
           )}
           {done && cover && (
             <>
-              <p><b>Đã tạo dự án {done.project.code}.</b> Dự án đang ở trạng thái Lập kế hoạch, Confirm Contract và ngân sách là bản nháp chưa gửi ký.</p>
+              <p><b>Đã tạo dự án {done.project.code}.</b> Kiểm tra rồi gửi ký từng việc bên dưới (mở dự án cũng gửi được).</p>
+              <SubmitForSigning store={store} projectId={done.project.id} canContract canBudget setNotice={props.setNotice} always />
               <ul className="ci-steps">{done.steps.map((step) => <li key={step.label}><span className={`pill ${step.ok ? "ok" : "bad"}`}>{step.ok ? "Xong" : "Lỗi"}</span> {step.label}{step.detail ? <small className="muted"> · {step.detail}</small> : null}</li>)}</ul>
               <h3 className="ci-todo-title">Còn phải làm tay ({todo.length})</h3>
               {table(todo)}
@@ -160,7 +174,7 @@ export function CoverImportModal(props: {
           {done
             ? <><button type="button" className="button" onClick={props.onClose}>Đóng</button><button type="button" className="button primary" onClick={() => props.onOpenProject(done.project)}>Mở dự án</button></>
             : <><button type="button" className="button" disabled={busy} onClick={props.onClose}>Hủy</button>
-              {cover && <><button type="button" className="button" disabled={busy} onClick={() => { setCover(null); setError(""); }}>Chọn file khác</button><button type="button" className="button primary" disabled={busy} onClick={() => void create()}>{busy ? "Đang tạo…" : "Tạo dự án"}</button></>}</>}
+              {cover && <><button type="button" className="button" disabled={busy} onClick={() => { setCover(null); setError(""); }}>Chọn file khác</button><button type="button" className="button primary" disabled={busy || duplicate} onClick={() => void create()}>{busy ? "Đang tạo…" : "Tạo dự án"}</button></>}</>}
         </footer>
       </section>
     </div>

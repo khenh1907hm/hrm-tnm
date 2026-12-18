@@ -178,7 +178,7 @@ export function ProjectsPage(props: Props) {
         </div>
       )}
       {form && <ProjectFormModal store={store} employees={props.employees} selfPm={form === "new" ? selfPm : null} initial={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={(saved) => { setForm(null); setNotice("Đã tạo dự án.", "success"); void reloadAll(); props.onOpen(saved.id); }} />}
-      {coverOpen && <CoverImportModal store={store} selfPm={selfPm}
+      {coverOpen && <CoverImportModal store={store} selfPm={selfPm} setNotice={setNotice}
         onClose={() => { setCoverOpen(false); void reloadAll(); }}
         onOpenProject={(saved) => { setCoverOpen(false); void reloadAll(); props.onOpen(saved.id); }}
         employeePicker={(label, onPick, exclude) => <EmployeePicker label={label} source={coverPmSource} {...(exclude ? { exclude } : {})} onPick={(option) => onPick(option ? { id: option.id, code: option.code, name: option.name } : null)} />} />}

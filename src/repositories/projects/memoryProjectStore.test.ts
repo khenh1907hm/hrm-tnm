@@ -64,6 +64,7 @@ describe("memory project store", () => {
     await store.saveMember({ projectId: project.id, employeeId: "e2", displayName: "B", employeeCode: "TNM002", role: "worker", parentId: leader.id, team: "Tổ 1", subcontractId: null, joinedOn: "2026-10-01", leftOn: null });
     await expect(store.removeMember(leader.id)).rejects.toThrow("TREE_HAS_CHILDREN");
     await expect(store.saveProject({ ...projectInput, code: " da-2026-001 " })).rejects.toThrow("PROJECT_CODE_DUPLICATE");
+    await expect(store.saveProject({ ...projectInput, code: "DA2026 001" })).rejects.toThrow("PROJECT_CODE_DUPLICATE");
   });
 });
 

@@ -17,6 +17,7 @@ import type { Notify } from "../Toast";
 import { ApprovalTreePanel } from "./ApprovalTreePanel";
 import { AsideSlotContext } from "./asideSlot";
 import { CONTRACT_STATE_UI, myAccount, projectApprovers, projectContractStates, type ContractState } from "../accountApi";
+import { SubmitForSigning } from "./SubmitForSigning";
 import { OverviewTab } from "./OverviewTab";
 import { errorMessage, viewerFor, type EmployeeSource, type ProjectViewer } from "./projectShared";
 import { canPrepareContract, isProjectEngineer, signsInProject } from "./ownProjectCreator";
@@ -229,6 +230,9 @@ Gõ lại mã dự án để xác nhận:`);
         {stateUi.tone === "bad" ? "Confirm Contract bị từ chối: sửa lại ở tab Confirm Contract rồi gửi ký lại. Dự án chưa được tạo thành công." : "Dự án đang chờ: chỉ được tạo thành công khi Confirm Contract được duyệt (tab Confirm Contract, cần đính kèm Báo giá có ký)."}
         {tab !== "contract" && <button type="button" className="link-button" onClick={() => setTab("contract")}>Mở Confirm Contract</button>}
       </div>}
+      {/* Mở dự án là gửi ký được ngay; ở tab Confirm Contract / Ngân sách đã có nút riêng */}
+      {!isMaintenance && viewer && tab !== "contract" && tab !== "budget" && <SubmitForSigning store={store} projectId={project.id} setNotice={setNotice} onOpen={setTab} onSent={() => void reload()}
+        canContract={viewer.isLead || viewer.canEditProject || preparesContract} canBudget={viewer.isLead || viewer.canEditProject} />}
       <div className="pj-tabs" role="tablist" aria-label="Mục của dự án">
         {visibleTabs.map(([key, label, form]) => <button key={key} type="button" role="tab" aria-selected={tab === key || (key === "reports" && REPORT_TABS.has(tab)) || (key === "materials" && PROCUREMENT.has(tab))} aria-label={label} title={form ? `${label} · ${form}` : undefined} onClick={() => setTab(key === "materials" && PROCUREMENT.has(tab) ? tab : key)}>{label}</button>)}
       </div>

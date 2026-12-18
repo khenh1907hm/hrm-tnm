@@ -1,3 +1,4 @@
+import { projectCodeKey } from "../../modules/projects/rules";
 import type { OrgChart } from "../../modules/projects/orgChart";
 import type { DailyReport } from "../../modules/projects/dailyReport";
 import { todayVN, systemClock, type Clock } from "../../lib/clock";
@@ -209,7 +210,7 @@ export function createMemoryProjectStore(options: { initial?: ProjectData; persi
     },
     async saveProject(input) {
       const code = input.code.trim().toLowerCase();
-      if (data.projects.some((project) => project.id !== input.id && project.code.trim().toLowerCase() === code)) fail("PROJECT_CODE_DUPLICATE");
+      if (data.projects.some((project) => project.id !== input.id && projectCodeKey(project.code) === projectCodeKey(code))) fail("PROJECT_CODE_DUPLICATE");
       const previous = data.projects.find((project) => project.id === input.id);
       // Form Sửa dự án không gửi số công nhập trước thì giữ số cũ
       const saved: Project = { openingWorkdays: previous?.openingWorkdays, openingHours: previous?.openingHours, openingAsOf: previous?.openingAsOf, ...input, id: input.id ?? newId(), updatedAt: now() } as Project;
