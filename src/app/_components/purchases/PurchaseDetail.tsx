@@ -493,11 +493,11 @@ function ReceivePanel(props: { order: PurchaseOrder; setNotice: Notify; onCancel
       <label className="field"><span>Ghi chú biên bản nhận hàng</span><input value={note} placeholder="vd: Nhận tại công trường, người nhận: …" onChange={(event) => setNote(event.target.value)} /></label>
       <small className="muted">Số đạt không được lớn hơn số nhận. Tiền thực nhận = số đạt × đơn giá. Nhận nhiều đợt thì lưu lại nhiều lần.</small>
       <div className="po-inline">
-        <label className="field"><span>Số biên bản giao nhận{needsRecord ? " *" : ""}</span><input value={recordNo} placeholder="vd: BBGN-0012" onChange={(event) => setRecordNo(event.target.value)} /></label>
+        <label className="field"><span>Số biên bản giao nhận (nếu có)</span><input value={recordNo} placeholder="vd: BBGN-0012" onChange={(event) => setRecordNo(event.target.value)} /></label>
         <label className="po-term"><input type="checkbox" checked={signedByBoth} onChange={(event) => setSignedByBoth(event.target.checked)} /><span><b>Biên bản đã có chữ ký của cả hai bên</b><small>Rủi ro hàng hóa chỉ chuyển sang bên mua khi có xác nhận bằng văn bản của cả hai bên (điều khoản PO).</small></span></label>
       </div>
       <ProofFiles orderId={props.order.id} kind="delivery" label="Bằng chứng nhận hàng: biên bản giao nhận, ảnh hàng nhận" setNotice={props.setNotice} onCount={setProofs} />
-      <div className="button-row"><button type="button" className="button" onClick={props.onCancel}>Hủy</button><button type="button" className="button primary" disabled={!proofs || (needsRecord && (!recordNo.trim() || !signedByBoth))} title={proofs ? undefined : "Cần ít nhất một tệp bằng chứng"} onClick={() => void props.onSubmit(lines, note, { recordNo, signedByBoth })}>Lưu kết quả nhận hàng</button></div>
+      <div className="button-row"><button type="button" className="button" onClick={props.onCancel}>Hủy</button><button type="button" className="button primary" disabled={!proofs || (needsRecord && !signedByBoth)} title={proofs ? undefined : "Cần ít nhất một tệp bằng chứng"} onClick={() => void props.onSubmit(lines, note, { recordNo, signedByBoth })}>Lưu kết quả nhận hàng</button></div>
     </div>
   );
 }

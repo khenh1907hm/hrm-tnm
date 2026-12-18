@@ -248,8 +248,8 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
       const order = orderOf(id); expect(order, "ordered", "received");
       if (order.stockedAt) fail("PO_ALREADY_STOCKED");
       const blocked = receiveBlock(order, data.payments.filter((payment) => payment.orderId === id)); if (blocked) fail(blocked);
-      // PRC-35: đơn dự án cần biên bản giao nhận có chữ ký hai bên
-      if (order.usesChain && (!record || !record.recordNo.trim() || !record.signedByBoth)) fail("PO_RECEIPT_RECORD_REQUIRED");
+      // PRC-35: đơn dự án cần biên bản giao nhận có chữ ký hai bên (số biên bản không bắt buộc)
+      if (order.usesChain && !record?.signedByBoth) fail("PO_RECEIPT_RECORD_REQUIRED");
       if (record?.recordNo.trim()) order.receiptRecordNo = record.recordNo.trim();
       order.items = order.items.map((item) => {
         const line = lines.find((entry) => entry.id === item.id);

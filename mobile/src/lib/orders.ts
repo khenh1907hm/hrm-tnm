@@ -31,7 +31,7 @@ const KNOWN: Record<string, string> = {
   PO_NO_ITEMS: "Đơn chưa có món hàng nào.", PO_BUDGET_CODE_REQUIRED: "Chọn mã ngân sách.", PO_NO_BUDGET: "Dự án chưa có ngân sách được duyệt.",
   PO_OVER_BUDGET: "Đơn vượt ngân sách còn lại của mã này. Giảm số lượng / đơn giá hoặc chọn mã khác.", PO_SUPPLIER_REQUIRED: "Nhập nhà cung cấp.",
   PO_ATTACH_REQUIRED: "Đính kèm báo giá (ảnh hoặc PDF).", "row-level security": "Bạn không được đặt mua cho nơi này.",
-  PO_RECEIPT_RECORD_REQUIRED: "Nhập số biên bản giao nhận và xác nhận hai bên đã ký.", PO_NOT_FOUND: "Không tìm thấy đơn hàng.",
+  PO_RECEIPT_RECORD_REQUIRED: "Xác nhận biên bản giao nhận đã có chữ ký của cả hai bên.", PO_NOT_FOUND: "Không tìm thấy đơn hàng.",
 };
 const fail = (error: { message: string } | null) => {
   if (!error) return;

@@ -215,6 +215,9 @@ describe("procurement phase A", () => {
     const lines = [{ id: item.id, receivedQty: 1, acceptedQty: 1, note: "" }];
     await expect(store.receive(order.id, lines, "")).rejects.toThrow("PO_RECEIPT_RECORD_REQUIRED");
     await expect(store.receive(order.id, lines, "", { recordNo: "BBGN-7", signedByBoth: false })).rejects.toThrow("PO_RECEIPT_RECORD_REQUIRED");
+    // Số biên bản không bắt buộc
+    await store.receive(order.id, lines, "", { recordNo: "", signedByBoth: true });
+    expect(await store.getOrder(order.id)).toMatchObject({ status: "received", receiptRecordNo: "" });
     await store.receive(order.id, lines, "", { recordNo: "BBGN-7", signedByBoth: true });
     expect(await store.getOrder(order.id)).toMatchObject({ status: "received", receiptRecordNo: "BBGN-7" });
   });

@@ -148,7 +148,7 @@ function ReceiveForm({ order, run }: { order: TaskOrder; run: Run }) {
   const [proofs, setProofs] = useState(0);
   const submit = () => {
     if (!proofs) { toast("Chụp hoặc tải lên ít nhất một ảnh biên bản giao nhận / hàng nhận trước.", "err"); return; }
-    if (order.usesChain && (!recordNo.trim() || !signed)) { toast("Nhập số biên bản giao nhận và tick hai bên đã ký.", "err"); return; }
+    if (order.usesChain && !signed) { toast("Tick xác nhận biên bản giao nhận đã có chữ ký hai bên.", "err"); return; }
     const lines = order.items.map((i) => ({ id: i.id, qty: qty[i.id]?.got ?? 0, accepted: Math.min(qty[i.id]?.ok ?? 0, qty[i.id]?.got ?? 0) }));
     const off = order.items.filter((i, index) => lines[index]!.accepted !== i.quantity).length;
     run({
@@ -169,7 +169,7 @@ function ReceiveForm({ order, run }: { order: TaskOrder; run: Run }) {
           </View>
         </View>
       ))}
-      <TextField label={`Số biên bản giao nhận${order.usesChain ? " (bắt buộc)" : ""}`} value={recordNo} onChange={setRecordNo} placeholder="vd: BBGN-01" />
+      <TextField label="Số biên bản giao nhận (nếu có)" value={recordNo} onChange={setRecordNo} placeholder="vd: BBGN-01" />
       <Check on={signed} label="Biên bản đã có chữ ký hai bên" onPress={() => setSigned(!signed)} />
       <TextField label="Ghi chú" value={note} onChange={setNote} placeholder="vd: thiếu 2 cái, móp 1 cái" />
       <ProofFiles orderId={order.id} kind="delivery" label="Ảnh biên bản giao nhận, hàng nhận" onCount={setProofs} />
