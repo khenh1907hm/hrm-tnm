@@ -28,12 +28,11 @@ describe("quy trình đặt hàng demo: thanh tiến trình từng bước", () 
     await store.submitBudgetSheet(sheet);
     await signAll("budget", sheet);
 
-    // YCVT → ký → Làm POD
+    // YCVT (không cần ký) → Làm POD
     const request = await store.saveMaterialRequest({ projectId: "proj-1", requestedOn: "2026-11-12", note: "", items: [
       { id: "tmp-1", name: "Cáp tín hiệu chống nhiễu Shielded twisted Benka", spec: "1x2x18 AWG, 2 x 1.5mm (Benka 177 1218)", maker: "Benka", unit: "Mét", quantity: 200, neededOn: "2026-12-05", note: "", budgetCode: "177" },
     ] });
     await store.submitMaterialRequest(request);
-    await signAll("material", request);
     const podId = await store.orderFromGroup(request, "177");
 
     const path = async () => {

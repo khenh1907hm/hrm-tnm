@@ -501,7 +501,7 @@ export function createMemoryPurchaseStore(options: { persistKey?: string; clock?
     async submitMaterialRequest(id) {
       const request = requestOf(id); if (!editableStatus(request.status)) fail("MR_BAD_STATUS");
       const issue = materialIssue(request, true); if (issue) fail(issue);
-      Object.assign(request, { status: "submitted", submittedAt: now() }); startChain("material", id); return done();
+      Object.assign(request, { status: "approved", submittedAt: now(), approvedAt: now() }); data.steps = data.steps.filter((step) => !(step.docType === "material" && step.docId === id)); return done();
     },
     async deleteMaterialRequest(id) {
       const request = requestOf(id); if (request.status !== "draft") fail("MR_BAD_STATUS");

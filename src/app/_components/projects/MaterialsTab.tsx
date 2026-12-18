@@ -126,7 +126,7 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
     const id = await store.saveMaterialRequest(editing);
     if (submit) await store.submitMaterialRequest(id);
     setEditing(null); setOpenId(id);
-  }, submit ? "Đã gửi phiếu đi ký (P. Vật tư → P. Kỹ thuật → Lãnh đạo)." : "Đã lưu nháp phiếu.");
+  }, submit ? "Đã lập phiếu yêu cầu vật tư (không cần ký duyệt)." : "Đã lưu nháp phiếu.");
   /** Nhập phiếu từ file Excel theo mẫu P-COST-08: điền sẵn vào phiếu mới (hoặc thêm vào phiếu đang soạn) để kiểm tra rồi lưu. */
   const importFile = async (file: File | undefined) => {
     if (!file) return;
@@ -143,7 +143,7 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
         : { projectId, requestedOn: result.requestedOn ?? todayVN(systemClock), note: "", items: imported.length ? imported : [blankItem()] });
       setOpenId(null);
       setImportNotes(notes);
-      setNotice(`Đã đọc ${imported.length} dòng vật tư từ ${file.name}. Kiểm tra rồi bấm Lưu nháp hoặc Lưu và gửi ký.`, "success");
+      setNotice(`Đã đọc ${imported.length} dòng vật tư từ ${file.name}. Kiểm tra rồi bấm Lưu nháp hoặc Lưu và lập phiếu.`, "success");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Không đọc được file.", "error");
     } finally { setImporting(false); }
@@ -197,7 +197,7 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
             {!openOnly && <button type="button" className="button primary" onClick={() => { setEditing({ projectId, requestedOn: todayVN(systemClock), note: "", items: [blankItem()] }); setOpenId(null); setImportNotes([]); }}><FilePlus2 className="ico" size={16} aria-hidden="true" /> Phiếu yêu cầu mới</button>}
           </div>}
         </div>
-        <p className="muted">Công trường ghi vật tư / dụng cụ cần dùng (gõ trực tiếp hoặc nhập từ file Excel theo mẫu P-COST-08). Phiếu ký P. Vật tư → P. Kỹ thuật → Lãnh đạo; duyệt xong P. Vật tư nhập báo giá (mỗi báo giá một hạng mục), chọn báo giá nào là ra một PO nháp. Trên thanh của PO, YCVT là bước đầu tiên.</p>
+        <p className="muted">Công trường ghi vật tư / dụng cụ cần dùng (gõ trực tiếp hoặc nhập từ file Excel theo mẫu P-COST-08). Phiếu không cần ký duyệt; lập xong P. Vật tư nhập báo giá (mỗi báo giá một hạng mục), chọn báo giá nào là ra một PO nháp. Trên thanh của PO, YCVT là bước đầu tiên.</p>
 
         {editing && (
           <div className="mr-form mr-paper">
@@ -234,7 +234,7 @@ export function MaterialRequestsPanel({ store, scope, myEmployeeId, isAdmin, isL
               <label className="button"><Upload className="ico" size={16} aria-hidden="true" /> {importing ? "Đang đọc file…" : "Thêm từ file Excel"}
                 <input type="file" hidden accept=".xls,.xlsx" disabled={importing} onChange={(event) => { void importFile(event.target.files?.[0]); event.target.value = ""; }} /></label>
               <button type="button" className="button" disabled={busy} onClick={() => void saveRequest(false)}><Save className="ico" size={16} aria-hidden="true" /> Lưu nháp</button>
-              <button type="button" className="button primary" disabled={busy} onClick={() => void saveRequest(true)}><Send className="ico" size={16} aria-hidden="true" /> Lưu và gửi ký</button>
+              <button type="button" className="button primary" disabled={busy} onClick={() => void saveRequest(true)}><Send className="ico" size={16} aria-hidden="true" /> Lưu và lập phiếu</button>
               <button type="button" className="button" onClick={() => { setEditing(null); setImportNotes([]); }}>Đóng</button>
             </div>
           </div>

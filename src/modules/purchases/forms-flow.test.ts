@@ -104,14 +104,12 @@ describe("yêu cầu vật tư P-COST-08 và hỏi giá", () => {
     expect(Array.isArray(legacy) && legacy[0]!.budgetCode).toBe("177");
   });
 
-  it("PRC_54 YCVT ký P. Vật tư → P. Kỹ thuật → Lãnh đạo, duyệt xong mới nhập báo giá; chọn báo giá nào ra PO đó", async () => {
-    const { store, signAll } = setup();
+  it("PRC_54 YCVT lập là dùng được ngay, không cần ký; chọn báo giá nào ra PO đó", async () => {
+    const { store } = setup();
     const id = await store.saveMaterialRequest({ projectId: "proj-1", requestedOn: "2026-11-12", note: "", items: request.items.map((item) => ({ ...item, id: `tmp-${item.id}` })) });
     await store.submitMaterialRequest(id);
-    expect((await store.listMaterialRequests("proj-1"))[0]!).toMatchObject({ status: "submitted", orderIds: [] });
-    expect(CHAINS.material).toEqual(["material", "technical", "leader"]);
-    await expect(store.saveQuote({ requestId: id, budgetCode: "176", supplier: "NCC A", supplierContact: "", quoteRef: "", quoteDate: null, deliveryDays: null, paymentTerms: "", note: "", prices: {} })).rejects.toThrow("MR_NOT_APPROVED");
-    await signAll("material", id);
+    expect((await store.listMaterialRequests("proj-1"))[0]!).toMatchObject({ status: "approved", orderIds: [] });
+    expect(await store.listSteps("material", id)).toEqual([]);
     const saved = (await store.listMaterialRequests("proj-1"))[0]!;
     expect(saved.status).toBe("approved");
 
