@@ -1,4 +1,5 @@
 "use client";
+import { isWorking } from "../modules/employees/types";
 import { SkeletonPage, SkeletonShell, SkeletonTiles } from "./_components/Skeleton";
 
 import { TopBarActions } from "./_components/TopBarActions";
@@ -166,7 +167,7 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
   const employeeSource = useMemo<EmployeeSource>(() => app && can(actor, "employeeRead") ? {
     search: async (query: string) => {
       const result = await app.employees.list(actor, { query, page: 1, pageSize: 100 });
-      return result.ok ? result.value.items.filter((employee) => !employee.archivedAt && employee.status !== "resigned").map((employee) => ({ id: employee.id, code: employee.code, name: employee.name, position: employee.position, phone: employee.phone, email: employee.email ?? "", hasPhoto: Boolean(employee.photo) })) : [];
+      return result.ok ? result.value.items.filter(isWorking).map((employee) => ({ id: employee.id, code: employee.code, name: employee.name, position: employee.position, phone: employee.phone, email: employee.email ?? "", hasPhoto: Boolean(employee.photo) })) : [];
     },
     get: async (employeeId: string) => {
       const found = await app.employees.get(actor, employeeId);
@@ -176,7 +177,7 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
     // Sơ đồ tổ chức dự án: xuất hồ sơ / chứng chỉ của người trên sơ đồ bằng đúng hộp xuất bên Nhân sự
     ...(can(actor, "export") ? {
       exportPeople: async (employeeIds: readonly string[], withProfile: boolean) => {
-        const found = (await Promise.all(employeeIds.map((id) => app.employees.get(actor, id)))).flatMap((result) => result.ok && !result.value.archivedAt ? [result.value] : []);
+        const found = (await Promise.all(employeeIds.map((id) => app.employees.get(actor, id)))).flatMap((result) => result.ok && isWorking(result.value) ? [result.value] : []);
         if (found.length) (withProfile ? setBatchEmployees : setCertFolderEmployees)(found);
         return found.length;
       },

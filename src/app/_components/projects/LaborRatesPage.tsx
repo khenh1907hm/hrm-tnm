@@ -32,8 +32,14 @@ export function LaborRatesPage(props: { store: ProjectStore; ready: boolean; emp
   }, [props.ready, fetchAll, apply, setNotice]);
   useEffect(() => {
     if (!props.employees) return;
-    void props.employees.search("").then((list) => setNames(Object.fromEntries(list.map((item) => [item.id, `${item.code} · ${item.name}`]))));
-  }, [props.employees]);
+    const source = props.employees;
+    void source.search("").then(async (list) => {
+      // Người đã có đơn giá nhưng không còn làm thì không nằm trong danh sách chọn: lấy tên theo mã hồ sơ
+      const listed = new Set(list.map((item) => item.id));
+      const others = await Promise.all([...new Set(rates.map((rate) => rate.employeeId))].filter((id) => !listed.has(id)).map((id) => source.get?.(id).catch(() => null)));
+      setNames(Object.fromEntries([...list, ...others.flatMap((item) => item ? [item] : [])].map((item) => [item.id, `${item.code} · ${item.name}`])));
+    });
+  }, [props.employees, rates]);
 
   return (
     <section className="pj-page">

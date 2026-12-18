@@ -36,3 +36,6 @@ export type Employee = Omit<EmployeeInput, "photo"> & {
   /** Ảnh của trường tùy chỉnh kiểu ảnh, theo khóa trường. */
   extraFiles?: Record<string, FileRef>;
 };
+
+/** Còn đang làm: được chọn làm thành viên và đưa vào hồ sơ xuất (bỏ người nghỉ việc, không hoạt động, đã lưu trữ). */
+export const isWorking = (employee: { status: EmploymentStatus; archivedAt?: string | null }) => !employee.archivedAt && employee.status !== "resigned" && employee.status !== "inactive";

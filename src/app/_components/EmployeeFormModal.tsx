@@ -418,7 +418,7 @@ export function EmployeeFormModal(props: { app: App; actor: Actor; editing: Empl
               <select value={form.status} onChange={(event) => { const status = event.target.value as EmploymentStatus; setForm({ ...form, status, endDate: status === "resigned" ? form.endDate : null }); }}>
                 <option value="active">Đang làm việc</option>
                 <option value="on_leave">Tạm nghỉ</option>
-                <option value="inactive">Không hoạt động (vẫn hiện, không nhắc hạn chứng chỉ)</option>
+                <option value="inactive">Không hoạt động (vẫn hiện, không nhắc hạn chứng chỉ, không chọn vào dự án)</option>
                 <option value="resigned">Đã nghỉ việc</option>
               </select>
               {errors.status && <small>{errors.status}</small>}

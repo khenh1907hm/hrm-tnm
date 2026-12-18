@@ -1,4 +1,5 @@
 "use client";
+import { isWorking } from "../../../modules/employees/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createHrApp } from "../../../app-core/createHrApp";
 import { systemClock } from "../../../lib/clock";
@@ -36,9 +37,9 @@ export function ProjectDossierExport(props: { request: DossierRequest; actor: Ac
     let active = true;
     void Promise.all(request.employeeIds.map((id) => app.employees.get(actor, id))).then((results) => {
       if (!active) return;
-      const found = results.flatMap((result) => result.ok && !result.value.archivedAt ? [result.value] : []);
+      const found = results.flatMap((result) => result.ok && isWorking(result.value) ? [result.value] : []);
       if (!found.length) { setNotice("Chưa đọc được hồ sơ. Hãy lưu sơ đồ tổ chức trước rồi xuất lại.", "error"); onClose(); return; }
-      if (found.length < request.employeeIds.length) setNotice(`${request.employeeIds.length - found.length} người bị bỏ qua: hồ sơ đã lưu trữ, hoặc sơ đồ chưa lưu.`);
+      if (found.length < request.employeeIds.length) setNotice(`${request.employeeIds.length - found.length} người bị bỏ qua: không còn làm, hồ sơ đã lưu trữ, hoặc sơ đồ chưa lưu.`);
       setEmployees(found);
     }, () => { if (active) { setNotice("Không mở được hộp xuất hồ sơ.", "error"); onClose(); } });
     return () => { active = false; };
