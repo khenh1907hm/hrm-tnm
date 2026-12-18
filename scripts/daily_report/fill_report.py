@@ -13,7 +13,9 @@ import argparse
 import io
 import json
 import os
+import re
 import sys
+from copy import copy
 
 from openpyxl import load_workbook
 from openpyxl.drawing.image import Image as XlImage
@@ -88,6 +90,20 @@ def number(value):
     except (TypeError, ValueError):
         return value
     return int(as_float) if as_float.is_integer() else as_float
+
+
+def use_arial(book) -> None:
+    """Cả file dùng Arial. Mẫu gắn font "theo theme" (scheme=minor, theme là Aptos Narrow) nên Excel bỏ qua tên Arial;
+    máy không có Aptos thì chữ tiếng Việt bị vỡ."""
+    for sheet in book.worksheets:
+        for row in sheet.iter_rows():
+            for cell in row:
+                font = copy(cell.font)
+                font.name, font.scheme, font.family = "Arial", None, 2
+                cell.font = font
+    # Chữ gõ thêm vào ô trống và font mặc định của file cũng theo theme
+    if book.loaded_theme:
+        book.loaded_theme = re.sub(rb'(<a:(?:major|minor)Font>\s*<a:latin typeface=")[^"]*("[^>]*/>)', rb"\1Arial\2", book.loaded_theme)
 
 
 def fill(template: str, data: dict, photos: list[str], out: str) -> None:
@@ -180,6 +196,7 @@ def fill(template: str, data: dict, photos: list[str], out: str) -> None:
     sheet.page_setup.fitToWidth = 1
     sheet.page_setup.fitToHeight = 0
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    use_arial(book)
     book.save(out)
 
 
