@@ -92,6 +92,8 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
     expect(`${cell(book, "J43")} ${cell(book, "J44")}`).toContain(paymentTermsText(order).slice(0, 40));
     expect(book.worksheets.map((sheet) => sheet.name)).toEqual(["P-CC-08"]);
     expect(book.worksheets[0]!.getImages().length).toBe(1);
+    // In theo tỷ lệ cố định, không "vừa 1 trang" (ComPDF thu nhỏ PO)
+    expect(book.worksheets[0]!.pageSetup).toMatchObject({ fitToPage: false, scale: 77 });
   });
 
   it("P-CC-08: địa chỉ, điện thoại, email NCC vào ô vàng; người liên hệ vào ô Tới", async () => {

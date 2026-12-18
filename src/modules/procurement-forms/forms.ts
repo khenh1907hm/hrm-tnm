@@ -402,11 +402,19 @@ export async function fillPurchaseOrder(template: ArrayBuffer | Uint8Array, inpu
   put(ws, "F16", order.supplierEmail || null);
   putDate(ws, "J39", order.expectedDelivery ?? order.neededBy);
   put(ws, "J41", deliveryText(order.deliveryAddress) || null);
-  const termLines = splitLines([paymentTermsText(order), order.note].filter(Boolean).join(" · "), 80, 2);
+  const termLines = splitLines([paymentTermsText(order), order.note].filter(Boolean).join(" · "), 68, 2);
   put(ws, "J43", termLines[0] ?? null);
   put(ws, "J44", termLines[1] ?? null);
+  // Điều khoản dài: cho dòng cuối xuống hàng trong ô và nới hàng, không để bị cắt ở mép phải
+  const rest = termLines[1]?.length ?? 0;
+  if (rest > 68) {
+    ws.getCell("J44").alignment = { horizontal: "left", vertical: "top", wrapText: true };
+    ws.getRow(44).height = 13.2 * Math.ceil(rest / 66);
+  }
   tick(ws, "I46");
   for (const address of ["P56", "P58"]) tick(ws, address);
+  // Tỷ lệ in cố định: để "vừa 1 trang" thì máy chuyển PDF (ComPDF) thu PO còn khoảng 1/3 khổ, dồn góc trên trái
+  Object.assign(ws.pageSetup, { fitToPage: false, scale: 77, horizontalCentered: true });
   return finish(workbook);
 }
 

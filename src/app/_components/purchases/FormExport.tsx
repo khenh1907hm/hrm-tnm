@@ -12,6 +12,14 @@ import { purchaseFiles, type Attachment, type AttachmentApi } from "./purchaseFi
 
 export type FormsModule = typeof import("../../../modules/procurement-forms/forms");
 
+/** Mẫu chỉ có một trang: ComPDF sinh thêm trang trắng (chỉ còn đầu / chân trang) khi in theo tỷ lệ, bỏ đi. */
+async function firstPageOnly(bytes: Uint8Array): Promise<Uint8Array> {
+  const { PDFDocument } = await import("pdf-lib");
+  const document = await PDFDocument.load(bytes);
+  while (document.getPageCount() > 1) document.removePage(document.getPageCount() - 1);
+  return document.save();
+}
+
 /** Tải file mẫu Excel của công ty (public/templates/quy-trinh). */
 async function loadTemplate(code: FormCode): Promise<ArrayBuffer | null> {
   const response = await fetch(`/templates/quy-trinh/${code}.xlsx`, { cache: "no-cache" });
@@ -96,6 +104,7 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
       else {
         const { convertXlsxToPdf } = await import("../profileExport");
         let pdf = await convertXlsxToPdf(bytes);
+        if (props.code === "P-CC-08") pdf = await firstPageOnly(pdf);
         const attached = await props.attachments?.();
         if (attached?.items.length) {
           const { parts, skipped } = await attachmentParts(attached.api, attached.items, convertXlsxToPdf);
@@ -159,7 +168,7 @@ export function PoBundleButton(props: { orderId: string; fileBase: string; build
         import("../profileExport"), import("../../../modules/exports/pdf/mergeProfilePdf"),
         fetch("/templates/quy-trinh/P-CC-08-dieu-khoan.pdf", { cache: "no-cache" }).then((response) => { if (!response.ok) throw new Error("Thiếu file Điều khoản & Điều kiện PO."); return response.arrayBuffer(); }),
       ]);
-      const cover = await convertXlsxToPdf(await withSigns(forms, false, () => props.build(forms, template!)));
+      const cover = await firstPageOnly(await convertXlsxToPdf(await withSigns(forms, false, () => props.build(forms, template!))));
       const quotes = files.filter((item) => item.kind === "signed_quote");
       const skipped = quotes.filter((item) => !["pdf", "jpg", "jpeg", "png"].includes(extOf(item.fileName))).map((item) => item.fileName);
       const parts = await Promise.all(quotes.filter((item) => !skipped.includes(item.fileName)).map(async (item) => {
