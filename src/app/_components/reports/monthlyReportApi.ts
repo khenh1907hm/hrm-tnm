@@ -19,7 +19,7 @@ function client() {
 }
 const fail = (error: { message: string } | null) => {
   if (!error) return;
-  throw new Error(error.message.includes("row-level security") ? "Chỉ người phụ trách dự án, chỉ huy trưởng hoặc Admin được sửa báo cáo tháng." : error.message);
+  throw new Error(error.message.includes("row-level security") ? "Chỉ người phụ trách dự án, chỉ huy trưởng, kỹ sư, an toàn dự án hoặc Admin được sửa báo cáo tháng." : error.message);
 };
 
 export async function canEdit(projectId: string): Promise<boolean> {

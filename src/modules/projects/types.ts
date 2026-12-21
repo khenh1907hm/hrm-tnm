@@ -84,7 +84,7 @@ export type MyProjectAccess = { canBuy: boolean; canManage: boolean };
 
 export type ProjectBudget = { category: BudgetCategory; amount: number; warnPct: number; plannedHours: number | null };
 
-export type MemberRole = "pm" | "commander" | "supervisor" | "engineer" | "leader" | "worker" | "member" | "storekeeper";
+export type MemberRole = "pm" | "commander" | "supervisor" | "engineer" | "leader" | "worker" | "member" | "storekeeper" | "safety";
 export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
   pm: "PM",
   commander: "Chỉ huy trưởng",
@@ -94,13 +94,14 @@ export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
   worker: "Công nhân",
   member: "Thành viên",
   storekeeper: "Thủ kho công trình",
+  safety: "An toàn dự án",
 };
 export const MEMBER_ROLES = Object.keys(MEMBER_ROLE_LABELS) as MemberRole[];
 /**
- * Vai trò chọn khi thêm người vào dự án. Kỹ sư (kỹ thuật) mặc định được Xem + Đặt mua; Chỉ huy trưởng, Công nhân chỉ Xem
+ * Vai trò chọn khi thêm người vào dự án. An toàn dự án lập báo cáo ngày / tháng, biên bản kiểm tra (không thấy tiền). Kỹ sư (kỹ thuật) mặc định được Xem + Đặt mua; Chỉ huy trưởng, Công nhân chỉ Xem
  * (Công nhân chỉ thấy phần chấm công của mình). Máy chủ cấp quyền này khi lưu thành viên.
  */
-export const ADD_MEMBER_ROLES: readonly MemberRole[] = ["engineer", "commander", "storekeeper", "worker"];
+export const ADD_MEMBER_ROLES: readonly MemberRole[] = ["engineer", "commander", "safety", "storekeeper", "worker"];
 
 export type ProjectMember = {
   id: string;

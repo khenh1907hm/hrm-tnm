@@ -190,8 +190,9 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
     if ((draft || photos.length) && !await confirmDialog("Bỏ bảng và ảnh đang nhập?")) return;
     setDraft(null); setBoard(null); setPhotos([]);
   };
-  const canReport = Boolean(viewer.isLead || viewer.canEditProject);
-  const storePanel = <SiteStorePanel store={store} project={project} today={today} reports={reports} draft={draftGroups} isLead={canReport} setNotice={setNotice} onExport={exportFinal} />;
+  // An toàn dự án lập / gửi báo cáo ngày được, nhưng không làm kho (cấp đồ là việc của CHT, kỹ sư, thủ kho)
+  const canReport = Boolean(viewer.isLead || viewer.canEditProject || viewer.isSafety);
+  const storePanel = <SiteStorePanel store={store} project={project} today={today} reports={reports} draft={draftGroups} isLead={Boolean(viewer.isLead || viewer.canEditProject)} setNotice={setNotice} onExport={exportFinal} />;
   if (!canReport) {
     return (
       <div className="pj-page dr-page">

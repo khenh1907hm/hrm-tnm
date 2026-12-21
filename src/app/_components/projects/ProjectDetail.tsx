@@ -179,7 +179,7 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
   const visibleTabs = isMaintenance ? MAINTENANCE_TABS.filter(([key]) => key !== "members" || viewer?.isPm || viewer?.canEditProject) : TABS.filter(([key]) => key === "overview" ? seesOverview : (key !== "budget" && key !== "contract" && key !== "explanatory") || viewer?.canSeeMoney || signsHere || actor.role === "admin" || (key === "contract" && preparesContract));
   /** Daily Report, Monthly Report nằm trong tab Reports (đường dẫn cũ ?muc=bao-cao-ngay, ?muc=kiem-tra-dung-cu vẫn mở đúng). */
   const REPORT_TABS = new Set<Tab>(["reports", "daily", "monthly", "tools"]);
-  const canDaily = Boolean(viewer?.isLead || viewer?.canEditProject || viewer?.isStorekeeper);
+  const canDaily = Boolean(viewer?.isLead || viewer?.canEditProject || viewer?.isStorekeeper || viewer?.isSafety);
   const duration = data ? projectDuration(project, data.holidays, data.today) : null;
 
   const mapUrl = siteMapUrl(project);
