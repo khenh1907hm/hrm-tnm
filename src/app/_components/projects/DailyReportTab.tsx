@@ -12,8 +12,6 @@ import {
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage, projectText } from "./projectShared";
 import { DailySummary } from "./DailySummary";
-import { SiteStorePanel } from "./SiteStorePanel";
-import { toolsToFlag, warehouseSection, type SiteIssue } from "../../../modules/projects/siteStore";
 import "./dailyReport.css";
 import { confirmDialog, promptDialog } from "../dialogs";
 
@@ -53,7 +51,6 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
   useEffect(() => {
     try { if (draft) localStorage.setItem(draftKey, JSON.stringify(draft)); else localStorage.removeItem(draftKey); } catch { /* bộ nhớ đầy / chặn: bỏ qua */ }
   }, [draft, draftKey]);
-  const draftGroups = useMemo(() => draft ? { date: draft.date, tasks: toInput(draft, 0).tasks } : null, [draft]);
   const [board, setBoard] = useState<File | null>(null);
   const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState<"read" | "send" | null>(null);
@@ -141,46 +138,6 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
     finally { setBusy(null); }
   };
 
-  /** Bản cuối ngày: lấy báo cáo đã lưu của ngày đó + phần kho, điền lại file (không có ảnh thi công), tải về hoặc gửi nhóm. */
-  const exportFinal = async (date: string, issues: SiteIssue[], telegram: boolean) => {
-    const report = reports?.find((item) => item.date === date);
-    if (!report) { setNotice(projectText("DR_NO_REPORT"), "error"); return; }
-    try {
-      const all = await store.listDailyReports(project.id, { from: project.actualStart ?? project.plannedStart ?? "2000-01-01", to: date });
-      const upTo = all.some((item) => item.id === report.id) ? all : [...all, report];
-      const from = cumulativeFrom(project, addDays);
-      const hoursToDate = cumulativeHours(project, upTo.filter((item) => item.date >= from).reduce((sum, item) => sum + (item.present ?? 0), 0));
-      const openingHours = openingHoursOf(project);
-      const input = { date, total: report.total, present: report.present, absent: report.absent, absentNames: report.absentNames, otCount: report.otCount, otHours: report.otHours, tasks: report.tasks, photoCount: 0, model: "" };
-      const warehouse = warehouseSection(issues);
-      const flagged = toolsToFlag(issues);
-      const body = new FormData();
-      body.set("project", project.id);
-      body.set("final", "1");
-      body.set("telegram", telegram ? "1" : "0");
-      body.set("data", JSON.stringify({
-        ...input, projectCode: project.code, projectName: project.name,
-        cumulativeWorkdays: upTo.reduce((sum, item) => sum + (item.present ?? 0), 0), cumulativeOtHours: upTo.reduce((sum, item) => sum + item.otHours, 0),
-        cumulativeHours: hoursToDate, openingHours, openingAsOf: project.openingAsOf ?? null, warehouse,
-        caption: `${telegramCaption(input, { code: project.code, name: project.name }, "")}\n📦 Kho: ${warehouse.issues} phiếu cấp · ${warehouse.consumables.length} vật tư đã dùng · ${flagged.length ? `⚠️ ${flagged.length} dụng cụ chưa trả / thiếu / hỏng` : "đã thu hồi đủ dụng cụ"}`.replace("📋 BÁO CÁO NGÀY", "📋 BÁO CÁO CUỐI NGÀY").slice(0, 1000),
-      }));
-      const response = await fetch("/api/daily-report/send", { method: "POST", body, headers: await authHeader() });
-      const result = await response.json().catch(() => null) as { ok?: boolean; message?: string; sent?: boolean; telegramError?: string; file?: string; fileName?: string } | null;
-      if (!response.ok || !result?.ok || !result.file || !result.fileName) throw new Error(result?.message ?? "Không tạo được file báo cáo.");
-      const bytes = Uint8Array.from(atob(result.file), (char) => char.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-      setDownload({ url, name: result.fileName });
-      if (!telegram || !result.sent) {
-        const link = document.createElement("a");
-        link.href = url; link.download = result.fileName;
-        document.body.appendChild(link); link.click(); link.remove();
-      }
-      setNotice(telegram
-        ? result.sent ? "Đã gửi báo cáo cuối ngày (kèm phần kho) vào nhóm Telegram." : `Chưa gửi được Telegram (${result.telegramError}), file Excel đã tải về máy.`
-        : "Đã tải báo cáo cuối ngày (kèm sheet Kho công trình).", telegram && !result.sent ? "error" : "success");
-    } catch (error) { setNotice(errorMessage(error), "error"); }
-  };
-
   const latest = reports?.[0] ?? null;
   const issues = draft ? draftIssues(draft) : [];
   const errors = issues.filter((issue) => issue.level === "error");
@@ -190,17 +147,7 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
     if ((draft || photos.length) && !await confirmDialog("Bỏ bảng và ảnh đang nhập?")) return;
     setDraft(null); setBoard(null); setPhotos([]);
   };
-  // An toàn dự án lập / gửi báo cáo ngày được, nhưng không làm kho (cấp đồ là việc của CHT, kỹ sư, thủ kho)
-  const canReport = Boolean(viewer.isLead || viewer.canEditProject || viewer.isSafety);
-  const storePanel = <SiteStorePanel store={store} project={project} today={today} reports={reports} draft={draftGroups} isLead={Boolean(viewer.isLead || viewer.canEditProject)} setNotice={setNotice} onExport={exportFinal} />;
-  if (!canReport) {
-    return (
-      <div className="pj-page dr-page">
-        {storePanel}
-        {download && <p className="dr-download"><a className="button dr-wide" href={download.url} download={download.name}><Download className="ico" size={16} aria-hidden="true" /> Tải file {download.name}</a></p>}
-      </div>
-    );
-  }
+  if (!(viewer.isLead || viewer.canEditProject || viewer.isSafety)) return <div className="pj-page dr-page"><p className="muted">Chỉ PM, chỉ huy trưởng, kỹ sư hoặc an toàn dự án lập được báo cáo ngày.</p></div>;
   return (
     <div className="pj-page dr-page">
       <section className="panel pj-section">
@@ -241,7 +188,6 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
       </div>
 
       {download && <p className="dr-download"><a className="button dr-wide" href={download.url} download={download.name}><Download className="ico" size={16} aria-hidden="true" /> Tải file {download.name}</a></p>}
-      {storePanel}
       <DailySummary store={store} data={data} viewer={viewer} setNotice={setNotice} refreshKey={attempt} reload={reload} />
       <ReportHistory reports={reports} onCopy={copy} />
     </div>

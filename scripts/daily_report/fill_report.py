@@ -22,7 +22,7 @@ from copy import copy
 
 from openpyxl import load_workbook
 from openpyxl.drawing.image import Image as XlImage
-from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor, TwoCellAnchor
 from openpyxl.drawing.xdr import XDRPositiveSize2D
 from openpyxl.utils import column_index_from_string
 from openpyxl.utils.units import pixels_to_EMU
@@ -38,7 +38,6 @@ PHOTO_SECTION_FIRST_ROW = 18
 PHOTO_ROW_STARTS = [21, 34, 48, 61, 74, 87]
 PHOTO_ROW_HEIGHT = 13
 MAX_PHOTOS = 2 * len(PHOTO_ROW_STARTS)
-PHOTO_SIDE = 1280
 THIN = Side(style="thin")
 
 
@@ -52,32 +51,43 @@ def row_px(sheet, row: int) -> float:
     return height * 96 / 72
 
 
-def block_size(sheet, first_col: str, last_col: str, first_row: int, last_row: int) -> tuple[float, float]:
-    cols = [chr(code) for code in range(ord(first_col), ord(last_col) + 1)]
-    return sum(column_px(sheet, col) for col in cols), sum(row_px(sheet, row) for row in range(first_row, last_row + 1))
+PHOTO_GAP = 12        # px giữa hai khung, và khoảng cách dọc giữa các hàng khung
+PHOTO_PAD = 5         # px lề trong khung (ảnh ngang gần chạm viền, ảnh dọc căn giữa)
+PHOTO_SCALE = 2       # vẽ khung ở độ phân giải gấp đôi cho nét khi in
+FRAME_LINE = (191, 199, 213)
 
 
-def photo_image(path: str, max_w: float, max_h: float) -> XlImage:
-    from PIL import Image, ImageOps
+def framed_photo(path: str, frame_w: float, frame_h: float) -> XlImage:
+    """Một khung ảnh cố định (nền trắng, viền mảnh): ảnh giữ tỷ lệ, vừa khung với lề nhỏ, luôn nằm giữa khung."""
+    from PIL import Image, ImageDraw, ImageOps
     picture = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
-    picture.thumbnail((PHOTO_SIDE, PHOTO_SIDE))
+    k = PHOTO_SCALE
+    width, height = int(frame_w * k), int(frame_h * k)
+    canvas = Image.new("RGB", (width, height), "white")
+    pad = PHOTO_PAD * k
+    scale = min((width - 2 * pad) / picture.width, (height - 2 * pad) / picture.height)
+    size = (max(1, round(picture.width * scale)), max(1, round(picture.height * scale)))
+    canvas.paste(picture.resize(size, Image.LANCZOS), ((width - size[0]) // 2, (height - size[1]) // 2))
+    ImageDraw.Draw(canvas).rectangle([0, 0, width - 1, height - 1], outline=FRAME_LINE, width=k)
     buffer = io.BytesIO()
-    picture.save(buffer, "JPEG", quality=78)
+    canvas.save(buffer, "JPEG", quality=82)
     buffer.seek(0)
     image = XlImage(buffer)
-    # Vừa khung, giữ tỷ lệ, chừa lề 6 px
-    scale = min((max_w - 12) / picture.width, (max_h - 12) / picture.height)
-    image.width, image.height = picture.width * scale, picture.height * scale
+    image.width, image.height = frame_w, frame_h
     return image
 
 
-def box(sheet, first_row: int, last_row: int) -> None:
-    """Viền mỏng quanh khối A:H của một hàng khung, bỏ đường chia giữa E|F."""
-    for row in range(first_row, last_row + 1):
-        for col in "ABCDEFGH":
-            sheet[f"{col}{row}"].border = Border(
-                left=THIN if col == "A" else Side(), right=THIN if col == "H" else Side(),
-                top=THIN if row == first_row else Side(), bottom=THIN if row == last_row else Side())
+def anchor_at(sheet, x: float, row: int, y: float) -> AnchorMarker:
+    """Điểm neo tại (x, y) px tính từ mép trái cột A và mép trên dòng row (đổi ra ô + độ lệch trong ô).
+    x ≥ tổng bề ngang A:H thì neo đúng mép phải cột H để khung thẳng hàng với bảng ở mọi trình xem."""
+    col = 1
+    while col <= 8 and x >= column_px(sheet, chr(64 + col)) - 0.5:
+        x -= column_px(sheet, chr(64 + col))
+        col += 1
+    while y >= row_px(sheet, row) - 0.5:
+        y -= row_px(sheet, row)
+        row += 1
+    return AnchorMarker(col=col - 1, colOff=pixels_to_EMU(int(max(0, x))) if col <= 8 else 0, row=row - 1, rowOff=pixels_to_EMU(int(max(0, y))))
 
 
 def dmy(iso: str) -> str:
@@ -167,30 +177,33 @@ def fill(template: str, data: dict, photos: list[str], out: str) -> None:
     if not frame_rows and sheet.max_row >= PHOTO_SECTION_FIRST_ROW:
         sheet.delete_rows(PHOTO_SECTION_FIRST_ROW, sheet.max_row - PHOTO_SECTION_FIRST_ROW + 1)
 
-    blocks = []
-    for index in range(len(photos)):
-        start = PHOTO_ROW_STARTS[index // 2]
-        end = start + PHOTO_ROW_HEIGHT - 1
-        if index == len(photos) - 1 and index % 2 == 0:
-            # Ảnh lẻ cuối cùng: gộp cả hàng A:H để ảnh nằm giữa, không để trống khung bên phải
-            sheet.unmerge_cells(f"A{start}:E{end}")
-            sheet.unmerge_cells(f"F{start}:H{end}")
-            sheet.merge_cells(f"A{start}:H{end}")
-            box(sheet, start, end)
-            blocks.append(("A", "H", start, end))
-        else:
-            blocks.append(("A", "E", start, end) if index % 2 == 0 else ("F", "H", start, end))
+    # Khung ảnh: hai khung RỘNG BẰNG NHAU chia đôi bề ngang A:H (không theo ô gộp A:E / F:H của mẫu vốn lệch nhau).
+    # Khung tỷ lệ 4:3 nên ảnh ngang gần kín khung, ảnh dọc nằm giữa khung. Ảnh lẻ cuối cùng: một khung ở giữa hàng.
+    photo_first = PHOTO_ROW_STARTS[0]
+    for merged in list(sheet.merged_cells.ranges):
+        if merged.min_row >= photo_first:
+            sheet.unmerge_cells(str(merged))
+    for row in range(photo_first, last_row + 1):
+        for col in "ABCDEFGH":
+            sheet[f"{col}{row}"].border = Border()
+    total_w = sum(column_px(sheet, col) for col in "ABCDEFGH")
+    frame_w = (total_w - PHOTO_GAP) / 2
+    frame_h = (frame_w - 2 * PHOTO_PAD) * 3 / 4 + 2 * PHOTO_PAD
+    row_pt = (frame_h + PHOTO_GAP) / PHOTO_ROW_HEIGHT * 72 / 96
+    for index in range(frame_rows):
+        for row in range(PHOTO_ROW_STARTS[index], PHOTO_ROW_STARTS[index] + PHOTO_ROW_HEIGHT):
+            sheet.row_dimensions[row].height = row_pt
     if frame_rows > 2:
         # Hai hàng khung đầu ở trang 1, phần còn lại sang trang 2 (giữ nguyên khung, không cắt đôi ảnh)
         sheet.row_breaks.append(Break(id=PHOTO_ROW_STARTS[2] - 1))
 
-    for path, (first_col, last_col, first_row, last_row_block) in zip(photos, blocks):
-        width, height = block_size(sheet, first_col, last_col, first_row, last_row_block)
-        image = photo_image(path, width, height)
-        # Căn giữa ảnh trong khung (lệch theo pixel tính từ ô trên-trái của khung)
-        offset_x, offset_y = (width - image.width) / 2, (height - image.height) / 2
-        marker = AnchorMarker(col=column_index_from_string(first_col) - 1, colOff=pixels_to_EMU(int(offset_x)), row=first_row - 1, rowOff=pixels_to_EMU(int(offset_y)))
-        image.anchor = OneCellAnchor(_from=marker, ext=XDRPositiveSize2D(pixels_to_EMU(int(image.width)), pixels_to_EMU(int(image.height))))
+    for index, path in enumerate(photos):
+        start = PHOTO_ROW_STARTS[index // 2]
+        alone = index == len(photos) - 1 and index % 2 == 0
+        x = (total_w - frame_w) / 2 if alone else (0 if index % 2 == 0 else frame_w + PHOTO_GAP)
+        image = framed_photo(path, frame_w, frame_h)
+        top = PHOTO_GAP / 2
+        image.anchor = TwoCellAnchor(editAs="oneCell", _from=anchor_at(sheet, x, start, top), to=anchor_at(sheet, x + frame_w, start, top + frame_h))
         sheet.add_image(image)
 
     sheet.print_area = f"A1:H{last_row}"
