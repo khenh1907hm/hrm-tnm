@@ -11,15 +11,14 @@ import {
   BATTERY_TARGET, overallRatio, equipmentOn, monthNo, newToolsIn, percentText, previousMonth, rowRatio,
   type MonthlyProfile, type MonthlyReport,
 } from "./monthlyReport";
-import { ITEM_KEYS, ITEM_LABEL, type ToolCheck } from "./toolCheck";
+import { ITEM_KEYS, ITEM_LABEL, type ToolCheck, type ToolCheckRow } from "./toolCheck";
 
 /** Đo thiết bị và BGĐ kiểm tra: lấy cả tháng trước lẫn tháng báo cáo (dữ liệu ghi ngay trong tháng không bị bỏ sót). */
 export const inDeckMonths = (date: string, month: string) => date.slice(0, 7) === month || date.slice(0, 7) === previousMonth(month);
-/** Mọi ảnh đo thiết bị (mỗi thiết bị tối đa 4 ảnh theo hạng mục), tối đa 3 trang × 8 ảnh. */
+/** Mọi ảnh đo thiết bị (mỗi thiết bị tối đa 4 ảnh theo hạng mục) để dựng bảng ảnh IV.4. */
 export function toolPhotoItems(checks: readonly ToolCheck[], month: string): { path: string; caption: string }[] {
   return checks.filter((check) => inDeckMonths(check.date, month)).sort((a, b) => a.date.localeCompare(b.date))
-    .flatMap((check) => check.rows.flatMap((row) => ITEM_KEYS.flatMap((key) => row.photos[key] ? [{ path: row.photos[key]!, caption: `${row.serial || row.typeName} · ${ITEM_LABEL[key].vi}` }] : [])))
-    .slice(0, 24);
+    .flatMap((check) => check.rows.flatMap((row) => ITEM_KEYS.flatMap((key) => row.photos[key] ? [{ path: row.photos[key]!, caption: `${row.serial || row.typeName} · ${ITEM_LABEL[key].vi}` }] : [])));
 }
 
 /** Ảnh đã tải: data URL và kích thước (để giữ tỷ lệ). */
@@ -199,7 +198,7 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
   }
 
   // ── IV.4 Đo thiết bị điện định kỳ ──
-  toolSlides(input, slide, para, photosRow, { pNo, mNo, year, client });
+  toolSlides(input, slide, para, { pNo, mNo, year, client });
 
   // ── IV.5 Tỷ lệ thiết bị pin ──
   {
@@ -371,43 +370,115 @@ function equipmentSlides(input: DeckInput, slide: SlideFn) {
   });
 }
 
-/** IV.4 Đo thiết bị điện: bảng kết quả từng thiết bị (14 dòng một trang), một trang ảnh, hành động tiếp theo. */
-function toolSlides(input: DeckInput, slide: SlideFn, para: ParaFn, photosRow: PhotosFn, ctx: { pNo: number; mNo: number; year: string; client: string }) {
-  const checks = input.toolChecks.filter((check) => inDeckMonths(check.date, input.report.month)).sort((a, b) => a.date.localeCompare(b.date));
+/** Bảng ảnh đo thiết bị (mẫu TOOL & MACHINE CHECK PHOTO REPORT) cắt dọc thành 3 cột một trang. */
+const STRIP = { gap: 0.12, head: 0.26, row: 0.37, block: 0.42 } as const;
+const STRIP_W = (W - 0.2 - 2 * STRIP.gap) / 3;
+const STRIP_COLS = (() => {
+  const photo = (STRIP_W - 0.62 - 0.32 - 0.36) / 4;
+  return [0.62, 0.32, photo, photo, photo, photo, 0.36];
+})();
+
+type ToolStrip = { check: ToolCheck; rows: ToolCheckRow[]; block: boolean };
+
+/** Chia các thiết bị thành từng cột dọc: mỗi lần đo bắt đầu một cột mới có đầu phiếu (logo, người kiểm tra, ngày đo). */
+function packToolStrips(checks: readonly ToolCheck[], top: number, bottom: number, from: { check: number; row: number }) {
+  const strips: ToolStrip[] = [];
+  let { check, row } = from;
+  while (strips.length < 3 && check < checks.length) {
+    const current = checks[check]!;
+    if (row >= current.rows.length) { check += 1; row = 0; continue; }
+    const block = row === 0;
+    const room = Math.max(1, Math.floor((bottom - top - STRIP.head - (block ? STRIP.block : 0)) / STRIP.row));
+    const rows = current.rows.slice(row, row + room);
+    strips.push({ check: current, rows, block });
+    row += rows.length;
+    if (row >= current.rows.length) { check += 1; row = 0; }
+  }
+  return { strips, next: { check, row } };
+}
+
+/** Vẽ một cột dọc của bảng: đầu phiếu (nếu có), tiêu đề cột, mỗi thiết bị một dòng với 4 ô ảnh; hạng mục không đo thì gạch chéo. */
+function drawToolStrip(s: PptxGenJS.Slide, strip: ToolStrip, x: number, top: number, input: DeckInput) {
+  let y = top;
+  if (strip.block) {
+    const logo = input.logos.left;
+    if (logo) s.addImage({ data: raw(logo), ...fit(logo, { x, y, w: 0.62, h: 0.2 }) });
+    s.addText("TOOL & MACHINE CHECK PHOTO REPORT", { x: x + 0.66, y, w: STRIP_W - 0.66, h: 0.2, fontFace: FONT, fontSize: 6.5, bold: true, align: "center", valign: "middle", margin: 0 });
+    const label = (text: string, value: string, at: number, w: number) => {
+      s.addText(text, { x: x + at, y: y + 0.23, w: w * 0.42, h: 0.12, fontFace: FONT, fontSize: 4.5, bold: true, align: "center", valign: "middle", margin: 0, line: { color: "000000", width: 0.5 } });
+      s.addText(value, { x: x + at + w * 0.42, y: y + 0.23, w: w * 0.58, h: 0.12, fontFace: FONT, fontSize: 4.5, align: "center", valign: "middle", margin: 0, line: { color: "000000", width: 0.5 } });
+    };
+    label("Checked by:", strip.check.checkedBy || "—", 0, STRIP_W * 0.52);
+    label("Checking date:", dmy(strip.check.date), STRIP_W * 0.56, STRIP_W * 0.44);
+    y += STRIP.block;
+  }
+  const c = (text: string, opts: Record<string, unknown> = {}) => ({ text, options: { align: "center" as const, valign: "middle" as const, ...opts } });
+  const table = [
+    [c("Serial/\nCode", { rowspan: 2 }), c("Sub con.", { rowspan: 2 }), c("Photo", { colspan: 4 }), c("Result\n(OK/NG)", { rowspan: 2 })],
+    ITEM_KEYS.map((key) => c(ITEM_LABEL[key].en, key === "earthing" ? { fill: { color: "FFFF00" } } : {})),
+    ...strip.rows.map((row) => [
+      c((row.serial || row.typeName).toUpperCase()), c(row.subcon || "TNM", { bold: true }), c(""), c(""), c(""), c(""),
+      c(row.result, { bold: true, color: row.result === "NG" ? RED : "000000" }),
+    ]),
+  ];
+  s.addTable(table, {
+    x, y, w: STRIP_W, colW: [...STRIP_COLS], rowH: [STRIP.head / 2, STRIP.head / 2, ...strip.rows.map(() => STRIP.row)],
+    fontFace: FONT, fontSize: 4, border: { type: "solid", pt: 0.5, color: "000000" }, margin: 0, fill: { color: "FFFFFF" },
+  });
+  strip.rows.forEach((row, index) => {
+    const cy = y + STRIP.head + index * STRIP.row;
+    ITEM_KEYS.forEach((key, k) => {
+      const cx = x + STRIP_COLS.slice(0, 2 + k).reduce((sum, w) => sum + w, 0);
+      const cw = STRIP_COLS[2 + k]!;
+      if (!row.items.includes(key)) {
+        s.addShape("line", { x: cx, y: cy, w: cw, h: STRIP.row, flipV: true, line: { color: "000000", width: 0.5 } });
+        return;
+      }
+      const image = row.photos[key] ? input.images.get(row.photos[key]!) : undefined;
+      if (!image) return;
+      const inset = 0.012;
+      const box = { w: cw - inset * 2, h: STRIP.row - inset * 2 };
+      // Ảnh phủ kín ô (cắt bớt phần thừa) như mẫu
+      s.addImage({ data: raw(image), x: cx + inset, y: cy + inset, w: box.w, h: (box.w * image.height) / image.width, sizing: { type: "cover", w: box.w, h: box.h } });
+    });
+  });
+}
+
+/**
+ * IV.4 Đo thiết bị điện: như mẫu, bảng TOOL & MACHINE CHECK PHOTO REPORT (mỗi thiết bị một dòng, ảnh từng hạng mục đo)
+ * được cắt thành các cột dọc, 3 cột một trang; thiết bị nhiều thì sang các trang (TT). Hành động tiếp theo ở cuối trang cuối.
+ */
+function toolSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: { pNo: number; mNo: number; year: string; client: string }) {
+  const checks = input.toolChecks.filter((check) => inDeckMonths(check.date, input.report.month) && check.rows.length).sort((a, b) => a.date.localeCompare(b.date));
   const rows = checks.flatMap((check) => check.rows.map((row) => ({ check, row })));
   const title = "IV.4. ĐO THIẾT BỊ ĐIỆN ĐỊNH KỲ HÀNG THÁNG";
   const intro = checks.length
-    ? `Trong tháng ${[...new Set(checks.map((check) => monthNo(check.date.slice(0, 7))))].join(", ")}/${ctx.year}, TNM đã tiến hành đo kiểm tra ${rows.length} thiết bị điện định kỳ theo yêu cầu của ${ctx.client} tại dự án (ngày ${checks.map((check) => dm(check.date)).join(", ")}; người kiểm tra: ${[...new Set(checks.map((check) => check.checkedBy).filter(Boolean))].join(", ") || "—"}). Kết quả: ${rows.filter(({ row }) => row.result === "OK").length} đạt, ${rows.filter(({ row }) => row.result === "NG").length} không đạt.`
+    ? `Trong tháng ${[...new Set(checks.map((check) => monthNo(check.date.slice(0, 7))))].join(", ")}/${ctx.year}, TNM đã tiến hành đo kiểm tra ${rows.length} thiết bị điện định kỳ theo yêu cầu của ${ctx.client} tại dự án. Kết quả: ${rows.filter(({ row }) => row.result === "OK").length} đạt, ${rows.filter(({ row }) => row.result === "NG").length} không đạt.`
     : `Trong tháng ${ctx.pNo}/${ctx.year}, chưa có báo cáo đo kiểm tra thiết bị điện trên hệ thống.`;
   const next = input.report.notes.measureNext.trim() || `Dự kiến tháng ${ctx.mNo}/${ctx.year} TNM sẽ đo thiết bị định kỳ theo yêu cầu của giám sát ${ctx.client} tại dự án & sẽ mời ban quản lý dự án ${ctx.client} cùng tham gia, đánh giá thiết bị điện của nhà thầu TNM.`;
-  const PER = 14;
-  const pages = Math.max(1, Math.ceil(rows.length / PER));
-  for (let p = 0; p < pages; p++) {
-    const s = slide(p ? `${title} (TT)` : title);
-    if (p === 0) para(s, [{ text: "1. KẾT QUẢ THỰC HIỆN: ", options: { bold: true, color: BLUE } }, { text: intro }], { x: 0.3, y: 0.48, w: 9.4, h: 0.62 }, 10);
-    const part = rows.slice(p * PER, p * PER + PER);
-    if (!part.length) continue;
-    const c = (text: string, opts: Record<string, unknown> = {}) => ({ text, options: { align: "center" as const, valign: "middle" as const, ...opts } });
-    const head = ["STT", "Serial / Thiết bị", "Sub con.", "Out look", "Earthing (<0.3Ω)", "Resistance (≥2MΩ)", "Functions test", "Kết quả", "Ngày đo"].map((text) => c(text, { bold: true, fill: { color: "D9E2F3" } }));
-    const body = part.map(({ check, row }, index) => [
-      c(String(p * PER + index + 1)), c(row.serial || row.typeName, { align: "left" }), c(row.subcon || "TNM"),
-      ...ITEM_KEYS.map((key) => c(row.items.includes(key) ? (row.result === "NG" ? "NG" : "OK") : "N/A", { color: row.items.includes(key) && row.result === "NG" ? RED : "000000" })),
-      c(row.result, { bold: true, color: row.result === "NG" ? RED : "00B050" }), c(dm(check.date)),
-    ]);
-    s.addTable([head, ...body], { x: 0.3, y: p === 0 ? 1.15 : 0.55, w: 9.4, colW: [0.4, 2.9, 0.8, 0.85, 1, 1.05, 0.9, 0.75, 0.75], rowH: 0.24, fontFace: FONT, fontSize: 8, border: { type: "solid", pt: 0.4, color: "808080" }, margin: 0.02 });
-  }
-  // Trang ảnh: ảnh từng hạng mục đo của từng thiết bị, 8 ảnh một trang
-  const picked = toolPhotoItems(checks, input.report.month).filter((item) => input.images.has(item.path));
-  const shots = Math.max(1, Math.ceil(picked.length / 8));
-  for (let p = 0; p < shots; p++) {
-    const s = slide(`${title} (TT)`);
-    const part = picked.slice(p * 8, p * 8 + 8);
-    if (part.length) {
-      para(s, "Dưới đây là 1 số hình ảnh, báo cáo chi tiết TNM đã gửi cho ban chỉ huy tại dự án.", { x: 0.3, y: 0.48, w: 9.4, h: 0.3 }, 10);
-      photosRow(s, part.map((item) => item.path), { x: 0.3, y: 0.82, w: 9.4, h: 3.95 }, part.map((item) => item.caption));
+  const action: PptxGenJS.TextProps[] = [{ text: "2. HÀNH ĐỘNG TIẾP THEO: ", options: { bold: true, color: BLUE } }, { text: next }];
+  const bottom = H - 0.2;
+  const withAction = H - 0.75;
+
+  let at = { check: 0, row: 0 };
+  let first = true;
+  const done = (pos: { check: number; row: number }) => pos.check >= checks.length;
+  do {
+    const s = slide(first ? title : `${title} ( TT )`);
+    let top = 0.5;
+    if (first) {
+      para(s, [{ text: "1. KẾT QUẢ THỰC HIỆN: ", options: { bold: true, color: BLUE } }, { text: intro }], { x: 0.2, y: 0.46, w: W - 0.4, h: 0.42 }, 10);
+      if (checks.length) s.addText(`Dưới đây là 1 số hình ảnh, báo cáo chi tiết TNM đã gửi cho ban chỉ huy ${ctx.client}.`, { x: 0.2, y: 0.86, w: W - 0.4, h: 0.22, fontFace: FONT, fontSize: 10, color: "404040", align: "center", margin: 0 });
+      top = 1.12;
     }
-    if (p === shots - 1) para(s, [{ text: "2. HÀNH ĐỘNG TIẾP THEO: ", options: { bold: true, color: BLUE } }, { text: next }], part.length ? { x: 0.3, y: H - 0.72, w: 9.4, h: 0.55 } : { x: 0.3, y: 0.6, w: 9.4, h: 1 }, 10);
-  }
+    // Trang chứa hết phần còn lại thì chừa chỗ cho Hành động tiếp theo (không đủ thì phần dư sang trang sau)
+    let packed = packToolStrips(checks, top, bottom, at);
+    if (done(packed.next)) packed = packToolStrips(checks, top, withAction, at);
+    packed.strips.forEach((strip, index) => drawToolStrip(s, strip, 0.1 + index * (STRIP_W + STRIP.gap), top, input));
+    at = packed.next;
+    first = false;
+    if (done(at)) para(s, action, checks.length ? { x: 0.2, y: withAction + 0.05, w: W - 0.4, h: 0.5 } : { x: 0.2, y: 0.95, w: W - 0.4, h: 0.6 }, 10);
+  } while (!done(at));
 }
 
 /** IV.7 (TT): báo cáo công trường của BGĐ, mỗi vấn đề một khối (nội dung bên trái, ảnh trước / sau khi sửa bên phải), 2 khối một trang. */

@@ -189,10 +189,12 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       const inspectionPaths = ready.inspections.flatMap((item) => item.items.flatMap((row) => [row.beforePhoto, row.afterPhoto])).filter((path): path is string => Boolean(path));
       const items = [
         ...paths.map((path) => ({ bucket: api.PHOTO_BUCKET, path })),
-        ...toolPaths.map((path) => ({ bucket: api.TOOL_BUCKET, path })),
         ...inspectionPaths.map((path) => ({ bucket: api.INSPECTION_BUCKET, path })),
       ];
       const images = await api.loadImages(items, 1400, (done, total) => setBusy(`Đang tải ảnh ${done}/${total}…`));
+      // Ảnh đo thiết bị nằm trong ô nhỏ của bảng ảnh IV.4: thu nhỏ hơn cho file nhẹ
+      const toolImages = await api.loadImages(toolPaths.map((path) => ({ bucket: api.TOOL_BUCKET, path })), 600, (done, total) => setBusy(`Đang tải ảnh đo thiết bị ${done}/${total}…`));
+      for (const [path, image] of toolImages) images.set(path, image);
       // Ảnh lỗi công trường: vẽ lại các nét khoanh của người kiểm tra
       for (const row of ready.inspections.flatMap((item) => item.items)) {
         for (const [path, marks] of [[row.beforePhoto, row.beforeMarks], [row.afterPhoto, row.afterMarks]] as const) {
