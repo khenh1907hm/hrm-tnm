@@ -1,6 +1,7 @@
 import { projectCodeKey } from "../../modules/projects/rules";
 import type { OrgChart } from "../../modules/projects/orgChart";
 import type { DailyReport } from "../../modules/projects/dailyReport";
+import { DEMO_SITE_ITEMS, issueProblem, returnProblem, type SiteIssue, type SiteItem } from "../../modules/projects/siteStore";
 import { todayVN, systemClock, type Clock } from "../../lib/clock";
 import { computeTimesheetCosts } from "../../modules/projects/cost";
 import { monthOf } from "../../modules/projects/calendar";
@@ -32,6 +33,8 @@ export type ProjectData = {
   orgCharts?: (OrgChart & { projectId: string })[];
   orgTemplate?: OrgChart | null;
   dailyReports?: DailyReport[];
+  siteItems?: SiteItem[];
+  siteIssues?: SiteIssue[];
   checks: AttendanceCheck[];
   requests: AttendanceRequest[];
   purchaseAccess?: (PurchaseAccess & { projectId: string })[];
@@ -113,6 +116,58 @@ export function createMemoryProjectStore(options: { initial?: ProjectData; persi
       Object.assign(report, { sentAt: error.trim() ? null : clock.now(), sentError: error.trim() });
       persist();
     },
+    async listSiteItems() {
+      if (!data.siteItems) data.siteItems = DEMO_SITE_ITEMS.map((item) => ({ ...item }));
+      return clone(data.siteItems).sort((a, b) => a.name.localeCompare(b.name, "vi"));
+    },
+    async saveSiteItem(input) {
+      const items = data.siteItems ?? (data.siteItems = DEMO_SITE_ITEMS.map((item) => ({ ...item })));
+      if (input.name.trim().length < 2) fail("SI_BAD_LINE");
+      const same = items.find((item) => item.id === input.id || (!input.id && item.name.trim().toLowerCase() === input.name.trim().toLowerCase() && item.unit.trim().toLowerCase() === input.unit.trim().toLowerCase()));
+      const next: SiteItem = { id: same?.id ?? newId(), code: input.code.trim(), name: input.name.trim(), unit: input.unit.trim(), kind: input.kind, highValue: input.highValue, archived: input.archived ?? false };
+      data.siteItems = [...items.filter((item) => item.id !== next.id), next];
+      persist();
+      return next.id;
+    },
+    async importSiteItems(items) {
+      for (const item of items) await this.saveSiteItem({ ...item, id: null });
+      return items.length;
+    },
+    async listSiteIssues(projectId, range) {
+      return clone((data.siteIssues ?? []).filter((issue) => issue.projectId === projectId && issue.date >= range.from && issue.date <= range.to))
+        .sort((a, b) => b.date.localeCompare(a.date) || a.no.localeCompare(b.no));
+    },
+    async createSiteIssue(projectId, input) {
+      const problem = issueProblem(input);
+      if (problem) fail(problem);
+      const project = data.projects.find((item) => item.id === projectId) ?? fail("PROJECT_NOT_FOUND");
+      const sameDay = (data.siteIssues ?? []).filter((issue) => issue.projectId === projectId && issue.date === input.date);
+      const no = `CP-${project.code}-${input.date.slice(2).replace(/-/g, "")}-${String(sameDay.length + 1).padStart(2, "0")}`;
+      const issue: SiteIssue = {
+        id: newId(), projectId, date: input.date, no, groupNo: input.groupNo, task: input.task.trim(), leader: input.leader.trim(), members: [...input.members],
+        receiver: input.receiver.trim(), signature: input.signature, cancelled: false, createdByName: "Admin (demo)", createdAt: clock.now(),
+        lines: input.lines.map((line) => ({ id: newId(), itemId: line.itemId, name: line.name.trim(), unit: line.unit.trim(), kind: line.kind, qty: line.qty, returned: 0, result: "pending", note: "", returnedByName: "", returnedAt: null })),
+      };
+      data.siteIssues = [...(data.siteIssues ?? []), issue];
+      persist();
+      return { id: issue.id, no };
+    },
+    async returnSiteLine(lineId, input) {
+      const issue = (data.siteIssues ?? []).find((item) => !item.cancelled && item.lines.some((line) => line.id === lineId)) ?? fail("SI_LINE_NOT_FOUND");
+      const line = issue.lines.find((item) => item.id === lineId)!;
+      if (input.result !== "pending") { const problem = returnProblem(line, input); if (problem) fail(problem); }
+      Object.assign(line, input.result === "pending"
+        ? { result: "pending", returned: 0, note: "", returnedByName: "", returnedAt: null }
+        : { result: input.result, returned: input.returned, note: input.note.trim(), returnedByName: "Admin (demo)", returnedAt: clock.now() });
+      persist();
+    },
+    async cancelSiteIssue(issueId, reason) {
+      const issue = (data.siteIssues ?? []).find((item) => item.id === issueId && !item.cancelled) ?? fail("SI_NOT_FOUND");
+      if (reason.trim().length < 3) fail("SI_NOTE_REQUIRED");
+      issue.cancelled = true;
+      persist();
+    },
+    async siteStoreAccess() { return { canStore: true, canEditItems: true, canExport: true }; },
     async saveOrgTemplate(template) { data.orgTemplate = clone(template); persist(); },
     async saveFinance(projectId, finance) { data.finances = [...data.finances.filter((item) => item.projectId !== projectId), { ...finance, projectId }]; persist(); },
 

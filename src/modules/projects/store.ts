@@ -1,5 +1,6 @@
 import type { OrgChart } from "./orgChart";
 import type { DailyReport, DailyReportInput, DailyReportSaved } from "./dailyReport";
+import type { SiteIssue, SiteIssueInput, SiteItem, SiteItemInput, SiteReturnInput } from "./siteStore";
 import type {
   Holiday, LaborRate, LaborSettings, MemberRate, MyProjectAccess, PeriodLock, Project, PurchaseAccess, ProjectBudget, ProjectExpense, ProjectFinance, ProjectInput, ProjectMember,
   Subcontract, SubcontractPayment, Timesheet, TimesheetCost,
@@ -92,6 +93,21 @@ export interface ProjectStore {
   /** Lưu (ghi đè theo ngày), trả về lũy kế công / giờ TC để điền mẫu. */
   saveDailyReport(projectId: string, input: DailyReportInput): Promise<DailyReportSaved>;
   markDailyReportSent(id: string, error: string): Promise<void>;
+  /** Kho công trình: danh mục chung (gồm món đã ẩn), mới nhất theo tên. */
+  listSiteItems(): Promise<SiteItem[]>;
+  /** Thêm (id rỗng) hoặc sửa một món; trả id. */
+  saveSiteItem(input: SiteItemInput): Promise<string>;
+  /** Nhập danh mục dán từ Excel; trùng tên + ĐVT thì cập nhật. Trả số dòng đã ghi. */
+  importSiteItems(items: readonly SiteItemInput[]): Promise<number>;
+  /** Phiếu cấp phát của dự án trong khoảng ngày (gồm phiếu đã hủy). */
+  listSiteIssues(projectId: string, range: { from: string; to: string }): Promise<SiteIssue[]>;
+  /** Lập phiếu cấp đã ký; trả id và số phiếu. */
+  createSiteIssue(projectId: string, input: SiteIssueInput): Promise<{ id: string; no: string }>;
+  /** Thu hồi / chốt số dư một dòng (pending = mở lại). */
+  returnSiteLine(lineId: string, input: SiteReturnInput): Promise<void>;
+  cancelSiteIssue(issueId: string, reason: string): Promise<void>;
+  /** Quyền của người đang đăng nhập: làm kho ở dự án này, sửa danh mục chung, tải báo cáo ngày cuối ngày. */
+  siteStoreAccess(projectId: string): Promise<{ canStore: boolean; canEditItems: boolean; canExport: boolean }>;
   /** Nhân sự đang làm để chọn vào sơ đồ (mã, tên, chức vụ, số điện thoại) cho người không xem được hồ sơ nhân sự. */
   orgChartPeople(query: string, employeeId?: string): Promise<{ id: string; code: string; name: string; position: string; phone: string; email: string }[]>;
 

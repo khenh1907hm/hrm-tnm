@@ -38,12 +38,15 @@ function runPython(script: string, args: string[], timeoutMs: number): Promise<s
   });
 }
 
-/** Người gửi phải là PM / CHT của dự án hoặc có quyền quản lý dự án (hàm daily_report_can_send). Chế độ demo (không Supabase) bỏ qua. */
-async function canSend(request: Request, env: Env, projectId: string): Promise<boolean> {
+/**
+ * Người gửi phải là PM / CHT của dự án hoặc có quyền quản lý dự án (hàm daily_report_can_send). Bản cuối ngày (chỉ xuất file kèm kho)
+ * thì thủ kho công trình cũng được (daily_report_can_export). Chế độ demo (không Supabase) bỏ qua.
+ */
+async function canSend(request: Request, env: Env, projectId: string, fn = "daily_report_can_send"): Promise<boolean> {
   if (!env.supabaseUrl || !env.supabaseKey) return true;
   const header = request.headers.get("authorization") ?? "";
   if (!header.startsWith("Bearer ") || !/^[0-9a-f-]{36}$/i.test(projectId)) return false;
-  const response = await fetch(`${env.supabaseUrl.replace(/\/$/, "")}/rest/v1/rpc/daily_report_can_send`, {
+  const response = await fetch(`${env.supabaseUrl.replace(/\/$/, "")}/rest/v1/rpc/${fn}`, {
     method: "POST", headers: { apikey: env.supabaseKey, authorization: header, "content-type": "application/json" }, body: JSON.stringify({ p_project: projectId }),
   }).catch(() => null);
   return Boolean(response?.ok && (await response.json().catch(() => false)) === true);
@@ -100,14 +103,19 @@ async function sendTelegram(file: Uint8Array, fileName: string, caption: string)
 }
 
 /**
- * POST /api/daily-report/send: form {project, data(JSON đã lưu + lũy kế + caption), photos[] ≤ 12, không bắt buộc}
+ * POST /api/daily-report/send: form {project, data(JSON đã lưu + lũy kế + caption), photos[] ≤ 12, không bắt buộc,
+ * final = "1" (bản cuối ngày kèm phần kho, không lưu lại báo cáo), telegram = "0" (chỉ tải file, không gửi nhóm)}
  * → điền mẫu "BC ngày" kèm ảnh, gửi Telegram, trả file (base64) để tải nếu cần.
  */
 export async function handleDailySend(request: Request, env: Env): Promise<Response> {
   const form = await request.formData().catch(() => null);
   if (!form) return fail(400, "Yêu cầu không hợp lệ.");
   const projectId = String(form.get("project") ?? "");
-  if (!(await canSend(request, env, projectId))) return fail(403, "Chỉ PM hoặc Chỉ huy trưởng của dự án mới gửi báo cáo ngày.");
+  const final = form.get("final") === "1";
+  const telegram = form.get("telegram") !== "0";
+  if (!(await canSend(request, env, projectId, final ? "daily_report_can_export" : "daily_report_can_send"))) {
+    return fail(403, final ? "Chỉ PM, Chỉ huy trưởng hoặc Thủ kho công trình của dự án mới xuất báo cáo cuối ngày." : "Chỉ PM hoặc Chỉ huy trưởng của dự án mới gửi báo cáo ngày.");
+  }
   let data: Record<string, unknown>;
   try { data = JSON.parse(String(form.get("data") ?? "")) as Record<string, unknown>; } catch { return fail(400, "Dữ liệu báo cáo không hợp lệ."); }
   const photos = form.getAll("photos").filter((item): item is File => item instanceof File && item.size > 0).slice(0, DAILY_MAX_PHOTOS);
@@ -128,8 +136,8 @@ export async function handleDailySend(request: Request, env: Env): Promise<Respo
       return fail(500, error instanceof Error ? error.message : "Không tạo được file báo cáo.");
     }
     const file = new Uint8Array(await readFile(outPath));
-    const fileName = `BC-ngay-${String(data.projectCode ?? "du-an").replace(/[^\w.-]+/g, "-")}-${String(data.date ?? "")}.xlsx`;
-    const telegram = await sendTelegram(file, fileName, String(data.caption ?? "Báo cáo ngày"));
-    return json(200, { ok: true, sent: telegram.sent, telegramError: telegram.error, fileName, file: Buffer.from(file).toString("base64") });
+    const fileName = `BC-ngay-${String(data.projectCode ?? "du-an").replace(/[^\w.-]+/g, "-")}-${String(data.date ?? "")}${final ? "-cuoi-ngay" : ""}.xlsx`;
+    const sent = telegram ? await sendTelegram(file, fileName, String(data.caption ?? "Báo cáo ngày")) : { sent: false, error: "" };
+    return json(200, { ok: true, sent: sent.sent, telegramError: sent.error, fileName, file: Buffer.from(file).toString("base64") });
   });
 }

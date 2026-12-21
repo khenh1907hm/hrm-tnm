@@ -32,6 +32,8 @@ export type ProjectViewer = {
   isLead: boolean;
   /** Các tổ mà người này là tổ trưởng. */
   leaderTeams: string[];
+  /** Thủ kho công trình của dự án: cấp / thu hồi đồ ở tab Báo cáo ngày. */
+  isStorekeeper?: boolean;
   canSeeMoney: boolean;
   canEditProject: boolean;
 };
@@ -45,7 +47,8 @@ export function viewerFor(actor: Actor, myEmployeeId: string | null, project: Pr
   const isLead = isPm || isEngineer || mine.some((member) => member.role === "commander");
   const leaderTeams = mine.filter((member) => member.role === "leader" && member.team).map((member) => member.team);
   // Tiền (vốn, ngân sách, đơn giá, chi phí): Admin, PM của dự án và người có quyền Tài chính dự án. Chỉ huy trưởng không thấy tiền.
-  return { isAdmin, isPm, isLead, leaderTeams, canSeeMoney: isPm || isEngineer || hasAccess(actor, "projects.finance"), canEditProject: isPm || hasAccess(actor, "projects.manage") };
+  const isStorekeeper = mine.some((member) => member.role === "storekeeper");
+  return { isAdmin, isPm, isLead, leaderTeams, isStorekeeper, canSeeMoney: isPm || isEngineer || hasAccess(actor, "projects.finance"), canEditProject: isPm || hasAccess(actor, "projects.manage") };
 }
 
 export const canCreateProject = (actor: Actor) => actor.role === "admin" || hasAccess(actor, "projects.manage");

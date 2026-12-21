@@ -13,7 +13,7 @@ import type { Notify } from "../Toast";
 import { errorMessage, type EmployeeSource } from "./projectShared";
 
 type Row = BchMember & { key: string; include: boolean };
-const ROLE_ORDER = ["pm", "commander", "supervisor", "engineer", "leader", "member", "worker"];
+const ROLE_ORDER = ["pm", "commander", "supervisor", "engineer", "storekeeper", "leader", "member", "worker"];
 const plain = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").replace(/\s+/g, " ").trim().toLowerCase();
 /** "LÊ VĂN THẠCH" → "Lê Văn Thạch" (sơ đồ ghi tên in hoa). */
 const titleCase = (text: string) => text.trim().toLocaleLowerCase("vi").replace(/(^|\s)(\S)/g, (_, space: string, letter: string) => space + letter.toLocaleUpperCase("vi"));

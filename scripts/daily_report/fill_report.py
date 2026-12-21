@@ -4,7 +4,10 @@
   python fill_report.py --data report.json --out bao-cao.xlsx [--photo a.jpg ...] [--template template.xlsx]
 
 report.json: {"projectName", "projectCode", "date": "YYYY-MM-DD", "total", "present", "absent", "absentNames": [..],
-              "otCount", "otHours", "cumulativeWorkdays", "cumulativeOtHours", "cumulativeHours", "openingHours", "openingAsOf", "tasks": [{"no", "task", "leader", "members": [..]}]}
+              "otCount", "otHours", "cumulativeWorkdays", "cumulativeOtHours", "cumulativeHours", "openingHours", "openingAsOf", "tasks": [{"no", "task", "leader", "members": [..]}],
+              "warehouse" (không bắt buộc, bản cuối ngày): {"issues", "consumables": [{"name", "unit", "issued", "returned", "used", "open", "groups"}],
+                             "tools": [{"name", "unit", "group", "qty", "returned", "resultLabel", "note", "flag"}], "signers": [{"no", "group", "receiver"}]}}
+Có "warehouse" thì thêm sheet "Kho công trình": vật tư đã dùng hôm nay, dụng cụ cấp & thu hồi (chưa trả / thiếu / hỏng tô đỏ), danh sách phiếu đã ký.
 Ảnh được thu nhỏ (cạnh dài 1280 px, JPEG) chỉ trong bộ nhớ để file gửi Telegram nhẹ; không ghi ảnh ra đĩa.
 """
 from __future__ import annotations
@@ -23,7 +26,7 @@ from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
 from openpyxl.drawing.xdr import XDRPositiveSize2D
 from openpyxl.utils import column_index_from_string
 from openpyxl.utils.units import pixels_to_EMU
-from openpyxl.styles import Alignment, Border, Font, Side
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.pagebreak import Break
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -196,8 +199,216 @@ def fill(template: str, data: dict, photos: list[str], out: str) -> None:
     sheet.page_setup.fitToWidth = 1
     sheet.page_setup.fitToHeight = 0
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    if isinstance(data.get("warehouse"), dict):
+        warehouse_sheet(book, data)
     use_arial(book)
     book.save(out)
+
+
+NAVY, ORANGE, LINE, ZEBRA, HEAD_BG = "1F3B73", "F08A24", "BFC7D5", "F5F7FB", "DCE4F2"
+RED_BG, RED_TX = "FBE3E1", "B3261E"
+NUM = "#,##0.###"
+
+
+def _logo(path: str, max_h: int):
+    """Ảnh logo / chữ ký (PNG) thu về cao max_h px, nền trong suốt giữ nguyên."""
+    from PIL import Image
+    image = Image.open(path)
+    ratio = max_h / image.height
+    image = image.resize((max(1, int(image.width * ratio)), max_h))
+    buf = io.BytesIO()
+    image.save(buf, "PNG")
+    buf.seek(0)
+    return XlImage(buf)
+
+
+def _signature(data_url: str, max_w: int, max_h: int):
+    import base64
+    from PIL import Image
+    try:
+        raw = base64.b64decode(data_url.split(",", 1)[1])
+        image = Image.open(io.BytesIO(raw)).convert("RGBA")
+        image.putalpha(image.convert("L").point(lambda value: 0 if value > 235 else 255))
+    except Exception:  # chữ ký hỏng: bỏ qua ảnh, vẫn có tên người ký
+        return None
+    ratio = min(max_w / image.width, max_h / image.height)
+    image = image.resize((max(1, int(image.width * ratio)), max(1, int(image.height * ratio))))
+    buf = io.BytesIO()
+    image.save(buf, "PNG")
+    buf.seek(0)
+    return XlImage(buf)
+
+
+def warehouse_sheet(book, data: dict) -> None:
+    """Sheet "Kho công trình" của bản báo cáo cuối ngày: phiếu cấp ở trên, vật tư / dụng cụ ở dưới, cùng khổ cột với "BC ngày"."""
+    wh = data["warehouse"]
+    ws = book.create_sheet("Kho công trình")
+    ws.sheet_view.showGridLines = False
+    line = Side(style="thin", color=LINE)
+    grid = Border(left=line, right=line, top=line, bottom=line)
+    center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    left = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    right = Alignment(horizontal="right", vertical="center")
+    for col, width in zip("ABCDEFGH", (7, 15, 12, 11, 15, 14, 15, 20)):
+        ws.column_dimensions[col].width = width
+
+    def cell(ref: str, value=None, *, bold=False, size=10, color="1F2937", fill=None, align=left, italic=False, fmt=None):
+        target = ws[ref]
+        if value is not None:
+            target.value = value
+        target.font = Font(bold=bold, size=size, color=color, italic=italic)
+        target.alignment = align
+        if fill:
+            target.fill = PatternFill("solid", fgColor=fill)
+        if fmt:
+            target.number_format = fmt
+        return target
+
+    def merge(first: str, last: str, value=None, **style):
+        ws.merge_cells(f"{first}:{last}")
+        return cell(first, value, **style)
+
+    # --- Đầu trang: logo, tên báo cáo, số dự án
+    ws.row_dimensions[1].height = 40
+    ws.row_dimensions[2].height = 18
+    logo = os.path.join(HERE, "logo-tnm.png")
+    if os.path.exists(logo):
+        image = _logo(logo, 50)
+        ws.add_image(image, "A1")
+    merge("C1", "F1", "BÁO CÁO KHO CÔNG TRÌNH", bold=True, size=16, color=NAVY, align=Alignment(horizontal="center", vertical="center"))
+    merge("C2", "F2", "Thiên Nhật Minh · phần kho của báo cáo ngày", italic=True, size=9, color="6B7280", align=Alignment(horizontal="center", vertical="center"))
+    merge("G1", "H1", f"Số Dự Án: {data.get('projectCode', '')}", bold=True, size=10, color=NAVY, align=right)
+    merge("G2", "H2", str(data.get("projectName", "")), size=9, color="6B7280", align=right)
+    for col in "ABCDEFGH":
+        ws[f"{col}3"].border = Border(bottom=Side(style="medium", color=ORANGE))
+    ws.row_dimensions[3].height = 6
+
+    # --- Dòng thông tin như "BC ngày"
+    slips = wh.get("signers") or []
+    tools = wh.get("tools") or []
+    consumables = wh.get("consumables") or []
+    flagged = sum(1 for t in tools if t.get("flag"))
+    ws.row_dimensions[4].height = 8
+    info = [("A5", "Ngày:", "B5", dmy(data.get("date", ""))), ("C5", "Phiếu cấp:", "D5", len(slips)),
+            ("E5", "Nhóm nhận:", "F5", len({s.get("group") for s in slips})), ("G5", "Chưa thu / thiếu:", "H5", flagged)]
+    for label_ref, label, value_ref, value in info:
+        cell(label_ref, label, size=10, color="6B7280", align=right)
+        cell(value_ref, value, bold=True, size=11, color=RED_TX if value_ref == "H5" and flagged else NAVY, align=left)
+    ws.row_dimensions[5].height = 20
+    row = 7
+
+    def section(title: str) -> None:
+        nonlocal row
+        merge(f"A{row}", f"H{row}", title, bold=True, size=11, color="FFFFFF", fill=NAVY, align=Alignment(horizontal="left", vertical="center", indent=1))
+        ws.row_dimensions[row].height = 22
+        row += 1
+
+    def header(spans: list[tuple[str, str, str]]) -> None:
+        nonlocal row
+        for first, last, text in spans:
+            if first != last:
+                ws.merge_cells(f"{first}{row}:{last}{row}")
+            cell(f"{first}{row}", text, bold=True, size=10, color=NAVY, fill=HEAD_BG, align=center)
+        for col in "ABCDEFGH":
+            ws[f"{col}{row}"].border = grid
+        ws.row_dimensions[row].height = 22
+        row += 1
+
+    def body(spans: list[tuple[str, str]], values: list, flag: bool, zebra: bool, height: float, aligns: list | None = None, fmts: list | None = None) -> None:
+        nonlocal row
+        fill = RED_BG if flag else (ZEBRA if zebra else None)
+        for k, ((first, last), value) in enumerate(zip(spans, values)):
+            if first != last:
+                ws.merge_cells(f"{first}{row}:{last}{row}")
+            align = (aligns or [None] * len(spans))[k] or left
+            fmt = (fmts or [None] * len(spans))[k]
+            if fmt == NUM and isinstance(value, (int, float)) and float(value).is_integer():
+                fmt = "#,##0"
+            cell(f"{first}{row}", value, size=10, color=RED_TX if flag else "1F2937", bold=flag and k == len(spans) - 2, fill=fill, align=align, fmt=fmt)
+        for col in "ABCDEFGH":
+            ws[f"{col}{row}"].border = grid
+            if fill:
+                ws[f"{col}{row}"].fill = PatternFill("solid", fgColor=fill)
+        widths = {col: ws.column_dimensions[col].width for col in "ABCDEFGH"}
+        lines = 1
+        for (first, last), value in zip(spans, values):
+            span = sum(widths[chr(c)] for c in range(ord(first), ord(last) + 1))
+            per_line = max(4, int(span * 1.05))
+            lines = max(lines, sum(-(-max(1, len(part)) // per_line) for part in str(value if value is not None else "").split("\n")))
+        ws.row_dimensions[row].height = max(height, 14 * lines + 6)
+        row += 1
+
+    def empty() -> None:
+        nonlocal row
+        merge(f"A{row}", f"H{row}", "(không có)", italic=True, size=10, color="9CA3AF", align=center)
+        for col in "ABCDEFGH":
+            ws[f"{col}{row}"].border = grid
+        row += 1
+
+    # --- I. Phiếu cấp (ở trên)
+    section("I. THÔNG TIN PHIẾU CẤP")
+    header([("A", "A", "STT"), ("B", "C", "Số phiếu · giờ cấp"), ("D", "E", "Nhóm · công việc"), ("F", "F", "Người nhận"), ("G", "G", "Chữ ký"), ("H", "H", "Tình trạng")])
+    if not slips:
+        empty()
+    for k, slip in enumerate(slips):
+        group = f"#{slip['groupNo']} " if slip.get("groupNo") else ""
+        group += slip.get("task") or "Nhóm khác"
+        if slip.get("leader"):
+            group += f"\nNhóm trưởng: {slip['leader']}"
+        body([("A", "A"), ("B", "C"), ("D", "E"), ("F", "F"), ("G", "G"), ("H", "H")],
+             [k + 1, f"{slip.get('no', '')}\n{slip.get('time', '')} · {slip.get('items', 0)} món", group, slip.get("receiver", ""), "", slip.get("status", "")],
+             bool(slip.get("flag")), k % 2 == 1, 40, [center, None, None, center, None, center])
+        signature = _signature(slip.get("signature") or "", 100, 46) if slip.get("signature") else None
+        if signature is not None:
+            marker = AnchorMarker(col=column_index_from_string("G") - 1, colOff=pixels_to_EMU(6), row=row - 2, rowOff=pixels_to_EMU(3))
+            signature.anchor = OneCellAnchor(_from=marker, ext=XDRPositiveSize2D(pixels_to_EMU(int(signature.width)), pixels_to_EMU(int(signature.height))))
+            ws.add_image(signature)
+    row += 1
+
+    # --- II. Vật tư tiêu hao
+    section("II. VẬT TƯ TIÊU HAO ĐÃ DÙNG")
+    header([("A", "A", "STT"), ("B", "C", "Vật tư"), ("D", "D", "ĐVT"), ("E", "E", "Cấp"), ("F", "F", "Dư trả lại"), ("G", "G", "Đã dùng"), ("H", "H", "Nhóm")])
+    if not consumables:
+        empty()
+    for k, c in enumerate(consumables):
+        used = number(c.get("used"))
+        body([("A", "A"), ("B", "C"), ("D", "D"), ("E", "E"), ("F", "F"), ("G", "G"), ("H", "H")],
+             [k + 1, c.get("name", ""), c.get("unit", ""), number(c.get("issued")), number(c.get("returned")),
+              f"{used} (chưa chốt)" if c.get("open") else used, ", ".join(c.get("groups") or [])],
+             bool(c.get("open")), k % 2 == 1, 30, [center, None, center, right, right, right, None], [None, None, None, NUM, NUM, NUM, None])
+    row += 1
+
+    # --- III. Dụng cụ
+    section("III. DỤNG CỤ CẤP & THU HỒI")
+    header([("A", "A", "STT"), ("B", "C", "Dụng cụ"), ("D", "D", "ĐVT"), ("E", "E", "Cấp"), ("F", "F", "Trả về"), ("G", "G", "Tình trạng"), ("H", "H", "Nhóm · ghi chú")])
+    if not tools:
+        empty()
+    for k, t in enumerate(tools):
+        note = t.get("group", "") + (f" · {t.get('note')}" if t.get("note") else "")
+        body([("A", "A"), ("B", "C"), ("D", "D"), ("E", "E"), ("F", "F"), ("G", "G"), ("H", "H")],
+             [k + 1, t.get("name", ""), t.get("unit", ""), number(t.get("qty")), number(t.get("returned")), t.get("resultLabel", ""), note],
+             bool(t.get("flag")), k % 2 == 1, 32, [center, None, center, right, right, center, None], [None, None, None, NUM, NUM, None, None])
+    merge(f"A{row}", f"H{row}", "Dòng tô đỏ: dụng cụ chưa trả, thiếu hoặc hỏng; vật tư chưa chốt số dư. Chỉ huy trưởng kiểm tra và xử lý.",
+          italic=True, size=9, color="6B7280", align=left)
+    row += 2
+
+    # --- Ký xác nhận
+    merge(f"A{row}", f"D{row}", "THỦ KHO CÔNG TRÌNH", bold=True, size=10, color=NAVY, align=center)
+    merge(f"E{row}", f"H{row}", "CHỈ HUY TRƯỞNG", bold=True, size=10, color=NAVY, align=center)
+    row += 1
+    merge(f"A{row}", f"D{row}", "(Ký, ghi rõ họ tên)", italic=True, size=9, color="6B7280", align=center)
+    merge(f"E{row}", f"H{row}", "(Ký, ghi rõ họ tên)", italic=True, size=9, color="6B7280", align=center)
+    row += 5
+
+    ws.print_area = f"A1:H{row}"
+    ws.print_options.horizontalCentered = True
+    ws.page_margins.left = ws.page_margins.right = 0.4
+    ws.page_setup.orientation = "portrait"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.oddFooter.center.text = "Trang &P / &N"
 
 
 def main() -> int:

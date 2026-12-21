@@ -1,5 +1,6 @@
 import { DEFAULT_ORG_HEADER, type OrgChart } from "../../modules/projects/orgChart";
 import type { DailyReport } from "../../modules/projects/dailyReport";
+import type { SiteIssue, SiteIssueLine, SiteItem, SiteItemKind, SiteReturnResult } from "../../modules/projects/siteStore";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import type { ProjectStore } from "../../modules/projects/store";
 import type { AttendanceCheck, AttendanceContext, GpsFix } from "../../modules/projects/attendance";
@@ -142,6 +143,57 @@ export function createSupabaseProjectStore(client: SupabaseClient): ProjectStore
     async markDailyReportSent(id, error) {
       const { error: problem } = await client.rpc("daily_report_mark_sent", { p_id: id, p_error: error });
       if (problem) raise(problem);
+    },
+    async listSiteItems() {
+      const found = await rows(client.from("site_items").select("*").order("name").limit(5000));
+      return found.map((row): SiteItem => ({ id: str(row.id), code: str(row.code), name: str(row.name), unit: str(row.unit), kind: row.kind === "returnable" ? "returnable" : "consumable", highValue: Boolean(row.high_value), archived: Boolean(row.archived) }));
+    },
+    async saveSiteItem(input) {
+      const { data, error } = await client.rpc("site_item_save", { p_id: input.id || null, p_code: input.code, p_name: input.name, p_unit: input.unit, p_kind: input.kind, p_high_value: input.highValue, p_archived: input.archived ?? false });
+      if (error) raise(error);
+      return str(data);
+    },
+    async importSiteItems(items) {
+      const { data, error } = await client.rpc("site_items_import", { p_rows: items.map((item) => ({ code: item.code, name: item.name, unit: item.unit, kind: item.kind, highValue: item.highValue })) });
+      if (error) raise(error);
+      return num(data);
+    },
+    async listSiteIssues(projectId, range) {
+      const found = await rows(client.from("site_issues").select("*, site_issue_lines(*)").eq("project_id", projectId).gte("issue_date", range.from).lte("issue_date", range.to)
+        .order("issue_date", { ascending: false }).order("issue_no").limit(1000));
+      return found.map((row): SiteIssue => ({
+        id: str(row.id), projectId: str(row.project_id), date: str(row.issue_date), no: str(row.issue_no), groupNo: row.group_no === null ? null : num(row.group_no),
+        task: str(row.task), leader: str(row.leader), members: ((row.members ?? []) as string[]).map(String), receiver: str(row.receiver), signature: str(row.signature),
+        cancelled: Boolean(row.cancelled), createdByName: str(row.created_by_name), createdAt: str(row.created_at),
+        lines: ((row.site_issue_lines ?? []) as Row[]).sort((a, b) => num(a.sort) - num(b.sort)).map((line): SiteIssueLine => ({
+          id: str(line.id), itemId: strOrNull(line.item_id), name: str(line.name), unit: str(line.unit), kind: (line.kind === "returnable" ? "returnable" : "consumable") as SiteItemKind,
+          qty: num(line.qty), returned: num(line.returned), result: str(line.result) as SiteReturnResult, note: str(line.note), returnedByName: str(line.returned_by_name), returnedAt: strOrNull(line.returned_at),
+        })),
+      }));
+    },
+    async createSiteIssue(projectId, input) {
+      const { data, error } = await client.rpc("site_issue_create", {
+        p_project: projectId, p_date: input.date, p_group_no: input.groupNo, p_task: input.task, p_leader: input.leader, p_members: input.members,
+        p_receiver: input.receiver, p_signature: input.signature, p_lines: input.lines,
+      });
+      if (error) raise(error);
+      const row = ((data ?? []) as Row[])[0];
+      if (!row) throw new Error("SI_NOT_FOUND");
+      return { id: str(row.id), no: str(row.issue_no) };
+    },
+    async returnSiteLine(lineId, input) {
+      const { error } = await client.rpc("site_issue_return", { p_line: lineId, p_result: input.result, p_returned: input.returned, p_note: input.note });
+      if (error) raise(error);
+    },
+    async cancelSiteIssue(issueId, reason) {
+      const { error } = await client.rpc("site_issue_cancel", { p_issue: issueId, p_reason: reason });
+      if (error) raise(error);
+    },
+    async siteStoreAccess(projectId) {
+      const [store, items, exportable] = await Promise.all([
+        client.rpc("site_store_can", { p_project: projectId }), client.rpc("site_items_can_edit"), client.rpc("daily_report_can_export", { p_project: projectId }),
+      ]);
+      return { canStore: store.data === true, canEditItems: items.data === true, canExport: exportable.data === true };
     },
     async saveOrgTemplate(template) { await run(client.from("org_chart_template").upsert({ id: 1, doc: template })); },
     async saveFinance(projectId, finance) { await run(client.from("project_finance").upsert({ project_id: projectId, capital: finance.capital, note: finance.note })); },
