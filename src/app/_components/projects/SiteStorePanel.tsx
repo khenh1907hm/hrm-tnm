@@ -21,6 +21,8 @@ type Props = {
   project: Project;
   today: string;
   reports: DailyReport[] | null;
+  /** Bảng phân công đang nhập ở trên (đọc từ ảnh / tự nhập, chưa gửi): chia nhóm ngay theo bảng này. */
+  draft: Pick<DailyReport, "date" | "tasks"> | null;
   isLead: boolean;
   setNotice: (message: string, tone?: "success" | "error" | "info") => void;
   /** Xuất file báo cáo ngày cuối ngày (kèm phần kho); telegram = gửi luôn vào nhóm. */
@@ -31,8 +33,10 @@ type Props = {
  * Kho công trình trong tab Báo cáo ngày: mỗi dòng công việc của báo cáo ngày là một nhóm. Sáng cấp đồ cho nhóm
  * (nhóm trưởng ký trên máy), cuối ngày thu hồi đồ phải trả và chốt số dư vật tư tiêu hao, rồi xuất báo cáo ngày kèm phần kho.
  */
-export function SiteStorePanel({ store, project, today, reports, isLead, setNotice, onExport }: Props) {
-  const [date, setDate] = useState(today);
+export function SiteStorePanel({ store, project, today, reports, draft, isLead, setNotice, onExport }: Props) {
+  // Ngày theo bảng đang nhập ở trên, tới khi người dùng tự chọn ngày khác
+  const [picked, setDate] = useState<string | null>(null);
+  const date = picked ?? draft?.date ?? today;
   const [items, setItems] = useState<SiteItem[]>([]);
   const [loaded, setLoaded] = useState<{ key: string; issues: SiteIssue[]; earlier: SiteIssue[] } | null>(null);
   const [access, setAccess] = useState({ canStore: false, canEditItems: false, canExport: false });
@@ -63,7 +67,10 @@ export function SiteStorePanel({ store, project, today, reports, isLead, setNoti
   const earlier = loaded?.earlier ?? [];
   const extra = useMemo(() => extraByDate.date === date ? extraByDate.groups : [], [extraByDate, date]);
 
-  const report = useMemo(() => reports?.find((item) => item.date === date) ?? null, [reports, date]);
+  const saved = useMemo(() => reports?.find((item) => item.date === date) ?? null, [reports, date]);
+  // Bảng đang nhập cùng ngày được ưu tiên (mới hơn bản đã gửi); chưa có thì lấy báo cáo đã gửi
+  const fromDraft = Boolean(draft && draft.date === date && draft.tasks.length);
+  const report = fromDraft ? draft : saved;
   const groups = useMemo(() => groupsOf(report, issues ?? [], extra), [report, issues, extra]);
   const live = useMemo(() => (issues ?? []).filter((issue) => !issue.cancelled), [issues]);
   const flagged = useMemo(() => toolsToFlag(live), [live]);
@@ -103,6 +110,7 @@ export function SiteStorePanel({ store, project, today, reports, isLead, setNoti
           {openConsumables > 0 && <span className="pill warn">{openConsumables} vật tư chưa chốt số dư</span>}
         </div>
       </div>
+      {fromDraft && <p className="muted ss-hint">Nhóm lấy từ bảng phân công đang nhập ở trên (chưa gửi báo cáo). Sửa bảng ở trên thì danh sách nhóm đổi theo.</p>}
       {!report && <p className="muted ss-hint">Chưa có báo cáo ngày {dmy(date)}: các nhóm lấy từ bảng phân công của báo cáo ngày. Lập báo cáo ở trên, hoặc thêm nhóm tay.</p>}
 
       {issues === null ? <p className="muted">Đang tải…</p> : (

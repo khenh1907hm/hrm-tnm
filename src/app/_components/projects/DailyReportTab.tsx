@@ -47,7 +47,13 @@ async function shrink(file: File, side = 1600): Promise<File> {
 export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabProps) {
   const { project, today, members } = data;
   const [reports, setReports] = useState<DailyReport[] | null>(null);
-  const [draft, setDraft] = useState<DailyReportDraft | null>(null);
+  // Bảng đang nhập lưu tạm trên máy (theo dự án): tải lại trang không mất, Kho công trình chia nhóm ngay theo bảng này
+  const draftKey = `tnm-hrm:daily-draft:${project.id}`;
+  const [draft, setDraft] = useState<DailyReportDraft | null>(() => loadDraft(draftKey));
+  useEffect(() => {
+    try { if (draft) localStorage.setItem(draftKey, JSON.stringify(draft)); else localStorage.removeItem(draftKey); } catch { /* bộ nhớ đầy / chặn: bỏ qua */ }
+  }, [draft, draftKey]);
+  const draftGroups = useMemo(() => draft ? { date: draft.date, tasks: toInput(draft, 0).tasks } : null, [draft]);
   const [board, setBoard] = useState<File | null>(null);
   const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState<"read" | "send" | null>(null);
@@ -185,7 +191,7 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
     setDraft(null); setBoard(null); setPhotos([]);
   };
   const canReport = Boolean(viewer.isLead || viewer.canEditProject);
-  const storePanel = <SiteStorePanel store={store} project={project} today={today} reports={reports} isLead={canReport} setNotice={setNotice} onExport={exportFinal} />;
+  const storePanel = <SiteStorePanel store={store} project={project} today={today} reports={reports} draft={draftGroups} isLead={canReport} setNotice={setNotice} onExport={exportFinal} />;
   if (!canReport) {
     return (
       <div className="pj-page dr-page">
@@ -266,6 +272,14 @@ function PhotoStrip(props: { photos: File[]; photoUrls: string[]; onPhotos: (pho
       ))}
     </div>
   );
+}
+
+function loadDraft(key: string): DailyReportDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? "null") as DailyReportDraft | null;
+    return value && typeof value.date === "string" && Array.isArray(value.tasks) ? value : null;
+  } catch { return null; }
 }
 
 function DraftEditor(props: { draft: DailyReportDraft; onChange: (draft: DailyReportDraft) => void; suggestions: string[] }) {
