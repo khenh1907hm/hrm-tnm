@@ -98,10 +98,10 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
     try {
       const [forms, template] = await Promise.all([import("../../../modules/procurement-forms/forms"), loadTemplate(props.code)]);
       const bytes = await withSigns(forms, format === "print", () => props.build(forms, template));
-      // Tên file theo tên biểu mẫu (vd "Phiếu yêu cầu vật tư YCVT-PR-2612-002.xlsx"), không dùng mã P-COST-08
-      // fileName đặt cả tên file (vd POD-<mã dự án>-<mã vật tư>-<lần đặt>); không có thì "<tên biểu mẫu> <mã phiếu>"
+      // Tên file chỉ là mã phiếu (vd PO-<mã dự án>-<mã vật tư>-<lần đặt>, YCVT-…), không thêm tên biểu mẫu hay tên NCC / dự án.
+      // fileName tính tên lúc bấm (cần đọc thêm dữ liệu); không có thì dùng fileBase.
       const custom = await props.fileName?.();
-      const name = safeName(`${custom || `${FORM_TITLES[props.code]} ${props.fileBase}`}${format === "print" ? " (bản in)" : ""}`);
+      const name = safeName(custom || props.fileBase);
       if (format === "xlsx") downloadBytes(bytes, `${name}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       else {
         const { convertXlsxToPdf } = await import("../profileExport");
@@ -160,7 +160,7 @@ async function attachmentParts(api: AttachmentApi, items: readonly Attachment[],
  * + báo giá / hợp đồng NCC đã ký.
  * File so sánh giá là tài liệu nội bộ nên không gộp vào. Tệp không phải PDF / ảnh (Excel, Word…) được bỏ qua và báo lại.
  */
-export function PoBundleButton(props: { orderId: string; fileBase: string; build: (forms: FormsModule, template: ArrayBuffer) => Promise<Uint8Array>; setNotice: Notify }) {
+export function PoBundleButton(props: { orderId: string; fileBase: string; fileName?: (() => Promise<string | null>) | undefined; build: (forms: FormsModule, template: ArrayBuffer) => Promise<Uint8Array>; setNotice: Notify }) {
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
@@ -179,7 +179,7 @@ export function PoBundleButton(props: { orderId: string; fileBase: string; build
         return ext === "pdf" ? { title: item.fileName, kind: "pdf" as const, bytes } : { title: item.fileName, kind: "image" as const, bytes, extension: ext === "png" ? "png" as const : "jpeg" as const };
       }));
       const merged = await mergeProfilePdf(cover, [{ title: "Điều khoản & Điều kiện", kind: "pdf", bytes: new Uint8Array(conditions) }, ...parts]);
-      downloadBytes(merged.bytes, `${safeName(`${FORM_TITLES["P-CC-08"]} ${props.fileBase} (kèm điều khoản, báo giá)`)}.pdf`, "application/pdf");
+      downloadBytes(merged.bytes, `${safeName((await props.fileName?.()) || props.fileBase)}.pdf`, "application/pdf");
       const warnings = [...merged.warnings, ...skipped.map((name) => `${name}: không phải PDF / ảnh, chưa gộp được`)];
       props.setNotice(warnings.length ? `Đã tạo PDF gộp (${merged.pageCount} trang). ${warnings.join("; ")}.` : `Đã tạo PDF gộp: PO + điều khoản + ${parts.length} báo giá (${merged.pageCount} trang).`, warnings.length ? "warning" : "success");
     } catch (error) {

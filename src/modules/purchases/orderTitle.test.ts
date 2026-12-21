@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextPurchaseRound, orderTitle, podNameOf } from "./orderTitle";
+import { budgetFileName, contractFileName, nextPurchaseRound, orderTitle, paymentFileName, podNameOf, poFileName } from "./orderTitle";
 
 describe("tên đơn hàng nháp POD-<mã dự án>-<mã vật tư>-<lần mua>", () => {
   const orders = [
@@ -30,5 +30,18 @@ describe("podNameOf", () => {
   it("giữ tên đã là POD; chưa có mã vật tư thì chưa đặt được", () => {
     expect(podNameOf(order("a", "2026-12-01", "POD-Pr2026-149-182-001"), "Pr2026-149", [])).toBe("POD-Pr2026-149-182-001");
     expect(podNameOf(order("a", "2026-12-01", "Mua hàng", null), "Pr2026-149", [])).toBeNull();
+  });
+});
+
+describe("tên file phiếu xuất: chỉ mã phiếu", () => {
+  it("PO theo POD của đơn: PO-<mã dự án>-<mã vật tư>-<lần đặt>; chưa có mã vật tư thì số PO", () => {
+    expect(poFileName("POD-Pr2026-149-182-02", "PO-Pr2026-149-003")).toBe("PO-Pr2026-149-182-02");
+    expect(poFileName(null, "PO-Pr2026-149-003")).toBe("PO-Pr2026-149-003");
+  });
+  it("đề nghị thanh toán, xác nhận dự án, ngân sách", () => {
+    expect(paymentFileName("RFP-2612-0005", "DH-1", "182")).toBe("RFP-2612-0005-182");
+    expect(paymentFileName("", "DH-1", null)).toBe("DH-1");
+    expect(contractFileName("Pr2026-149", 1)).toBe("CC-Pr2026-149-01");
+    expect(budgetFileName("Pr2026-149-02")).toBe("NS-Pr2026-149-02");
   });
 });

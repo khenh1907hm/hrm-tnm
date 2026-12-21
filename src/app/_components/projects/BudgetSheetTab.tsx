@@ -7,6 +7,7 @@ import { AsideSlotContext } from "./asideSlot";
 import { FilePlus2, FileUp, Save, Send, Trash2 } from "lucide-react";
 import type { ProjectContract } from "../../../modules/purchases/contract";
 import { FormExportButtons } from "../purchases/FormExport";
+import { budgetFileName } from "../../../modules/purchases/orderTitle";
 import { formatVnd } from "../../../modules/projects/cost";
 import { quoteAmount,
   BUDGET_SHEET_STATUS_LABELS, CONFIRMATION_LABELS, COST_GROUP_LABELS, COST_GROUPS, sheetIssue, sheetTotals,
@@ -133,7 +134,7 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
                 }} />
               </label>
             )}
-            {current && working && <FormExportButtons code="P-COST-03" fileBase={current.number} setNotice={setNotice} build={async (forms, template) => forms.fillBudgetSheet(template!, {
+            {current && working && <FormExportButtons code="P-COST-03" fileBase={budgetFileName(current.number)} setNotice={setNotice} build={async (forms, template) => forms.fillBudgetSheet(template!, {
               sheet: { ...current, ...working.header, lines: working.lines }, codes,
               project: { code: data.project.code, name: data.project.name, site: data.project.site, plannedStart: data.project.plannedStart ?? contract?.startOn, plannedEnd: data.project.plannedEnd ?? contract?.endOn },
               steps: current.status === "draft" ? [] : await store.listSteps("budget", current.id),

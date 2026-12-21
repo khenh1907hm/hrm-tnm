@@ -15,6 +15,7 @@ import {
 } from "../../../modules/purchases/contract";
 import { ApprovalChain } from "../purchases/ApprovalChain";
 import { FormExportButtons, withSignBoxes } from "../purchases/FormExport";
+import { contractFileName } from "../../../modules/purchases/orderTitle";
 import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage, moneyInput, parseMoney } from "./projectShared";
@@ -157,7 +158,7 @@ export function ContractTab({ store: projectStore, data, viewer, setNotice }: Ta
             {editable && <button type="button" className="button" disabled={busy || draft?.id !== current?.id} onClick={() => void save(false)}><Save className="ico" size={16} aria-hidden="true" /> Lưu</button>}
             {editable && <button type="button" className="button primary" disabled={busy} onClick={() => void save(true)}><Send className="ico" size={16} aria-hidden="true" /> Lưu và gửi ký</button>}
             {editable && <button type="button" className="button danger" disabled={busy} onClick={async () => { if (await confirmDialog("Xóa lần xác nhận nháp này?")) void run(async () => { await store.deleteContract(current!.id); setSelected(null); }, "Đã xóa nháp."); }}><Trash2 className="ico" size={16} aria-hidden="true" /> Xóa nháp</button>}
-            {current && body && <FormExportButtons code="P-COST-01" fileBase={`${data.project.code} lan ${current.revision}`} setNotice={setNotice} build={async (forms, template) => forms.fillContract(template!, {
+            {current && body && <FormExportButtons code="P-COST-01" fileBase={contractFileName(data.project.code, current.revision)} setNotice={setNotice} build={async (forms, template) => forms.fillContract(template!, {
               contract: { ...current, ...body }, project: { code: data.project.code, name: data.project.name },
               steps: current.status === "draft" ? [] : await withSignBoxes(await store.listSteps("contract", current.id)),
             })} attachments={live ? async () => ({ api: contractFiles, items: await contractFiles.list(current.id) }) : undefined} />}

@@ -1,5 +1,5 @@
 "use client";
-import { podNameOf } from "../../../modules/purchases/orderTitle";
+import { paymentFileName, podNameOf, poFileName } from "../../../modules/purchases/orderTitle";
 import { SkeletonPage } from "../Skeleton";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -115,7 +115,7 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
   // PO nháp người lập sửa được: hiện thẳng form đầy đủ (NCC, giao hàng, dòng hàng, điều kiện thanh toán, tệp, nút đọc báo giá PDF)
   const editInline = actions.has("edit") && !materialOpen && (shownStep.key === "draft" || shownStep.key === "submitted");
   const paymentForm = (payment: PurchasePayment) => (
-    <FormExportButtons key={payment.id} compact code="P-CF-03" fileBase={`${payment.rfpNo || order.code} ${order.supplier}`} setNotice={setNotice} build={async (forms, template) => {
+    <FormExportButtons key={payment.id} compact code="P-CF-03" fileBase={paymentFileName(payment.rfpNo, order.code, order.budgetCode)} setNotice={setNotice} build={async (forms, template) => {
       const base = await orderFormInput();
       const history = payments.filter((item) => item.id !== payment.id && item.status === "paid" && (item.paidAt ?? "") <= (payment.paidAt ?? "9999")).sort((a, b) => (a.paidAt ?? "").localeCompare(b.paidAt ?? ""));
       return forms.fillPaymentRequest(template!, { payment, order, project: base.project, budgetNumber: base.budgetNumber, history, steps: payment.usesChain ? await store.listSteps("payment", payment.id) : [] });
@@ -125,11 +125,12 @@ export function PurchaseDetail(props: { /** Bước mở sẵn khi vào đơn (v
     const [{ project }, orders] = await Promise.all([orderFormInput(), order.projectId ? store.listOrders({ projectId: order.projectId }) : Promise.resolve([])]);
     return podNameOf(order, project.code, orders);
   };
+  const poName = async () => poFileName(await podFileName(), order.poNo);
   const PAY_KIND: Partial<Record<PathKey, PaymentKind>> = { advance: "advance", advance_pay: "advance", prepayment: "prepayment", prepayment_pay: "prepayment", final: "final", final_pay: "final" };
   const stepForms = (key: PathKey) => {
-    if (key === "draft" || key === "submitted" || key === "approved") return <span className="po-form-item">Đơn nháp <FormExportButtons code="P-CC-07" fileBase={`${order.code} ${order.title}`} fileName={podFileName} setNotice={setNotice} build={async (forms, template) => forms.fillPurchaseDraft(template!, await orderFormInput())} /></span>;
-    if (key === "po" && order.poNo) return <span className="po-form-item">PO <FormExportButtons code="P-CC-08" fileBase={`${order.poNo} ${order.supplier}`} setNotice={setNotice} build={async (forms, template) => forms.fillPurchaseOrder(template!, await orderFormInput())} />
-      {store.mode === "live" && <PoBundleButton fileBase={`${order.poNo} ${order.supplier}`} orderId={order.id} setNotice={setNotice} build={async (forms, template) => forms.fillPurchaseOrder(template, await orderFormInput())} />}</span>;
+    if (key === "draft" || key === "submitted" || key === "approved") return <span className="po-form-item">Đơn nháp <FormExportButtons code="P-CC-07" fileBase={/^POD-/i.test(order.title.trim()) ? order.title.trim() : order.code} fileName={podFileName} setNotice={setNotice} build={async (forms, template) => forms.fillPurchaseDraft(template!, await orderFormInput())} /></span>;
+    if (key === "po" && order.poNo) return <span className="po-form-item">PO <FormExportButtons code="P-CC-08" fileBase={order.poNo} fileName={poName} setNotice={setNotice} build={async (forms, template) => forms.fillPurchaseOrder(template!, await orderFormInput())} />
+      {store.mode === "live" && <PoBundleButton fileBase={order.poNo} fileName={poName} orderId={order.id} setNotice={setNotice} build={async (forms, template) => forms.fillPurchaseOrder(template, await orderFormInput())} />}</span>;
     const kind = PAY_KIND[key];
     const list = kind ? payments.filter((payment) => payment.kind === kind && payment.status !== "rejected") : [];
     return list.length ? <span className="po-form-item">Đề nghị thanh toán {list.map(paymentForm)}</span> : null;
