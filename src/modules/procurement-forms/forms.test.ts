@@ -76,7 +76,7 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
     expect(String(cell(book, "Y5"))).toContain("PM Trần B");
     expect(cell(book, "Y8")).toBe("2026-11-12");
     expect(cell(book, "J5")).toBeNull();
-    expect(cell(book, "B35")).toBe("Bốn mươi triệu Việt Nam Đồng");
+    expect([cell(book, "F33"), cell(book, "B35")]).toEqual(["Bốn mươi triệu Việt Nam Đồng", null]);
     expect([cell(book, "U35"), cell(book, "J54"), cell(book, "J55"), cell(book, "J56"), cell(book, "J65")]).toEqual([40_000_000, "Pr25001-01-02", 100_000_000, 50_000_000, "X"]);
     expect(cell(book, "J59")).toBe("=J55-J58");
     expect(String(cell(book, "J41"))).toMatch(/^Tạm ứng 30%/);
@@ -99,7 +99,21 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
   it("P-CC-08: địa chỉ, điện thoại, email NCC vào ô vàng; người liên hệ vào ô Tới", async () => {
     const withSupplier = { ...order, supplierContact: "Phòng kinh doanh", supplierAddress: "205/5 Thích Quảng Đức, Phường Đức Nhuận, Hồ Chí Minh", supplierPhone: "0938 473 168", supplierEmail: "kinhdoanh@namlong.vn" };
     const book = await reopen(await fillPurchaseOrder(template("P-CC-08"), { order: withSupplier, project, steps: [], budgetNumber: "" }));
-    expect([cell(book, "F12"), cell(book, "F14"), cell(book, "F16"), cell(book, "C18")]).toEqual(["205/5 Thích Quảng Đức, Phường Đức Nhuận, Hồ Chí Minh", "0938 473 168", "kinhdoanh@namlong.vn", "Phòng kinh doanh"]);
+    expect([cell(book, "C12"), cell(book, "F14"), cell(book, "F16"), cell(book, "C18")]).toEqual(["205/5 Thích Quảng Đức, Phường Đức Nhuận, Hồ Chí Minh", "0938 473 168", "kinhdoanh@namlong.vn", "Phòng kinh doanh"]);
+  });
+
+  it("P-CC-08: địa chỉ NCC dài xuống dòng trong ô, nới hàng; số tiền bằng chữ cùng hàng nhãn Giá Trị Đơn Hàng", async () => {
+    const withSupplier = { ...order, supplierAddress: "205/5 Thích Quảng Đức, Phường Đức Nhuận, Hồ Chí Minh" };
+    const bytes = await fillPurchaseOrder(template("P-CC-08"), { order: withSupplier, project, steps: [], budgetNumber: "" });
+    if (process.env.PO_OUT) (await import("node:fs")).writeFileSync(process.env.PO_OUT, bytes);
+    const book = await reopen(bytes);
+    const ws = book.worksheets[0]!;
+    expect(ws.getCell("C12").alignment).toMatchObject({ wrapText: true });
+    expect(cell(book, "C12")).toBe(withSupplier.supplierAddress);
+    expect(ws.getRow(12).height).toBeGreaterThan(20);
+    expect(cell(book, "H33")).toBe(vndInWords(order.totalEstimate));
+    expect(cell(book, "B35")).toBeNull();
+    expect(cell(book, "U35")).toBe(order.totalEstimate);
   });
 
   it("PRC_74 P-CF-03: dòng thanh toán theo PO + hóa đơn, lịch sử các khoản đã chi", async () => {

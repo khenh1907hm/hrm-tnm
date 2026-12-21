@@ -360,9 +360,16 @@ function fillOrderHeader(ws: ExcelJS.Worksheet, input: OrderFormInput, issueIso:
   put(ws, "B24", itemsSummary(order));
   put(ws, "B29", input.quoteRef ?? "");
   putDate(ws, "P29", input.quoteDate ?? null);
-  put(ws, "B35", vndInWords(order.totalEstimate));
-  // "Việt Nam Đồng" đã đứng cuối dòng chữ: bỏ nhãn đơn vị ở hàng tiêu đề (P-CC-07 ô F33, P-CC-08 ô H33)
-  for (const address of ["F33", "H33"]) if (/Việt Nam Đồng/.test(String(ws.getCell(address).value ?? ""))) put(ws, address, null);
+  // Số tiền bằng chữ đứng ngay sau nhãn "Giá Trị Đơn Hàng" (cùng hàng, trên gạch chân của ô đơn vị: P-CC-07 ô F33, P-CC-08 ô H33);
+  // hàng dưới chỉ còn "(VND số tiền)", bỏ gạch chân trống
+  const words = ["F33", "H33"].find((address) => /Việt Nam Đồng/.test(String(ws.getCell(address).value ?? ""))) ?? "H33";
+  put(ws, words, vndInWords(order.totalEstimate));
+  ws.getCell(words).alignment = { horizontal: "left", vertical: "bottom" };
+  put(ws, "B35", null);
+  for (let col = 2; col <= 18; col += 1) {
+    const cell = ws.getRow(35).getCell(col);
+    if (cell.border?.bottom) cell.border = { ...cell.border, bottom: {} };
+  }
   put(ws, "U35", order.totalEstimate);
 }
 
@@ -397,7 +404,32 @@ export async function fillPurchaseOrder(template: ArrayBuffer | Uint8Array, inpu
   const { order } = input;
   fillOrderHeader(ws, input, vnDay(order.poIssuedAt ?? order.approvedAt ?? order.createdAt), order.poNo || order.code);
   // Địa chỉ, điện thoại, email NCC (ô vàng của mẫu)
-  put(ws, "F12", order.supplierAddress || null);
+  // Địa chỉ NCC: ô rộng như ô NCC (C:K), dài thì xuống dòng trong ô và nới hàng; gạch chân vẫn nằm ngay dưới địa chỉ
+  const addressFont = ws.getCell("F12").font;
+  const addressBorder = ws.getCell("F12").border;
+  ws.unMergeCells("F12:K12");
+  for (let col = 3; col <= 11; col += 1) {
+    const cell = ws.getRow(12).getCell(col);
+    cell.value = null;
+    cell.font = addressFont;
+    cell.border = { ...cell.border, bottom: addressBorder?.bottom ?? { style: "thin" } };
+  }
+  ws.mergeCells("C12:K12");
+  put(ws, "C12", order.supplierAddress || null);
+  ws.getCell("C12").alignment = { horizontal: "left", vertical: "bottom", wrapText: true };
+  const addressLines = Math.ceil((order.supplierAddress ?? "").trim().length / 32);
+  if (addressLines > 1) {
+    ws.getRow(12).height = 14.4 * addressLines;
+    // Nhãn "Địa Chỉ" ngang dòng đầu của địa chỉ; "PO Số:" ngang số PO (trên gạch chân ở đáy hàng).
+    // Các ô của mẫu dùng chung một kiểu: tách kiểu riêng từng ô trước khi đổi để không kéo ô khác theo.
+    const align = (address: string, vertical: "top" | "bottom") => {
+      const cell = ws.getCell(address);
+      cell.style = { ...cell.style, alignment: { ...cell.style.alignment, vertical } };
+    };
+    align("A12", "top");
+    align("N12", "bottom");
+    align("S12", "bottom");
+  }
   put(ws, "F14", order.supplierPhone || null);
   put(ws, "F16", order.supplierEmail || null);
   putDate(ws, "J39", order.expectedDelivery ?? order.neededBy);

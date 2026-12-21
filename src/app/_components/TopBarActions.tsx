@@ -180,7 +180,7 @@ function ProfilePop(props: { account: MyAccount | null; onSaved: (account: MyAcc
           </span>
         </span>
       </div>
-      {account.isDirector && <p className="top-hint">Quyền Giám đốc: ký thay mọi bước và bấm “Duyệt ngay” để duyệt phiếu không cần chờ các bước trước.</p>}
+      {account.isDirector && <p className="top-hint">Quyền Giám đốc: ký bước của mình và bấm “Duyệt ngay” để duyệt phiếu không cần chờ các bước trước. Chỉ tài khoản Admin hệ thống mới ký thay bước của người khác.</p>}
       <form className="top-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <label className="field"><span>Email nhận thông báo duyệt</span>
           <input type="email" value={email} placeholder="ten@congty.com" autoComplete="email" onChange={(event) => setEmail(event.target.value)} />
