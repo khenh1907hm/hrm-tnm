@@ -59,6 +59,16 @@
 .mr-period { margin: 4px 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-weight: 600; }
 .mr-period small { font-weight: 400; }
 
+/* Danh sách người được huấn luyện, folder mẫu */
+.mr-people > summary { cursor: pointer; font-size: 14px; }
+.mr-people[open] > *:not(summary) { margin-top: 8px; }
+.mrb-row .field input[type="time"] { width: 110px; }
+.mr-people .mr-table input:not([type]) { width: 100%; min-width: 180px; }
+.mf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mf-head b { overflow-wrap: anywhere; }
+.mf-table td:nth-child(2) { overflow-wrap: anywhere; min-width: 220px; }
+.mf-table tr.is-other td { color: var(--muted); }
+
 /* Màn hẹp (điện thoại): một cột, không tràn ngang; bảng rộng cuộn trong khung của nó. */
 @media (max-width: 700px) {
   .mrb-grid { grid-template-columns: 1fr; }

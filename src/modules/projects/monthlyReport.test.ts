@@ -4,7 +4,7 @@ import type { Inspection } from "../inspections/types";
 import { newArea, type ManpowerChart } from "./manpowerChart";
 import { buildMonthlyDeck, monthlyDeckFileName, type DeckImage } from "./monthlyDeck";
 import {
-  batteryRatio, overallRatio, rowRatio, emptyProfile, emptyReport, equipmentOn, newToolsIn, nextMonth, parseProfile, parseReport, percentText,
+  batteryRatio, overallRatio, rowRatio, emptyProfile, emptyReport, equipmentOn, newToolsIn, newTraining, nextMonth, parseProfile, parseReport, percentText,
   planFromManpower, previousMonth, progressFromManpower, projectPeriod, reportFromPrevious, reportWarnings, partsDone, fillFromManpower } from "./monthlyReport";
 import type { ToolCheck } from "./toolCheck";
 
@@ -57,7 +57,7 @@ describe("báo cáo họp tháng", () => {
   it("đọc dữ liệu lạ an toàn", () => {
     const report = parseReport({ equipment: [{ kind: "bad", count: -3, days: { "40": 2, "3": "5" } }], trainings: [{ photos: ["a", 1, "b", "c", "d", "e"] }], iwp: null }, "2026-12", newId);
     expect(report.equipment[0]).toMatchObject({ count: 0, days: { "3": 5 } });
-    expect(report.trainings[0]!.photos).toEqual(["a", "b", "c", "d"]);
+    expect(report.trainings[0]!.photos).toEqual(["a", "b", "c", "d", "e"]);
     expect(parseProfile(null, project).clientShort).toBe("TVE");
   });
 
@@ -68,6 +68,15 @@ describe("báo cáo họp tháng", () => {
     expect(next.month).toBe("2026-12");
     expect(next.equipment[0]!.days).toEqual({});
     expect(next.progress).toEqual([]);
+  });
+
+  it("chép tháng trước: kế hoạch và số xe nâng dự kiến tháng sau thành của tháng này", () => {
+    const prev = { ...emptyReport("2026-11", newId), planNext: [{ id: "n", area: "Kéo cáp", workers: 4, text: "", photos: ["p"] }] };
+    prev.equipment[0] = { ...prev.equipment[0]!, count: 1, nextCount: 3 };
+    const next = reportFromPrevious("2026-12", prev, newId);
+    expect([next.equipment[0]!.count, next.equipment[0]!.nextCount, next.plan.map((item) => item.area), next.planNext]).toEqual([3, null, ["Kéo cáp"], []]);
+    // Bỏ cách một tháng thì không dùng số dự kiến
+    expect(reportFromPrevious("2027-01", prev, newId).plan).toEqual([]);
   });
 
   it("kế hoạch / tiến độ lấy từ Manpower Chart", () => {
@@ -87,7 +96,7 @@ describe("báo cáo họp tháng", () => {
     const report = emptyReport("2026-11", () => "x");
     expect(partsDone(null, null, false)).toEqual({ profile: false, equipment: false, battery: false, training: false, progress: false, plan: false });
     const profile = { ...emptyProfile({ name: "Mega", customerName: "TVE" }), scope: ["BMS"] };
-    const filled = { ...report, equipment: report.equipment.map((row, index) => (index ? row : { ...row, count: 2 })), battery: [{ id: "b", name: "Khoan", electric: 1, battery: 4, percent: null }], trainings: [{ id: "t", date: "2026-10-05", topic: "An toàn điện", attendees: 10, photos: [] }] };
+    const filled = { ...report, equipment: report.equipment.map((row, index) => (index ? row : { ...row, count: 2 })), battery: [{ id: "b", name: "Khoan", electric: 1, battery: 4, percent: null }], trainings: [{ ...newTraining("t", "2026-10-05"), topic: "An toàn điện", attendees: 10 }] };
     expect(partsDone(filled, profile, true)).toEqual({ profile: true, equipment: true, battery: true, training: true, progress: false, plan: false });
     expect(partsDone(filled, profile, false).profile).toBe(false);
     expect(report.confirmed).toBeNull();
@@ -100,7 +109,9 @@ describe("báo cáo họp tháng", () => {
       ...emptyReport("2026-12", newId),
       progress: progressFromManpower(chart, newId),
       plan: planFromManpower(chart, newId).map((item) => ({ ...item, photos: ["m/plan.jpg"] })),
-      trainings: [{ id: "tr", date: "2026-11-10", topic: "An toàn điện", attendees: 12, photos: ["m/tr.jpg"] }],
+      trainings: [{ ...newTraining("tr", "2026-11-10"), topic: "An toàn điện", attendees: 12, photos: ["m/tr.jpg"] }],
+      planNext: [{ id: "n", area: "Cẩu tủ MDB", workers: 14, text: "", photos: ["m/plan.jpg", "m/site.jpg"] }],
+      iwp: { needed: true, note: "", photos: ["m/plan.jpg", "m/site.jpg"] },
     };
     report.battery[0] = { ...report.battery[0]!, electric: 2, battery: 10 };
     const inspection = { checkDate: "2026-11-15", reporterName: "Nguyễn Gia Luân", items: [{ beforePhoto: "i/1.jpg", afterPhoto: null }] } as unknown as Inspection;
@@ -109,6 +120,7 @@ describe("báo cáo họp tháng", () => {
       profile: { ...emptyProfile(project), scope: ["Lắp đặt hệ thống BMS"], sitePlan: "m/site.jpg" },
       report,
       manpower: { chart, actual: { 1: 5, 2: 6 } },
+      manpowerNext: { chart: { ...chart, month: "2027-01", holidays: [{ from: 1, to: 3, note: "TẾT" }] }, actual: {} },
       orgChart: img,
       toolChecks: [check("2026-11-04", ["A1", "B2"])],
       // Phiếu ghi ngay trong tháng báo cáo cũng phải lên slide
@@ -119,10 +131,12 @@ describe("báo cáo họp tháng", () => {
     });
     const zip = await JSZip.loadAsync(bytes);
     const slides = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name));
-    // bìa, I, II, III (bảng + biểu đồ chung hoặc 2 trang), IV, IV.1, IV.2, IV.3, IV.4 (bảng + ảnh), IV.5, IV.6, IV.7, V, VI, VI.2, VII
-    expect(slides.length).toBeGreaterThanOrEqual(17);
+    // bìa, I, II, III.1, III.2, IV, IV.1, IV.2 (2 tháng), IV.3, IV.4, IV.5, IV.6, IV.7, V + 1 công việc, V.2 + 2 bản vẽ, VI (2 ảnh)
+    expect(slides).toHaveLength(21);
     const all = (await Promise.all(slides.map((name) => zip.file(name)!.async("string")))).join("\n");
-    for (const text of ["TỔNG QUAN DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", "KẾ HOẠCH NHÂN SỰ THÁNG 12", "IV.5", "83.33%", "TIẾN ĐỘ CÔNG VIỆC THÁNG 11", "LÀM IWP THÁNG 12", "Nguyễn Gia Luân", "BÁO CÁO KIỂM TRA CÔNG TRƯỜNG", "Dây điện để dưới sàn", "bắt đầu từ: 10/2026 dự kiến đến 4/2027"]) expect(all).toContain(text);
+    for (const text of ["TỔNG QUAN DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", "III.1. KẾ HOẠCH NHÂN SỰ THÁNG 12", "III.2. KẾ HOẠCH NHÂN SỰ THÁNG 01", "IV.5", "83.33%", "V.2. KẾ HOẠCH CÔNG VIỆC THÁNG 01 (TT)", "LẬP IWP THÁNG 12 &amp; 01", "Nguyễn Gia Luân", "TẾT", "Dây điện để dưới sàn", "bắt đầu từ: 10/2026 dự kiến đến 4/2027"]) expect(all).toContain(text);
+    // Mẫu không có phần Tiến độ: chỉ có khi bật
+    expect(all).not.toContain("TIẾN ĐỘ CÔNG VIỆC");
     expect(Object.keys(zip.files).some((name) => name.startsWith("ppt/charts/"))).toBe(true);
     expect(monthlyDeckFileName("2026-12", "MEGA", "x")).toBe("20261201 - MEGA - Báo cáo họp tháng Thiên Nhật Minh (T 12)");
   });

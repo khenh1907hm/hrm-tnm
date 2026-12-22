@@ -49,6 +49,8 @@ next-env.d.ts
 !/public/templates/quy-trinh/
 # Mẫu Quyết định thành lập Ban chỉ huy công trường (biểu mẫu công ty, không có chữ ký / con dấu)
 !/public/templates/bch/
+# Mẫu Báo cáo huấn luyện BC-04-F07 dùng khi xuất báo cáo tháng (đã gỡ liên kết ngoài, không có dữ liệu người)
+!/public/templates/bao-cao-thang/
 
 # Ghi chú triển khai chỉ lưu trên máy
 *.local.md

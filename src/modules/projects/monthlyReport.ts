@@ -1,7 +1,7 @@
 /**
  * Báo cáo họp tháng (mẫu "Báo cáo họp tháng Thiên Nhật Minh (T..)" gửi nhà thầu chính, xuất PowerPoint).
- * Tháng báo cáo M: kế hoạch nhân sự, xe nâng / giàn giáo, thiết bị mới, IWP, kế hoạch thi công là của tháng M;
- * tiến độ, đo thiết bị điện, Ban Giám đốc kiểm tra, huấn luyện là việc đã làm trong tháng M-1.
+ * Tháng báo cáo M: kế hoạch nhân sự, xe nâng / giàn giáo, kế hoạch thi công, IWP là của tháng M và tháng M+1;
+ * đo thiết bị điện, Ban Giám đốc kiểm tra, huấn luyện (và tiến độ, nếu đưa vào file) là việc đã làm trong tháng M-1.
  */
 import { addMonths } from "../../lib/dates";
 import { countOn, monthDays, type ManpowerChart } from "./manpowerChart";
@@ -19,10 +19,21 @@ export type MonthlyProfile = {
 };
 
 export type EquipmentKind = "scissorlift" | "mobile" | "scaffold" | "other";
-export type EquipmentRow = { id: string; kind: EquipmentKind; label: string; count: number; days: Record<string, number>; remark: string };
+export type EquipmentRow = { id: string; kind: EquipmentKind; label: string; count: number; days: Record<string, number>; remark: string;
+  /** Số lượng dự kiến tháng sau (M+1); null = như tháng này. */
+  nextCount: number | null };
 /** percent: tỷ lệ pin người lập tự gõ; null = tính từ số máy. */
 export type BatteryRow = { id: string; name: string; electric: number; battery: number; percent: number | null };
-export type Training = { id: string; date: string; topic: string; attendees: number; photos: string[] };
+/** Người dự huấn luyện. Người trong hồ sơ: ngày sinh lấy từ hồ sơ lúc xuất file (theo quyền người xuất), không chép vào báo cáo. */
+export type TrainingPerson = { employeeId: string | null; code: string; name: string; dob: string; contractor: string };
+/**
+ * Buổi huấn luyện (IV.6, và file Báo cáo huấn luyện BC-04-F07). subjects: tên 3 đề mục; ảnh 1–2 thuộc đề mục 1, 3–4 đề mục 2, 5–8 đề mục 3.
+ * captions: chú giải theo đường dẫn ảnh.
+ */
+export type Training = {
+  id: string; date: string; topic: string; attendees: number; photos: string[];
+  presenter: string; timeFrom: string; timeTo: string; agenda: string; subjects: string[]; captions: Record<string, string>; people: TrainingPerson[];
+};
 export type ProgressItem = { id: string; area: string; text: string; photos: string[] };
 export type PlanItem = { id: string; area: string; workers: number; text: string; photos: string[] };
 export type MonthlyNotes = {
@@ -32,6 +43,8 @@ export type MonthlyNotes = {
   newEquipment: string;
   /** IV.4 hành động tiếp theo. */
   measureNext: string;
+  /** IV.6 hành động tiếp theo. */
+  trainingNext: string;
   /** IV.7 hành động tiếp theo. */
   inspectionNext: string;
 };
@@ -44,7 +57,11 @@ export type MonthlyReport = {
   trainings: Training[];
   progress: ProgressItem[];
   plan: PlanItem[];
-  iwp: { needed: boolean; note: string };
+  /** Kế hoạch thi công tháng sau (M+1). */
+  planNext: PlanItem[];
+  /** Mẫu không có phần Tiến độ; bật thì thêm mục VII ở cuối file. */
+  includeProgress: boolean;
+  iwp: { needed: boolean; note: string; photos: string[] };
   notes: MonthlyNotes;
   /** Người lập xác nhận báo cáo đã đủ, sẵn sàng xuất; sửa bất kỳ mục nào thì bỏ xác nhận. */
   confirmed: { by: string; at: string } | null;
@@ -52,6 +69,13 @@ export type MonthlyReport = {
 
 export const BATTERY_TARGET = 81;
 export const MAX_PHOTOS = 4;
+export const MAX_TRAINING_PHOTOS = 8;
+export const MAX_IWP_PHOTOS = 6;
+/** Đề mục (0–2) của ảnh huấn luyện thứ index. */
+export const subjectOf = (index: number) => Math.min(2, Math.floor(index / 2));
+export const newTraining = (id: string, date: string): Training => ({ id, date, topic: "", attendees: 0, photos: [], presenter: "", timeFrom: "", timeTo: "", agenda: "", subjects: ["", "", ""], captions: {}, people: [] });
+/** Số người dự: có danh sách thì đếm danh sách. */
+export const attendeeCount = (item: Training) => item.people.length || item.attendees;
 export const EQUIPMENT_LABEL: Record<EquipmentKind, string> = { scissorlift: "Xe nâng người (Scissorlift)", mobile: "Giàn giáo nâng", scaffold: "Giàn giáo", other: "Thiết bị khác" };
 const DEFAULT_BATTERY = ["Máy khoan thép đến phi 8", "Máy mài cầm tay đến phi 100", "Máy cưa sọc", "Máy khoan bê tông đến phi 16", "Máy cắt kim loại cầm tay đến phi 125", "Máy bắn vít (Impact screw driver)", "Máy xiết bu lông tới M30"];
 
@@ -76,30 +100,33 @@ export function emptyProfile(project: { name: string; customerName: string }): M
 export function emptyReport(month: string, newId: () => string): MonthlyReport {
   return {
     month,
-    equipment: (["scissorlift", "mobile", "scaffold"] as const).map((kind) => ({ id: newId(), kind, label: EQUIPMENT_LABEL[kind], count: 0, days: {}, remark: "" })),
+    equipment: (["scissorlift", "mobile", "scaffold"] as const).map((kind) => ({ id: newId(), kind, label: EQUIPMENT_LABEL[kind], count: 0, days: {}, remark: "", nextCount: null })),
     battery: DEFAULT_BATTERY.map((name) => ({ id: newId(), name, electric: 0, battery: 0, percent: null })),
     batteryPercent: null,
-    trainings: [], progress: [], plan: [], iwp: { needed: false, note: "" },
-    notes: { equipment: "", newEquipment: "", measureNext: "", inspectionNext: "" },
+    trainings: [], progress: [], plan: [], planNext: [], includeProgress: false, iwp: { needed: false, note: "", photos: [] },
+    notes: { equipment: "", newEquipment: "", measureNext: "", trainingNext: "", inspectionNext: "" },
     confirmed: null,
   };
 }
 
-/** Tháng mới chép từ tháng trước: xe nâng / giàn giáo (số lượng mặc định, bỏ số sửa riêng từng ngày), bảng thiết bị pin. */
+/** Tháng mới chép từ tháng trước: xe nâng / giàn giáo (lấy số dự kiến tháng sau của bản trước, bỏ số sửa riêng từng ngày), bảng thiết bị pin, kế hoạch tháng sau. */
 export function reportFromPrevious(month: string, previous: MonthlyReport, newId: () => string): MonthlyReport {
   const base = emptyReport(month, newId);
   return {
     ...base,
-    equipment: previous.equipment.map((row) => ({ ...row, id: newId(), days: {} })),
+    equipment: previous.equipment.map((row) => ({ ...row, id: newId(), count: month === nextMonth(previous.month) ? row.nextCount ?? row.count : row.count, nextCount: null, days: {} })),
     battery: previous.battery.map((row) => ({ ...row, id: newId() })),
     batteryPercent: previous.batteryPercent,
+    includeProgress: previous.includeProgress,
+    // Kế hoạch tháng sau của bản trước chính là kế hoạch tháng này
+    plan: month === nextMonth(previous.month) ? previous.planNext.map((item) => ({ ...item, id: newId() })) : [],
   };
 }
 
 const whole = (value: unknown) => { const n = Math.floor(Number(value)); return Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; };
 const text = (value: unknown, max = 2000) => (typeof value === "string" ? value.slice(0, max) : "");
 const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object") : []);
-const photos = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.length > 0).slice(0, MAX_PHOTOS) : []);
+const photos = (value: unknown, max = MAX_PHOTOS) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.length > 0).slice(0, max) : []);
 const isKind = (value: unknown): value is EquipmentKind => typeof value === "string" && value in EQUIPMENT_LABEL;
 
 export function parseProfile(value: unknown, project: { name: string; customerName: string }): MonthlyProfile {
@@ -124,18 +151,28 @@ export function parseReport(value: unknown, month: string, newId: () => string):
     month,
     equipment: Array.isArray(raw.equipment) ? list(raw.equipment).map((row) => ({
       id: text(row.id, 60) || newId(), kind: isKind(row.kind) ? row.kind : "other", label: text(row.label, 120), count: whole(row.count), remark: text(row.remark, 200),
+      nextCount: typeof row.nextCount === "number" ? whole(row.nextCount) : null,
       days: Object.fromEntries(Object.entries((row.days ?? {}) as Record<string, unknown>).filter(([day]) => Number.isInteger(Number(day)) && Number(day) >= 1 && Number(day) <= last).map(([day, count]) => [day, whole(count)])),
     })) : base.equipment,
     battery: Array.isArray(raw.battery) ? list(raw.battery).map((row) => ({ id: text(row.id, 60) || newId(), name: text(row.name, 200), electric: whole(row.electric), battery: whole(row.battery), percent: percentOf(row.percent) })) : base.battery,
     batteryPercent: percentOf(raw.batteryPercent),
-    trainings: list(raw.trainings).map((row) => ({ id: text(row.id, 60) || newId(), date: text(row.date, 10), topic: text(row.topic, 500), attendees: whole(row.attendees), photos: photos(row.photos) })),
+    trainings: list(raw.trainings).map((row) => ({ id: text(row.id, 60) || newId(), date: text(row.date, 10), topic: text(row.topic, 500), attendees: whole(row.attendees), photos: photos(row.photos, MAX_TRAINING_PHOTOS),
+      presenter: text(row.presenter, 200), timeFrom: text(row.timeFrom, 5), timeTo: text(row.timeTo, 5), agenda: text(row.agenda),
+      subjects: [0, 1, 2].map((index) => text(Array.isArray(row.subjects) ? row.subjects[index] : "", 200)),
+      captions: Object.fromEntries(Object.entries((row.captions && typeof row.captions === "object" ? row.captions : {}) as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string").map(([path, value]) => [path, value.slice(0, 300)])),
+      people: list(row.people).map((person) => ({ employeeId: text(person.employeeId, 60) || null, code: text(person.code, 40), name: text(person.name, 120), dob: text(person.dob, 10), contractor: text(person.contractor, 120) })).slice(0, 70),
+    })),
     progress: list(raw.progress).map((row) => ({ id: text(row.id, 60) || newId(), area: text(row.area, 200), text: text(row.text), photos: photos(row.photos) })),
-    plan: list(raw.plan).map((row) => ({ id: text(row.id, 60) || newId(), area: text(row.area, 200), workers: whole(row.workers), text: text(row.text), photos: photos(row.photos) })),
-    iwp: { needed: iwp.needed === true, note: text(iwp.note, 1000) },
-    notes: { equipment: text(notes.equipment), newEquipment: text(notes.newEquipment), measureNext: text(notes.measureNext), inspectionNext: text(notes.inspectionNext) },
+    plan: planOf(raw.plan, newId),
+    planNext: planOf(raw.planNext, newId),
+    includeProgress: raw.includeProgress === true,
+    iwp: { needed: iwp.needed === true, note: text(iwp.note, 1000), photos: photos(iwp.photos, MAX_IWP_PHOTOS) },
+    notes: { equipment: text(notes.equipment), newEquipment: text(notes.newEquipment), measureNext: text(notes.measureNext), trainingNext: text(notes.trainingNext), inspectionNext: text(notes.inspectionNext) },
     confirmed: confirmedOf(raw.confirmed),
   };
 }
+
+const planOf = (value: unknown, newId: () => string): PlanItem[] => list(value).map((row) => ({ id: text(row.id, 60) || newId(), area: text(row.area, 200), workers: whole(row.workers), text: text(row.text), photos: photos(row.photos) }));
 
 const percentOf = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.round(Math.min(100, Math.max(0, value)) * 100) / 100 : null);
 
@@ -160,6 +197,9 @@ export function partsDone(report: MonthlyReport | null, profile: MonthlyProfile 
 
 /** Số lượng ngày `day` (sửa riêng từng ngày, không thì số mặc định). */
 export const equipmentOn = (row: EquipmentRow, day: number) => row.days[String(day)] ?? row.count;
+
+/** Số lượng ngày `day` của `month`: tháng báo cáo theo bảng ngày, tháng sau theo số dự kiến. */
+export const equipmentIn = (row: EquipmentRow, reportMonth: string, month: string, day: number) => (month === reportMonth ? equipmentOn(row, day) : row.nextCount ?? row.count);
 
 /** Tỷ lệ của một thiết bị (%): số tự gõ, không thì tính từ số máy. */
 export const rowRatio = (row: { electric: number; battery: number; percent?: number | null }) => row.percent ?? (row.electric + row.battery ? (row.battery / (row.electric + row.battery)) * 100 : null);
@@ -201,18 +241,18 @@ export function progressFromManpower(chart: ManpowerChart, newId: () => string):
 export const progressSource = (previous: ManpowerChart | null, current: ManpowerChart | null): ManpowerChart | null =>
   previous?.areas.some((area) => area.name.trim()) ? previous : current;
 
+const blank = (items: readonly { area: string; text: string; photos: string[] }[]) => !items.some((item) => item.area.trim() || item.text.trim() || item.photos.length);
 /**
- * Tự điền Tiến độ, Kế hoạch từ Manpower Chart khi mục còn trống (chưa có chữ, chưa có ảnh); mục đã nhập thì giữ nguyên.
+ * Tự điền Tiến độ, Kế hoạch (tháng này và tháng sau) từ Manpower Chart khi mục còn trống (chưa có chữ, chưa có ảnh); mục đã nhập thì giữ nguyên.
  * filled = có điền thêm (cần lưu).
  */
-export function fillFromManpower(report: MonthlyReport, previous: ManpowerChart | null, current: ManpowerChart | null, newId: () => string): { report: MonthlyReport; filled: boolean } {
+export function fillFromManpower(report: MonthlyReport, previous: ManpowerChart | null, current: ManpowerChart | null, newId: () => string, next: ManpowerChart | null = null): { report: MonthlyReport; filled: boolean } {
   const source = progressSource(previous, current);
-  const noProgress = !report.progress.some((item) => item.area.trim() || item.text.trim() || item.photos.length);
-  const noPlan = !report.plan.some((item) => item.area.trim() || item.text.trim() || item.photos.length);
-  const progress = noProgress && source ? progressFromManpower(source, newId) : [];
-  const plan = noPlan && current ? planFromManpower(current, newId) : [];
-  if (!progress.length && !plan.length) return { report, filled: false };
-  return { report: { ...report, confirmed: null, ...(progress.length ? { progress } : {}), ...(plan.length ? { plan } : {}) }, filled: true };
+  const progress = blank(report.progress) && source ? progressFromManpower(source, newId) : [];
+  const plan = blank(report.plan) && current ? planFromManpower(current, newId) : [];
+  const planNext = blank(report.planNext) && next ? planFromManpower(next, newId) : [];
+  if (!progress.length && !plan.length && !planNext.length) return { report, filled: false };
+  return { report: { ...report, confirmed: null, ...(progress.length ? { progress } : {}), ...(plan.length ? { plan } : {}), ...(planNext.length ? { planNext } : {}) }, filled: true };
 }
 
 /** Thiết bị lần đầu có trong Báo cáo thiết bị trong tháng (theo tên / mã), so với các lần kiểm tra trước đó. */
@@ -232,8 +272,9 @@ export function reportWarnings(report: MonthlyReport, profile: MonthlyProfile): 
   if (!profile.scope.length) out.push("Tổng quan dự án: chưa có phạm vi công việc");
   if (!profile.sitePlan) out.push("Tổng quan dự án: chưa có ảnh mặt bằng");
   if (overallRatio(report) === null) out.push("Chưa nhập số máy hoặc tỷ lệ thiết bị cầm tay dùng pin");
-  if (!report.progress.length) out.push(`Chưa có tiến độ tháng ${monthNo(previousMonth(report.month))}`);
+  if (report.includeProgress && !report.progress.length) out.push(`Chưa có tiến độ tháng ${monthNo(previousMonth(report.month))}`);
   if (!report.plan.length) out.push(`Chưa có kế hoạch thi công tháng ${monthNo(report.month)}`);
-  if (report.plan.some((item) => !item.photos.length)) out.push("Có công việc kế hoạch chưa có ảnh bản vẽ");
+  if (!report.planNext.length) out.push(`Chưa có kế hoạch thi công tháng ${monthNo(nextMonth(report.month))}`);
+  if ([...report.plan, ...report.planNext].some((item) => !item.photos.length)) out.push("Có công việc kế hoạch chưa có ảnh bản vẽ");
   return out;
 }
