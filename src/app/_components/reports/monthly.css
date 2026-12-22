@@ -64,8 +64,10 @@
 .mr-people[open] > *:not(summary) { margin-top: 8px; }
 .mrb-row .field input[type="time"] { width: 110px; }
 .mr-people .mr-table input:not([type]) { width: 100%; min-width: 180px; }
-.mf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.mf-head b { overflow-wrap: anywhere; }
+.mf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mf-link { max-width: 100%; }
+.mf-link span { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mf-name { overflow-wrap: anywhere; min-width: 0; }
 .mf-table td:nth-child(2) { overflow-wrap: anywhere; min-width: 220px; }
 .mf-table tr.is-other td { color: var(--muted); }
 

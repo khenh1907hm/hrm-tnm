@@ -14,8 +14,6 @@ import "./monthly.css";
 import { confirmDialog } from "../dialogs";
 import { EmployeePicker } from "../projects/ProjectsPage";
 import type { EmployeeSource } from "../projects/projectShared";
-import type { Notify } from "../Toast";
-import { MonthlyFolder } from "./MonthlyFolder";
 
 const whole = (value: string) => { const n = Math.floor(Number(value)); return Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; };
 
@@ -100,7 +98,7 @@ export const STEPS: readonly { key: Part; label: string; sub: string }[] = [
   { key: "site", label: "Báo cáo công trình", sub: "BGĐ kiểm tra · IV.7" },
   { key: "progress", label: "Tiến độ", sub: "Tùy chọn · VII" },
   { key: "plan", label: "Kế hoạch, IWP", sub: "Tháng này, tháng sau · V–VI" },
-  { key: "monthly", label: "Báo cáo tháng", sub: "Xuất PowerPoint, folder mẫu" },
+  { key: "monthly", label: "Báo cáo tháng", sub: "Xác nhận, xuất PowerPoint" },
 ];
 
 function Panel(props: { title: string; hint?: string; children: React.ReactNode }) {
@@ -342,7 +340,7 @@ function TrainingItem(props: { m: MonthlyState; item: Training; employees: Emplo
 const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Tab cuối: tổng hợp các mục (đủ / thiếu, bấm để mở tab), câu kết luận, xác nhận và xuất PowerPoint. */
-export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go: (part: Part) => void; setNotice: Notify }) {
+export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go: (part: Part) => void }) {
   const { m, go } = props;
   const { ready, profile, report, done, canEdit, mNo, pNo, busy } = m;
   if (!ready || !profile || !done) return <section className="panel pj-section"><SkeletonTable rows={6} /></section>;
@@ -389,8 +387,6 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
         </table></div>
         {m.warnings.length > 0 && <ul className="mr-warnings">{m.warnings.map((text) => <li key={text}><CircleAlert size={13} aria-hidden="true" /> {text}</li>)}</ul>}
       </section>
-
-      <MonthlyFolder m={m} setNotice={props.setNotice} />
 
       {!report ? <StartPanel m={m} /> : <>
         <Panel title="Câu kết quả, hành động tiếp theo" hint="Để trống thì file dùng câu mẫu theo dữ liệu.">

@@ -12,6 +12,7 @@ import { SkeletonTable } from "../Skeleton";
 import type { Notify } from "../Toast";
 import * as api from "./inspectionApi";
 import { ManpowerCharts } from "./ManpowerCharts";
+import { MonthlyFolder } from "./MonthlyFolder";
 import { MonthlyPart, MonthlyPicker, MonthlySummary, STEPS } from "./MonthlyReportBuilder";
 import { useMonthlyReport, type Part } from "./useMonthlyReport";
 import { SiteInspections, type InspectionViewer } from "./SiteInspections";
@@ -168,9 +169,9 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
   const open = (next: Tab) => { if (next !== tab) refresh(); go(next); };
   return (
     <section className="pj-page">
-      {!openId && (isDirector || props.actor.role === "admin") && <div className="pj-toolbar">
-        <button type="button" className="button" onClick={() => setSettings((value) => !value)}><UserCheck className="ico" size={16} aria-hidden="true" /> Người lập báo cáo công trình</button>
-      </div>}
+      {!openId && live && <MonthlyFolder m={m} setNotice={setNotice}>
+        {(isDirector || props.actor.role === "admin") && <button type="button" className="button" onClick={() => setSettings((value) => !value)}><UserCheck className="ico" size={16} aria-hidden="true" /> Người lập báo cáo công trình</button>}
+      </MonthlyFolder>}
       {settings && !openId && <InspectorSettings employees={props.employees} setNotice={setNotice} />}
       {!openId && live && <MonthlyPicker m={m} showSave={INPUT_TABS.has(tab)} lockProject />}
       {!openId && <nav aria-label="Phần báo cáo"><ol className="op-track op-nav mr-nav">
@@ -191,7 +192,7 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
         : tab === "site" ? (viewer ? <SiteInspections viewer={viewer} projectId={projectId} openId={openId} onOpen={(id) => go("site", id)} onSaved={refresh} setNotice={setNotice} /> : <SkeletonTable rows={4} />)
           : tab === "tools" ? (props.toolsSlot ? props.toolsSlot(refresh) : <ToolReports setNotice={setNotice} />)
             : tab === "manpower" ? (m.projectId ? <ManpowerCharts projectStore={props.projectStore} setNotice={setNotice} selection={{ projectId: m.projectId, month: m.month, pickProject: m.pickProject, pickMonth: m.pickMonth, onSaved: refresh }} /> : <SkeletonTable rows={4} />)
-              : tab === "monthly" ? <MonthlySummary m={m} viewerName={viewer?.name ?? ""} go={open} setNotice={setNotice} />
+              : tab === "monthly" ? <MonthlySummary m={m} viewerName={viewer?.name ?? ""} go={open} />
                 : <MonthlyPart m={m} part={tab} employees={props.employees} />}
     </section>
   );

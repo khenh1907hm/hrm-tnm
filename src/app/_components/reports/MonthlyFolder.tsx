@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { Download, FolderDown, FolderOpen, FolderPlus, Link2, Link2Off, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Download, FolderDown, FolderOpen, FolderPlus, Link2, Link2Off, RefreshCw, X } from "lucide-react";
 import { FOLDER_KINDS, monthFolderName, scanFolder, templateNames, type FolderKind, type ScannedFile } from "../../../modules/projects/monthlyFolder";
 import { downloadBytes } from "../purchases/FormExport";
 import type { Notify } from "../Toast";
@@ -21,10 +21,10 @@ async function saveZip(name: string, items: readonly folder.WriteItem[]) {
 }
 
 /**
- * Folder mẫu của Báo cáo tháng: tải folder mẫu (trống hoặc có dữ liệu tháng này), hoặc liên kết folder cũ trên máy,
+ * Thanh nút đầu trang Báo cáo hằng tháng (children: nút Người lập báo cáo công trình). Folder mẫu của Báo cáo tháng: tải folder mẫu (trống hoặc có dữ liệu tháng này), hoặc liên kết folder cũ trên máy,
  * nhận ra file nào thuộc phần nào rồi chép các file đã chọn thành bộ mẫu trong folder con mới. File cũ giữ nguyên.
  */
-export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
+export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify; children?: ReactNode }) {
   const { m, setNotice } = props;
   const { projectId, project, month } = m;
   const [saved, setSaved] = useState<folder.FolderHandle | null>(null);
@@ -94,31 +94,36 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
   });
   const patch = (path: string, value: Partial<ScannedFile>) => setLinked((current) => current && { ...current, files: current.files.map((file) => (file.path === path ? { ...file, ...value } : file)) });
 
+  const linkLabel = saved ? `Mở folder ${saved.name}` : "Liên kết folder có sẵn";
   return (
-    <section className="panel pj-section">
-      <div className="pj-section-head"><h2>Folder mẫu báo cáo tháng</h2></div>
-      <div className="mr-body">
-        <p className="muted mr-note">Folder gồm PowerPoint và các file Excel: Manpower Chart, xe nâng, tỷ lệ pin, Tool check, huấn luyện BC-04-F07, Ban Giám Đốc kiểm tra.</p>
-        <div className="button-row">
-          <button type="button" className="button" disabled={Boolean(running) || !m.ready} onClick={() => void downloadFolder(true)}><FolderDown size={15} aria-hidden="true" /> Tải folder mẫu trống</button>
-          <button type="button" className="button" disabled={Boolean(running) || !m.report} onClick={() => void downloadFolder(false)}><Download size={15} aria-hidden="true" /> Tải folder tháng này</button>
-          <button type="button" className="button" disabled={Boolean(running)} onClick={() => void link()}><Link2 size={15} aria-hidden="true" /> {saved ? "Liên kết folder khác" : "Liên kết folder có sẵn"}</button>
-          {running && <span className="muted" role="status">{running}</span>}
+    <>
+      <div className="pj-toolbar mf-bar">
+        {props.children}
+        <button type="button" className="button" disabled={Boolean(running) || !m.ready} title="PowerPoint và các file Excel trống theo đúng mẫu" onClick={() => void downloadFolder(true)}><FolderDown size={16} aria-hidden="true" /> Tải folder mẫu trống</button>
+        <button type="button" className="button" disabled={Boolean(running) || !m.report} title={m.report ? "PowerPoint và các file Excel có dữ liệu của tháng đang chọn" : "Chưa lập báo cáo tháng này"} onClick={() => void downloadFolder(false)}><Download size={16} aria-hidden="true" /> Tải folder tháng này</button>
+        <button type="button" className="button mf-link" disabled={Boolean(running)} title={linkLabel} onClick={() => void (saved ? read(saved) : link())}>{saved ? <FolderOpen size={16} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />} <span>{linkLabel}</span></button>
+        {running && <span className="muted" role="status">{running}</span>}
+      </div>
+      <input ref={(element) => { input.current = element; element?.setAttribute("webkitdirectory", ""); }} type="file" multiple hidden onChange={(event) => {
+        const files = Array.from(event.target.files ?? []);
+        event.target.value = "";
+        if (files.length) show(files[0]!.webkitRelativePath.split("/")[0] || "Folder đã chọn", null, folder.listPicked(files));
+      }} />
+
+      {linked && <section className="panel pj-section">
+        <div className="pj-section-head">
+          <h2 className="mf-name"><FolderOpen className="ico" size={18} aria-hidden="true" /> {linked.name}</h2>
+          <button type="button" className="button icon-button" aria-label="Đóng danh sách folder" onClick={() => setLinked(null)}><X size={16} aria-hidden="true" /></button>
         </div>
-        <input ref={(element) => { input.current = element; element?.setAttribute("webkitdirectory", ""); }} type="file" multiple hidden onChange={(event) => {
-          const files = Array.from(event.target.files ?? []);
-          event.target.value = "";
-          if (files.length) show(files[0]!.webkitRelativePath.split("/")[0] || "Folder đã chọn", null, folder.listPicked(files));
-        }} />
+        <div className="mr-body">
+        <div className="button-row">
+          {saved && <button type="button" className="button" disabled={Boolean(running) || !m.report} onClick={() => void saveMonth(saved)}><FolderPlus size={15} aria-hidden="true" /> Lưu báo cáo tháng này vào folder</button>}
+          {saved && <button type="button" className="button" disabled={Boolean(running)} onClick={() => void read(saved)}><RefreshCw size={15} aria-hidden="true" /> Đọc lại</button>}
+          <button type="button" className="button" disabled={Boolean(running)} onClick={() => void link()}><Link2 size={15} aria-hidden="true" /> Liên kết folder khác</button>
+          {saved && <button type="button" className="button" disabled={Boolean(running)} onClick={unlink}><Link2Off size={15} aria-hidden="true" /> Bỏ liên kết</button>}
+        </div>
 
-        {(saved || linked) && <div className="mf-head">
-          <FolderOpen size={17} aria-hidden="true" /> <b>{linked?.name ?? saved?.name}</b>
-          {saved && <button type="button" className="button" disabled={Boolean(running)} onClick={() => void read(saved)}><RefreshCw size={14} aria-hidden="true" /> {linked ? "Đọc lại" : "Mở folder"}</button>}
-          {saved && <button type="button" className="button" disabled={Boolean(running) || !m.report} onClick={() => void saveMonth(saved)}><FolderPlus size={14} aria-hidden="true" /> Lưu báo cáo tháng này vào folder</button>}
-          <button type="button" className="link-button" disabled={Boolean(running)} onClick={unlink}><Link2Off size={14} aria-hidden="true" /> Bỏ liên kết</button>
-        </div>}
-
-        {linked && (!linked.files.length ? <p className="muted">Folder không có file nào.</p> : <>
+        {!linked.files.length ? <p className="muted">Folder không có file nào.</p> : <>
           <div className="table-scroll"><table className="pj-table mf-table">
             <thead><tr><th>Chọn</th><th>File</th><th>Dùng cho phần</th><th className="pj-num">Dung lượng</th><th>Sửa lần cuối</th></tr></thead>
             <tbody>{linked.files.map((file) => (
@@ -138,8 +143,9 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
             <button type="button" className="button primary" disabled={Boolean(running) || !picked.length} onClick={() => void makeTemplate()}><FolderPlus size={15} aria-hidden="true" /> {linked.handle ? "Tạo bộ mẫu trong folder" : "Tải bộ mẫu (.zip)"} ({picked.length} file)</button>
             <small className="muted">Chỉ chép ra folder con mới. File cũ không bị sửa hay xóa.</small>
           </div>
-        </>)}
-      </div>
-    </section>
+        </>}
+        </div>
+      </section>}
+    </>
   );
 }
