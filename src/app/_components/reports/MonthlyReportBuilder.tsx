@@ -86,19 +86,18 @@ function EquipmentGrid(props: { month: string; rows: EquipmentRow[]; canEdit: bo
   );
 }
 
-/** Các tab của trang Báo cáo hằng tháng theo thứ tự lập báo cáo họp tháng; tab cuối tổng hợp, xác nhận, xuất PowerPoint. */
-/** Theo đúng thứ tự trong file PowerPoint: bìa + I. Tổng quan → III. Nhân sự → IV.1–7 → VII. Tiến độ (tùy chọn) → V–VI. Kế hoạch, IWP → xác nhận, xuất. */
-export const STEPS: readonly { key: Part; label: string; sub: string }[] = [
-  { key: "profile", label: "Thông tin bìa, dự án", sub: "Bìa, tổng quan · I–II" },
-  { key: "manpower", label: "Manpower Chart", sub: "Nhân lực · III" },
-  { key: "equipment", label: "Xe nâng, giàn giáo", sub: "Theo ngày · IV.1–2" },
-  { key: "tools", label: "Báo cáo thiết bị", sub: "Đo thiết bị điện · IV.3–4" },
-  { key: "battery", label: "Thiết bị pin", sub: `Tỷ lệ pin ≥ ${BATTERY_TARGET}% · IV.5` },
-  { key: "training", label: "Huấn luyện", sub: "Kèm ảnh · IV.6" },
-  { key: "site", label: "Báo cáo công trình", sub: "BGĐ kiểm tra · IV.7" },
-  { key: "progress", label: "Tiến độ", sub: "Tùy chọn · VII" },
-  { key: "plan", label: "Kế hoạch, IWP", sub: "Tháng này, tháng sau · V–VI" },
-  { key: "monthly", label: "Báo cáo tháng", sub: "Xác nhận, xuất PowerPoint" },
+/** Các bước theo đúng thứ tự trong file PowerPoint: bìa, I → III → IV.1–7 → V–VI → VII (không bắt buộc) → kiểm tra, xuất. */
+export const STEPS: readonly { key: Part; label: string }[] = [
+  { key: "profile", label: "Thông tin dự án" },
+  { key: "manpower", label: "Manpower Chart" },
+  { key: "equipment", label: "Xe nâng, giàn giáo" },
+  { key: "tools", label: "Đo thiết bị điện" },
+  { key: "battery", label: "Thiết bị pin" },
+  { key: "training", label: "Huấn luyện" },
+  { key: "site", label: "Báo cáo công trình" },
+  { key: "plan", label: "Kế hoạch, IWP" },
+  { key: "progress", label: "Tiến độ" },
+  { key: "monthly", label: "Kiểm tra, xuất file" },
 ];
 
 function Panel(props: { title: string; hint?: string; children: React.ReactNode }) {
@@ -111,25 +110,48 @@ function Panel(props: { title: string; hint?: string; children: React.ReactNode 
   );
 }
 
-/** Chọn dự án + tháng báo cáo, dùng chung cho mọi tab; nút Lưu khi đang ở tab nhập của báo cáo tháng. */
-export function MonthlyPicker(props: { m: MonthlyState; showSave: boolean; /** Trong một dự án: không chọn dự án khác. */ lockProject?: boolean }) {
-  const { m } = props;
+/** Chọn tháng báo cáo, dùng chung cho mọi bước; kèm số phần đã có. */
+export function MonthlyPicker(props: { m: MonthlyState; pickMonth: (value: string) => void; done: number; total: number }) {
+  const { m, pickMonth } = props;
   if (m.projects === null) return <SkeletonTable rows={1} />;
   if (!m.projects.length) return <p className="muted">Chưa có dự án nào bạn xem được.</p>;
-  const step = (delta: number) => m.pickMonth(addMonths(`${m.month}-01`, delta).slice(0, 7));
+  const step = (delta: number) => pickMonth(addMonths(`${m.month}-01`, delta).slice(0, 7));
   return (
-    <div className="pj-toolbar mr-picker">
-      <span className="muted">{props.lockProject ? "Tháng báo cáo" : "Báo cáo tháng của"}</span>
-      {!props.lockProject && <select aria-label="Dự án" value={m.projectId} onChange={(event) => m.pickProject(event.target.value)}>{m.projects.map((item) => <option key={item.id} value={item.id}>{item.code} {item.name}</option>)}</select>}
-      <span className="mp-month">
-        <button type="button" className="button" aria-label="Tháng trước" onClick={() => step(-1)}><ChevronLeft size={15} aria-hidden="true" /></button>
-        <input type="month" aria-label="Tháng báo cáo" value={m.month} onChange={(event) => m.pickMonth(event.target.value)} />
-        <button type="button" className="button" aria-label="Tháng sau" onClick={() => step(1)}><ChevronRight size={15} aria-hidden="true" /></button>
-      </span>
-      {(m.isDirty || m.autoFilled) && <span className="pill warn">{m.isDirty ? "Chưa lưu" : "Tự điền từ Manpower Chart, chưa lưu"}</span>}
-      {m.ready && !m.canEdit && <span className="pill">Chỉ xem</span>}
-      {props.showSave && m.canEdit && <button type="button" className="button primary" disabled={(!m.isDirty && !m.autoFilled) || Boolean(m.busy)} onClick={() => void m.save()}><Save size={15} aria-hidden="true" /> {m.busy === "save" ? "Đang lưu…" : "Lưu"}</button>}
-      <small className="muted mr-picker-note">Tab xanh: đã có dữ liệu cho tháng {m.mNo}. File gồm kế hoạch tháng {m.mNo} và {m.nNo}; đo thiết bị, huấn luyện, BGĐ kiểm tra lấy tháng {m.pNo}.</small>
+    <div className="mr-picker">
+      <div className="mr-picker-main">
+        <h2>Báo cáo họp tháng</h2>
+        <span className="mp-month">
+          <button type="button" className="button" aria-label="Tháng trước" onClick={() => step(-1)}><ChevronLeft size={15} aria-hidden="true" /></button>
+          <input type="month" aria-label="Tháng báo cáo" value={m.month} onChange={(event) => pickMonth(event.target.value)} />
+          <button type="button" className="button" aria-label="Tháng sau" onClick={() => step(1)}><ChevronRight size={15} aria-hidden="true" /></button>
+        </span>
+        {m.ready && <span className={`pill ${props.done === props.total ? "ok" : ""}`}>Đã có {props.done}/{props.total} phần</span>}
+        {m.ready && !m.canEdit && <span className="pill">Chỉ xem</span>}
+      </div>
+      <small className="muted">Kế hoạch của tháng {m.mNo} và tháng {m.nNo}; kết quả huấn luyện, đo thiết bị, kiểm tra công trình của tháng {m.pNo}.</small>
+    </div>
+  );
+}
+
+/** Thanh dưới cùng của mọi bước: quay lại, lưu, sang bước tiếp. */
+export function MonthlyFooter(props: { m: MonthlyState; tab: Part; go: (part: Part) => void }) {
+  const { m, tab, go } = props;
+  const at = STEPS.findIndex((step) => step.key === tab);
+  const back = STEPS[at - 1];
+  const next = STEPS[at + 1];
+  // Manpower, Đo thiết bị, Báo cáo công trình có nút lưu riêng; ở đó chỉ nhắc khi phần khác đang sửa dở
+  const ownSave = tab === "manpower" || tab === "tools" || tab === "site";
+  const unsaved = m.isDirty || (m.autoFilled && !ownSave);
+  return (
+    <div className="mr-footer">
+      {back ? <button type="button" className="button" onClick={() => go(back.key)}><ChevronLeft size={15} aria-hidden="true" /> {back.label}</button> : <span />}
+      <div className="mr-footer-save">
+        {unsaved && m.canEdit && <>
+          <span className="pill warn">{m.isDirty ? (ownSave ? "Các bước khác chưa lưu" : "Chưa lưu") : "Tự điền từ Manpower Chart, chưa lưu"}</span>
+          <button type="button" className="button primary" disabled={Boolean(m.busy)} onClick={() => void m.save()}><Save size={15} aria-hidden="true" /> {m.busy === "save" ? "Đang lưu…" : "Lưu"}</button>
+        </>}
+      </div>
+      {next ? <button type="button" className="button" onClick={() => go(next.key)}>{next.label} <ChevronRight size={15} aria-hidden="true" /></button> : <span />}
     </div>
   );
 }
@@ -349,7 +371,7 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
     { section: "I. Tổng quan dự án", part: "profile", ok: done.profile, detail: done.profile ? `${profile.scope.length} mục phạm vi${profile.sitePlan ? ", có ảnh mặt bằng" : ", chưa có ảnh mặt bằng"}` : "Chưa khai phạm vi công việc" },
     { section: "II. Sơ đồ tổ chức", part: null, ok: Boolean(ready.orgChart), detail: ready.orgChart ? "Lấy từ dự án (kèm chữ ký, mộc)" : "Chưa lưu: mục Sơ đồ & thành viên của dự án" },
     { section: `III.1 Manpower Chart tháng ${mNo}`, part: "manpower", ok: done.manpower, detail: ready.manpower?.areas.length ? `${ready.manpower.areas.length} khu vực` : "Chưa lập" },
-    { section: `III.2 Manpower Chart tháng ${m.nNo}`, part: "manpower", ok: Boolean(ready.manpowerNext?.areas.length), detail: ready.manpowerNext?.areas.length ? `${ready.manpowerNext.areas.length} khu vực` : `Chưa lập (chọn tháng ${m.nNo} ở tab Manpower Chart)` },
+    { section: `III.2 Manpower Chart tháng ${m.nNo}`, part: "manpower", ok: Boolean(ready.manpowerNext?.areas.length), detail: ready.manpowerNext?.areas.length ? `${ready.manpowerNext.areas.length} khu vực` : `Chưa lập (Manpower Chart, nút Tháng ${m.nNo})` },
     { section: `IV.1–2 Xe nâng, giàn giáo tháng ${mNo}–${m.nNo}`, part: "equipment", ok: done.equipment, detail: report ? report.equipment.filter((row) => row.count > 0 || Object.keys(row.days).length).map((row) => `${row.label} ${row.count}`).join(", ") || "Chưa nhập số lượng" : "Chưa lập báo cáo" },
     { section: `IV.3–4 Đo thiết bị điện tháng ${pNo}–${m.mNo}`, part: "tools", ok: done.tools, detail: m.prevChecks.length ? `${m.prevChecks.length} lần đo, ${m.prevChecks.reduce((sum, check) => sum + check.rows.length, 0)} thiết bị${m.freshTools.length ? ` · ${m.freshTools.length} thiết bị mới` : ""}` : "Chưa có Báo cáo thiết bị" },
     { section: "IV.5 Thiết bị cầm tay dùng pin", part: "battery", ok: done.battery, detail: ratio === null ? "Chưa nhập" : `${percentText(ratio)} · ${ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}` },
@@ -371,10 +393,10 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
         <div className="pj-section-head">
           <h2>Báo cáo họp tháng {label(m.month)}</h2>
           <div className="button-row">
-            <button type="button" className="button" disabled={!report || Boolean(busy)} onClick={() => void m.exportDeck()}><Presentation size={15} aria-hidden="true" /> {busy && busy !== "save" ? busy : "Xuất PowerPoint"}</button>
+            {!(report?.confirmed && !m.isDirty) && <button type="button" className="button" disabled={!report || Boolean(busy)} onClick={() => void m.exportDeck()}><Presentation size={15} aria-hidden="true" /> {busy && busy !== "save" ? busy : "Xuất PowerPoint"}</button>}
           </div>
         </div>
-        <p className="muted mr-note">Tổng hợp các mục đã lập ở những tab trước. Bấm tên mục để mở và bổ sung; đủ rồi thì xác nhận và xuất file gửi nhà thầu chính.</p>
+        <p className="muted mr-note">Bấm tên mục còn thiếu để bổ sung. Đủ rồi thì xác nhận và xuất file.</p>
         <div className="table-scroll"><table className="pj-table mr-summary">
           <thead><tr><th>Phần trong file</th><th>Trạng thái</th><th>Nội dung</th></tr></thead>
           <tbody>{rows.map((row) => (
@@ -389,12 +411,15 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
       </section>
 
       {!report ? <StartPanel m={m} /> : <>
-        <Panel title="Câu kết quả, hành động tiếp theo" hint="Để trống thì file dùng câu mẫu theo dữ liệu.">
+        <details className="panel pj-section mr-notes">
+          <summary><b>Câu kết quả, hành động tiếp theo</b> <small className="muted">Không bắt buộc; để trống thì file dùng câu mẫu.</small></summary>
+          <div className="mr-body">
           <label className="field"><span>IV.3 Thiết bị mới: kết quả thực hiện</span><textarea rows={2} value={report.notes.newEquipment} readOnly={!canEdit} onChange={(event) => m.edit({ notes: { ...report.notes, newEquipment: event.target.value } })} /></label>
           <label className="field"><span>IV.4 Đo thiết bị điện: hành động tiếp theo</span><textarea rows={2} value={report.notes.measureNext} readOnly={!canEdit} onChange={(event) => m.edit({ notes: { ...report.notes, measureNext: event.target.value } })} /></label>
           <label className="field"><span>IV.6 Huấn luyện: hành động tiếp theo</span><textarea rows={2} value={report.notes.trainingNext} readOnly={!canEdit} onChange={(event) => m.edit({ notes: { ...report.notes, trainingNext: event.target.value } })} /></label>
           <label className="field"><span>IV.7 Ban Giám đốc kiểm tra: hành động tiếp theo</span><textarea rows={2} value={report.notes.inspectionNext} readOnly={!canEdit} onChange={(event) => m.edit({ notes: { ...report.notes, inspectionNext: event.target.value } })} /></label>
-        </Panel>
+          </div>
+        </details>
 
         <section className={`panel pj-section mr-confirm${report.confirmed && !m.isDirty ? " is-ok" : ""}`}>
           {report.confirmed && !m.isDirty ? <>

@@ -229,7 +229,8 @@ function ChartGrid(props: {
 
 /** MANPOWER CHART hằng tháng của từng dự án. */
 /** Khi nằm trong trang Báo cáo hằng tháng: dự án + tháng dùng chung với các tab báo cáo tháng; `pick*` trả false nếu người dùng hủy. */
-export type SharedSelection = { projectId: string; month: string; pickProject: (id: string) => Promise<boolean>; pickMonth: (month: string) => Promise<boolean>; onSaved: () => void };
+export type SharedSelection = { projectId: string; month: string; pickProject: (id: string) => Promise<boolean>; pickMonth: (month: string) => Promise<boolean>; onSaved: () => void;
+  /** Tháng báo cáo và tháng sau: chọn bằng hai nút thay cho ô chọn tháng. */ months: readonly [string, string]; onDirty: (dirty: boolean) => void };
 
 export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: Notify; selection?: SharedSelection }) {
   const { projectStore, setNotice } = props;
@@ -299,6 +300,9 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+
+  const onDirty = shared?.onDirty;
+  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty, onDirty]);
 
   const leave = async () => !dirty || await confirmDialog("Bảng đang sửa chưa lưu. Bỏ các thay đổi?");
   const pickProject = async (id: string) => {
@@ -468,13 +472,15 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
         <div className="pj-toolbar">
           {!shared && <select aria-label="Dự án" value={projectId} onChange={(event) => pickProject(event.target.value)}>{projects.map((item) => <option key={item.id} value={item.id}>{item.code} {item.name}</option>)}</select>}
           <span className="mp-month" role="group" aria-label="Chế độ xem">
-            <button type="button" className={`button${view === "month" ? " primary" : ""}`} aria-pressed={view === "month"} onClick={() => setView("month")}>Tháng</button>
+            <button type="button" className={`button${view === "month" ? " primary" : ""}`} aria-pressed={view === "month"} onClick={() => setView("month")}>Theo tháng</button>
             <button type="button" className={`button${view === "detail" ? " primary" : ""}`} aria-pressed={view === "detail"} onClick={() => setView("detail")}>Chi tiết</button>
           </span>
           {view === "detail" ? <>
             <label className="mp-inline">Từ tháng <input type="month" value={span.from} onChange={(event) => pickSpan("from", event.target.value)} /></label>
             <label className="mp-inline">đến <input type="month" value={span.to} onChange={(event) => pickSpan("to", event.target.value)} /></label>
-          </> : <span className="mp-month">
+          </> : shared ? <span className="mp-month" role="group" aria-label="Tháng của bảng">
+            {shared.months.map((value) => <button key={value} type="button" className={`button${value === month ? " primary" : ""}`} aria-pressed={value === month} onClick={() => pickMonth(value)}>Tháng {monthLabel(value)}</button>)}
+          </span> : <span className="mp-month">
             <button type="button" className="button" aria-label="Tháng trước" onClick={() => pickMonth(addMonths(`${month}-01`, -1).slice(0, 7))}><ChevronLeft size={15} aria-hidden="true" /></button>
             <input type="month" aria-label="Tháng" value={month} onChange={(event) => pickMonth(event.target.value)} />
             <button type="button" className="button" aria-label="Tháng sau" onClick={() => pickMonth(addMonths(`${month}-01`, 1).slice(0, 7))}><ChevronRight size={15} aria-hidden="true" /></button>

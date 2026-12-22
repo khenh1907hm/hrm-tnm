@@ -335,8 +335,10 @@ function manpowerSlides(input: DeckInput, source: DeckInput["manpower"], slide: 
     [cell("A"), cell("TOTAL WORKER DAYS PLAN", { align: "left" }), ...days.map((day) => cell(String(planTotal(chart.areas, day.day) || "")))],
     [cell("B", { color: RED }), cell("TOTAL WORKER DAYS ACTUAL", { align: "left", color: RED }), ...days.map((day) => cell(String(actual[day.day] || ""), { color: RED }))],
   ];
-  const rowH = 0.17;
   const top = 1.0;
+  // Chỉ dư vài dòng thì ép dòng thấp lại cho vừa một trang, khỏi có trang chỉ còn một dòng tổng
+  const tight = (B - top - 0.05) / (body.length + totals.length + 1) - 0.012;
+  const rowH = tight >= 0.17 ? 0.17 : tight >= 0.125 ? tight : 0.17;
   const table = { x: 0.2, w: W - 0.4, colW: [0.3, 2.3, ...days.map(() => dayW)], rowH, fontFace: FONT, fontSize: 5.5, border: { type: "solid" as const, pt: 0.3, color: "A6A6A6" }, margin: 0.01 };
   const setup = input.manpowerSetup;
   const banner = (s: PptxGenJS.Slide) => {
@@ -347,7 +349,7 @@ function manpowerSlides(input: DeckInput, source: DeckInput["manpower"], slide: 
     s.addText(right.map((text) => ({ text, options: { breakLine: true } })), { x: 7.1, y: 0.48, w: 2.7, h: 0.48, fontFace: FONT, fontSize: 7, bold: true, valign: "middle", margin: 0, fit: "shrink" });
   };
   // Tự chia trang: mỗi trang có đầu bảng và (nếu có ngày nghỉ) một khối gộp dọc ghi chú; hai dòng tổng ở trang cuối
-  const perSlide = Math.floor((B - top - 0.05) / (rowH + 0.012)) - 1;
+  const perSlide = Math.floor((B - top - 0.05) / (rowH + 0.012) + 1e-6) - 1;
   const together = body.length + totals.length + 1 <= 15;
   const all = [...body, ...totals];
   let s = slide(title);

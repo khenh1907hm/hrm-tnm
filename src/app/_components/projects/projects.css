@@ -368,3 +368,7 @@
   .ci-table td:nth-child(n+3) { flex-basis: 100%; }
   .ci-table td:empty { display: none; }
 }
+
+/* Ô chọn dài không đẩy trang tràn ngang trên điện thoại */
+.pj-toolbar { min-width: 0; max-width: 100%; }
+.pj-toolbar select { max-width: 100%; }

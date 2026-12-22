@@ -24,7 +24,7 @@ export async function buildInspectionWorkbook(input: InspectionExportInput): Pro
   const { inspection, project } = input;
   const book = new ExcelJS.Workbook();
   book.creator = "Quản trị Online TNM";
-  const ws = book.addWorksheet("QHSE photo report", { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } } });
+  const ws = book.addWorksheet("QHSE photo report", { pageSetup: { paperSize: 9, orientation: "portrait", scale: 92, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } } });
   ws.columns = Array.from({ length: COLS }, (_, index) => ({ width: index === 0 ? 3 : 3.4 }));
   const merge = (range: string) => { try { ws.mergeCells(range); } catch { /* đã gộp */ } };
   const put = (address: string, value: ExcelJS.CellValue, style: Partial<ExcelJS.Style> = {}) => { const cell = ws.getCell(address); cell.value = value; Object.assign(cell, style); return cell; };
@@ -88,8 +88,8 @@ export async function buildInspectionWorkbook(input: InspectionExportInput): Pro
     place(input.photos[item.id]?.before, 2);
     place(input.photos[item.id]?.after, 17);
     row = top + photoRows;
-    merge(`D${row}:H${row}`); merge(`K${row}:O${row}`); merge(`Q${row}:AD${row}`);
-    put(`B${row}`, "Location:", { font: { bold: true } }); put(`D${row}`, item.location);
+    merge(`B${row}:D${row}`); merge(`E${row}:H${row}`); merge(`K${row}:O${row}`); merge(`Q${row}:AD${row}`);
+    put(`B${row}`, "Location:", { font: { bold: true } }); put(`E${row}`, item.location);
     put(`I${row}`, "Time:", { font: { bold: true } }); put(`K${row}`, item.foundTime);
     put(`Q${row}`, `Person in charge (name and sign): ${item.fixedByName || inspection.attentionName}`);
     row += 1;
@@ -108,9 +108,11 @@ export async function buildInspectionWorkbook(input: InspectionExportInput): Pro
     ws.getRow(row).height = 32;
     put(`B${row}`, item.countermeasure, { alignment: { wrapText: true, vertical: "top" } });
     row += 1;
-    merge(`B${row}:D${row}`); merge(`E${row}:H${row}`); merge(`Q${row}:S${row}`); merge(`T${row}:W${row}`);
-    put(`B${row}`, "Target time:", { font: { bold: true } }); put(`E${row}`, dmy(item.targetDate));
-    put(`Q${row}`, "Finish time:", { font: { bold: true } }); put(`T${row}`, dmy(item.finishDate));
+    merge(`B${row}:E${row}`); merge(`F${row}:I${row}`); merge(`Q${row}:T${row}`); merge(`U${row}:X${row}`);
+    put(`B${row}`, "Target time:", { font: { bold: true } }); put(`F${row}`, dmy(item.targetDate));
+    put(`Q${row}`, "Finish time:", { font: { bold: true } }); put(`U${row}`, dmy(item.finishDate));
+    // Trang đầu một lỗi (có đầu phiếu), các trang sau hai lỗi: không cắt đôi một lỗi. "Vừa một trang ngang" làm Excel bỏ qua ngắt trang nên dùng tỉ lệ cố định
+    if (index % 2 === 0 && index < inspection.items.length - 1) ws.getRow(row + 1).addPageBreak();
     row += 2;
   });
   ws.pageSetup.printArea = `A1:${col(COLS)}${row}`;

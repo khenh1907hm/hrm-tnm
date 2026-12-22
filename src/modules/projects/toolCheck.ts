@@ -57,26 +57,43 @@ const isoFrom = (text: string) => {
   return /\d{4}-\d{2}-\d{2}/.exec(text)?.[0] ?? null;
 };
 
-/** Đọc file theo mẫu TOOL & MACHINE CHECK PHOTO REPORT (file đã xuất từ app, hoặc mẫu cùng cột), kèm ảnh nằm trong ô. */
+/** Ô nằm trong vùng gộp nhưng không phải ô đầu vùng (exceljs trả cùng nội dung với ô đầu). */
+const isInner = (cell: ExcelJS.Cell) => cell.isMerged && cell.master.address !== cell.address;
+/** Trình duyệt vẽ được; EMF, WMF (logo cũ) thì bỏ qua. */
+const READABLE = new Set(["png", "jpeg", "jpg", "gif", "bmp", "webp"]);
+
+/**
+ * Đọc file theo mẫu TOOL & MACHINE CHECK PHOTO REPORT kèm ảnh: file app xuất ra (mỗi dụng cụ một dòng) và mẫu của công ty
+ * (mỗi dụng cụ gộp nhiều dòng, mỗi mục ảnh gộp nhiều cột). Ảnh thuộc ô chứa tâm ảnh.
+ */
 export async function parseToolCheckWorkbook(bytes: ArrayBuffer): Promise<ImportedCheck> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(bytes);
   for (const ws of wb.worksheets) {
+    /** Nội dung ô kế bên phải (bỏ qua phần còn lại của vùng gộp và ô trống). */
+    const rightOf = (r: number, col: number): string => {
+      for (let c = col + 1; c <= Math.min(ws.columnCount, col + 12); c += 1) {
+        const cell = ws.getCell(r, c);
+        const text = isInner(cell) ? "" : cellString(cell.value);
+        if (text) return /:\s*$/.test(text) ? "" : text;
+      }
+      return "";
+    };
+    const eachMain = (r: number, visit: (text: string, col: number) => void) => ws.getRow(r).eachCell((cell, col) => { if (!isInner(cell)) visit(cellString(cell.value), col); });
     let header = 0, serialCol = 0, subconCol = 0, resultCol = 0, noteCol = 0, date: string | null = null, checkedBy = "";
     for (let r = 1; r <= Math.min(ws.rowCount, 30) && !header; r += 1) {
-      ws.getRow(r).eachCell((cell, col) => {
-        const text = cellString(cell.value);
+      eachMain(r, (text, col) => {
         const by = /checked\s*by\s*:?\s*(.*)/i.exec(text);
-        if (by) checkedBy = by[1]!.trim() || cellString(ws.getCell(r, col + 1).value);
-        if (/checking\s*date|ngày kiểm tra/i.test(text)) date = isoFrom(text) ?? isoFrom(cellString(ws.getCell(r, col + 1).value));
+        if (by) checkedBy = by[1]!.trim() || rightOf(r, col);
+        if (/checking\s*date|ngày kiểm tra/i.test(text)) date = isoFrom(text) ?? isoFrom(rightOf(r, col));
         if (/serial|mã thiết bị/i.test(text)) { header = r; serialCol = col; }
       });
     }
     if (!header) continue;
     const photoCols: Partial<Record<ItemKey, number>> = {};
     let first = header + 1;
-    for (const r of [header, header + 1]) ws.getRow(r).eachCell((cell, col) => {
-      const text = cellString(cell.value).toLowerCase();
+    for (const r of [header, header + 1]) eachMain(r, (raw, col) => {
+      const text = raw.toLowerCase();
       if (/sub\s*con|đội|thầu phụ/.test(text)) subconCol = col;
       if (/result|kết quả/.test(text)) resultCol = col;
       if (/remark|ghi chú/.test(text)) noteCol = col;
@@ -84,25 +101,49 @@ export async function parseToolCheckWorkbook(bytes: ArrayBuffer): Promise<Import
       if (key) { photoCols[key] = col; if (r > header) first = r + 1; }
     });
     for (const key of ITEM_KEYS) photoCols[key] ??= serialCol + PHOTO_COL[key] - 2;
+    /** Cột cuối của mục ảnh: hết vùng gộp của ô tiêu đề. */
+    const lastCol = (key: ItemKey) => {
+      const from = photoCols[key]!;
+      let to = from;
+      const head = [first - 1, header].map((r) => ws.getCell(r, from)).find((cell) => cell.isMerged && !isInner(cell));
+      while (head && ws.getCell(Number(head.row), to + 1).isMerged && ws.getCell(Number(head.row), to + 1).master.address === head.address) to += 1;
+      return to;
+    };
+    const span = Object.fromEntries(ITEM_KEYS.map((key) => [key, [photoCols[key]!, lastCol(key)]])) as Record<ItemKey, [number, number]>;
 
-    const images = new Map<string, ImportedPhoto>();
+    const images: { row: number; col: number; photo: ImportedPhoto }[] = [];
     for (const placed of ws.getImages()) {
       const media = wb.getImage(Number(placed.imageId));
-      if (!media?.buffer) continue;
-      const data = new Uint8Array(media.buffer as unknown as ArrayBuffer);
-      images.set(`${placed.range.tl.nativeRow + 1}:${placed.range.tl.nativeCol + 1}`, { buffer: data.slice().buffer, extension: media.extension });
+      if (!media?.buffer || !READABLE.has(String(media.extension).toLowerCase())) continue;
+      const { tl, br } = placed.range as { tl: ExcelJS.Anchor; br?: ExcelJS.Anchor };
+      const data = media.buffer as unknown as Uint8Array;
+      images.push({
+        row: br ? Math.floor((tl.row + br.row) / 2) + 1 : tl.nativeRow + 1, col: br ? Math.floor((tl.col + br.col) / 2) + 1 : tl.nativeCol + 1,
+        photo: { buffer: data.slice().buffer as ArrayBuffer, extension: media.extension },
+      });
     }
 
     const rows: ImportedRow[] = [];
+    const seen = new Map<string, number>();
     for (let r = first; r <= ws.rowCount; r += 1) {
-      const serial = cellString(ws.getCell(r, serialCol).value);
-      if (/^total\b|^tổng/i.test(serial)) break;
-      if (!serial) continue;
-      const items = ITEM_KEYS.filter((key) => { const diagonal = ws.getCell(r, photoCols[key]!).border?.diagonal; return !(diagonal && (diagonal.up || diagonal.down)); });
+      const cell = ws.getCell(r, serialCol);
+      if (isInner(cell)) continue;
+      const name = cellString(cell.value).replace(/\s+/g, " ");
+      if (/^total\b|^tổng/i.test(name)) break;
+      if (!name) continue;
+      let bottom = r;
+      while (bottom < ws.rowCount && ws.getCell(bottom + 1, serialCol).isMerged && ws.getCell(bottom + 1, serialCol).master.address === cell.address) bottom += 1;
+      // Hai dụng cụ cùng tên trong một file là hai cái khác nhau: đánh số để không đè lên nhau
+      const same = (seen.get(name.toLowerCase()) ?? 0) + 1;
+      seen.set(name.toLowerCase(), same);
       const rowImages: Partial<Record<ItemKey, ImportedPhoto>> = {};
-      for (const key of items) { const image = images.get(`${r}:${photoCols[key]}`); if (image) rowImages[key] = image; }
+      for (const key of ITEM_KEYS) {
+        const found = images.find((image) => image.row >= r && image.row <= bottom && image.col >= span[key][0] && image.col <= span[key][1]);
+        if (found) rowImages[key] = found.photo;
+      }
+      const items = ITEM_KEYS.filter((key) => { const diagonal = ws.getCell(r, photoCols[key]!).border?.diagonal; return rowImages[key] || !(diagonal && (diagonal.up || diagonal.down)); });
       rows.push({
-        serial, subcon: subconCol ? cellString(ws.getCell(r, subconCol).value) : "", typeName: "", items: items.length ? items : ["outlook"], images: rowImages,
+        serial: same > 1 ? `${name} (${same})` : name, subcon: subconCol ? cellString(ws.getCell(r, subconCol).value) : "", typeName: "", items: items.length ? items : ["outlook"], images: rowImages,
         result: resultCol && /ng|không đạt/i.test(cellString(ws.getCell(r, resultCol).value)) ? "NG" : "OK",
         note: noteCol ? cellString(ws.getCell(r, noteCol).value) : "",
       });

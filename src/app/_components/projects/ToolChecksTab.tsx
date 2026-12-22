@@ -179,7 +179,7 @@ export function ToolChecksTab({ data, setNotice, onSaved }: TabProps & { onSaved
       {checks === null ? <p className="muted">Đang tải…</p> : !check ? <p className="muted">Chưa có phiếu kiểm tra nào.</p> : (
         <>
           <p>Kiểm tra định kỳ tháng <b>{check.date.slice(5, 7)}/{check.date.slice(0, 4)}</b> · ngày {formatDateVn(check.date)} · Checked by <b>{check.checkedBy || "—"}</b> · {check.rows.length} dụng cụ · OK {check.rows.filter((r) => r.result === "OK").length} · <span className={check.rows.some((r) => r.result === "NG") ? "form-error" : undefined}>NG {check.rows.filter((r) => r.result === "NG").length}</span> · {photoCount(check)} ảnh{missingCount(check) ? <span className="warn-text"> · thiếu {missingCount(check)} ảnh</span> : null}</p>
-          <div className="table-wrap">
+          <div className="table-scroll">
             <table className="data-table">
               <thead><tr><th>#</th><th>Serial/Code</th><th>Sub con.</th>{ITEM_KEYS.map((k) => <th key={k}>{ITEM_LABEL[k].en}</th>)}<th>Result</th></tr></thead>
               <tbody>

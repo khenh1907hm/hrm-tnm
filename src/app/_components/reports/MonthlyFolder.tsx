@@ -98,10 +98,10 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify; child
   return (
     <>
       <div className="pj-toolbar mf-bar">
-        {props.children}
         <button type="button" className="button" disabled={Boolean(running) || !m.ready} title="PowerPoint và các file Excel trống theo đúng mẫu" onClick={() => void downloadFolder(true)}><FolderDown size={16} aria-hidden="true" /> Tải folder mẫu trống</button>
         <button type="button" className="button" disabled={Boolean(running) || !m.report} title={m.report ? "PowerPoint và các file Excel có dữ liệu của tháng đang chọn" : "Chưa lập báo cáo tháng này"} onClick={() => void downloadFolder(false)}><Download size={16} aria-hidden="true" /> Tải folder tháng này</button>
         <button type="button" className="button mf-link" disabled={Boolean(running)} title={linkLabel} onClick={() => void (saved ? read(saved) : link())}>{saved ? <FolderOpen size={16} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />} <span>{linkLabel}</span></button>
+        {props.children}
         {running && <span className="muted" role="status">{running}</span>}
       </div>
       <input ref={(element) => { input.current = element; element?.setAttribute("webkitdirectory", ""); }} type="file" multiple hidden onChange={(event) => {
