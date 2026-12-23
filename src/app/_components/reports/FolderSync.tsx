@@ -307,7 +307,12 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
       if (lines.length) groups.push({ id: `${name}|${label}`, name, label, lines, web: mine, file: theirs, target, careful: job.careful });
     };
     try {
-      if (writable && !entry && kind === "manpowerNext") { scan.backup.push(name); continue; }
+      if (writable && !entry && kind === "manpowerNext") {
+        // Chưa có bản nhớ: chỉ thay file khi trống, của tháng cũ hoặc giống web; có số liệu thì xử lý như file đã sửa
+        const { month: of, data } = job.reading ??= await readJob(job);
+        const known = of === m.N ? cellsOf("people", { people: peopleOf(m.ready!.manpowerNext) }) : [];
+        if (of < month || !data?.people?.length || !linesOf(known, cellsOf("people", data), undefined).length) { scan.backup.push(name); continue; }
+      }
       if (kind === "deck") {
         if (edited) throw new Error("Web không lấy chữ, ảnh từ PowerPoint. Sửa nội dung, ảnh ở file Excel hoặc trên web.");
         continue;
@@ -562,7 +567,7 @@ export function SyncDialog(props: SyncProps & { scan: SyncScan; running: string;
     const groups = scan.groups.filter((group) => group.name === name), issue = scan.issues.find((item) => item.name === name);
     const all = groups.flatMap((group) => group.lines.map((line) => ({ group, line })));
     const up = all.filter(({ group, line }) => sideOf(group, line) === "file").length;
-    const text = [...(all.length > 2 ? groups.map((group) => (groups.length > 1 ? `${group.label} (${group.lines.length})` : group.label)) : all.map(({ line }) => line.what)), ...(issue ? ["Web không lấy được chỗ đã sửa"] : [])].join(" · ");
+    const text = [...(all.length > 2 ? groups.map((group) => (groups.length > 1 ? `${group.label} (${group.lines.length})` : group.label)) : all.map(({ line }) => line.what)), ...(issue ? [issue.text] : [])].join(" · ");
     return { name, groups, issue, up, down: all.length - up, clash: all.filter(({ group, line }) => line.by === "both" && line.file && line.web && sideOf(group, line) === "file").length, text };
   });
   const waiting = scan.parts.filter((part) => !part.use);
