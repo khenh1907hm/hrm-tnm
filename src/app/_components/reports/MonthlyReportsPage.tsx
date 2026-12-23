@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Trash2, UserCheck } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { BatteryCharging, CalendarRange, Check, FileText, Forklift, GraduationCap, HardHat, ListChecks, Presentation, Trash2, UserCheck, Users, Wrench } from "lucide-react";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import type { Actor } from "../../../modules/auth/permissions";
 import type { ProjectStore } from "../../../modules/projects/store";
@@ -10,11 +10,10 @@ import { myAccount } from "../accountApi";
 import { projectPath, VIEW_PATHS } from "../routes";
 import { SkeletonTable } from "../Skeleton";
 import type { Notify } from "../Toast";
-import { confirmDialog } from "../dialogs";
 import * as api from "./inspectionApi";
 import { ManpowerCharts } from "./ManpowerCharts";
 import { MonthlyFolder } from "./MonthlyFolder";
-import { MonthlyFooter, MonthlyPart, MonthlyPicker, MonthlySummary, STEPS } from "./MonthlyReportBuilder";
+import { MonthlyPart, MonthlyPicker, MonthlySummary, STEPS } from "./MonthlyReportBuilder";
 import { useMonthlyReport, type Part } from "./useMonthlyReport";
 import { SiteInspections, type InspectionViewer } from "./SiteInspections";
 import "../projects/projects.css";
@@ -26,6 +25,10 @@ const TAB_PARAM: Record<Tab, string> = {
   site: "cong-trinh", tools: "thiet-bi", manpower: "manpower", profile: "thong-tin-du-an", equipment: "xe-nang", battery: "thiet-bi-pin",
   training: "huan-luyen", progress: "tien-do", plan: "ke-hoach", monthly: "bao-cao-thang",
 };
+const TAB_ICON: Record<Tab, typeof HardHat> = {
+  site: HardHat, tools: Wrench, manpower: Users, profile: FileText, equipment: Forklift, battery: BatteryCharging,
+  training: GraduationCap, progress: ListChecks, plan: CalendarRange, monthly: Presentation,
+};
 /** Phần đang mở (?phan=); không có thì null (dùng phần mặc định). */
 const tabFromUrl = (): Tab | null => {
   if (typeof window === "undefined") return null;
@@ -33,6 +36,7 @@ const tabFromUrl = (): Tab | null => {
   if (value === null) return null;
   return (Object.keys(TAB_PARAM) as Tab[]).find((key) => TAB_PARAM[key] === value) ?? "site";
 };
+const INPUT_TABS = new Set<Tab>(["profile", "equipment", "battery", "training", "progress", "plan"]);
 /** Mặc định mở phần 1 (thông tin bìa); link một phiếu kiểm tra (?phieu=) mở Báo cáo công trình. */
 const defaultTab = (): Tab => (openFromUrl() ? "site" : "profile");
 const openFromUrl = () => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("phieu"));
@@ -162,43 +166,23 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
   const live = getSupabaseClient() !== null;
   const m = useMonthlyReport(props.projectStore, props.employees, setNotice, live, projectId);
   const { refresh } = m;
-  // Manpower Chart giữ bản nháp riêng: rời tab hay đổi tháng khi chưa lưu thì hỏi trước
-  const manpowerDirty = useRef(false);
-  const onManpowerDirty = useCallback((value: boolean) => { manpowerDirty.current = value; }, []);
-  const leaveManpower = async () => {
-    if (tab !== "manpower" || !manpowerDirty.current) return true;
-    if (!await confirmDialog("Manpower Chart đang sửa chưa lưu. Bỏ các thay đổi?")) return false;
-    manpowerDirty.current = false;
-    return true;
-  };
-  const open = async (next: Tab) => { if (next === tab || !await leaveManpower()) return; refresh(); go(next); };
-  const pickMonth = async (value: string) => { if (value !== m.month && await leaveManpower()) await m.pickMonth(value); };
-  // Báo cáo cần Manpower Chart của tháng này và tháng sau: xem tháng sau không làm đổi tháng báo cáo
-  const [manpowerMonth, setManpowerMonth] = useState("");
-  const chartMonth = manpowerMonth === m.N ? m.N : m.month;
-  const pickChartMonth = async (value: string) => {
-    if (value === m.month || value === m.N) { setManpowerMonth(value); return true; }
-    return m.pickMonth(value);
-  };
-  const doneCount = STEPS.filter(({ key }) => key !== "monthly" && key !== "progress" && m.saved?.[key]).length;
+  const open = (next: Tab) => { if (next !== tab) refresh(); go(next); };
   return (
     <section className="pj-page">
-      {!openId && live && <section className="panel pj-section mr-head">
-        <MonthlyPicker m={m} pickMonth={pickMonth} done={doneCount} total={STEPS.length - 2} />
-        <MonthlyFolder m={m} setNotice={setNotice}>
-          {(isDirector || props.actor.role === "admin") && <button type="button" className="button" aria-expanded={settings} onClick={() => setSettings((value) => !value)}><UserCheck className="ico" size={16} aria-hidden="true" /> Người lập báo cáo công trình</button>}
-        </MonthlyFolder>
-      </section>}
+      {!openId && live && <MonthlyFolder m={m} setNotice={setNotice}>
+        {(isDirector || props.actor.role === "admin") && <button type="button" className="button" onClick={() => setSettings((value) => !value)}><UserCheck className="ico" size={16} aria-hidden="true" /> Người lập báo cáo công trình</button>}
+      </MonthlyFolder>}
       {settings && !openId && <InspectorSettings employees={props.employees} setNotice={setNotice} />}
-      {!openId && <nav aria-label="Các bước của báo cáo tháng"><ol className="mr-steps">
-        {STEPS.map(({ key, label }, index) => {
+      {!openId && live && <MonthlyPicker m={m} showSave={INPUT_TABS.has(tab)} lockProject />}
+      {!openId && <nav aria-label="Phần báo cáo"><ol className="op-track op-nav mr-nav">
+        {STEPS.map(({ key, label, sub }, index) => {
+          const Icon = TAB_ICON[key];
           const done = Boolean(m.saved?.[key]);
-          const state = key === "monthly" ? (done ? "Đã xác nhận" : "Bước cuối") : done ? "Đã có" : key === "progress" ? "Không bắt buộc" : "Chưa có";
           return (
-            <li key={key}>
-              <button type="button" className={`mr-step${done ? " is-done" : ""}`} aria-current={tab === key ? "step" : undefined} onClick={() => void open(key)}>
-                <span className="mr-step-no" aria-hidden="true">{done ? <Check size={14} /> : index + 1}</span>
-                <span className="mr-step-text"><b>{label}</b><small>{live && !m.saved ? "…" : state}</small></span>
+            <li key={key} className={`op-step ${tab === key ? "is-current" : done ? "is-done" : "is-todo"}`}>
+              <button type="button" className="op-nav-btn" aria-current={tab === key ? "page" : undefined} title={done ? "Đã lưu" : "Chưa có"} onClick={() => open(key)}>
+                <span className="op-num" aria-hidden="true">{done ? <Check size={13} /> : index + 1}</span>
+                <span className="op-text"><span className="op-label"><Icon size={13} aria-hidden="true" /> {label}</span><small className="op-dept">{sub}</small></span>
               </button>
             </li>
           );
@@ -207,10 +191,9 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
       {!live ? <p className="muted">Báo cáo hằng tháng cần đăng nhập (chế độ thật).</p>
         : tab === "site" ? (viewer ? <SiteInspections viewer={viewer} projectId={projectId} openId={openId} onOpen={(id) => go("site", id)} onSaved={refresh} setNotice={setNotice} /> : <SkeletonTable rows={4} />)
           : tab === "tools" ? (props.toolsSlot ? props.toolsSlot(refresh) : <ToolReports setNotice={setNotice} />)
-            : tab === "manpower" ? (m.projectId ? <ManpowerCharts projectStore={props.projectStore} setNotice={setNotice} selection={{ projectId: m.projectId, month: chartMonth, months: [m.month, m.N], pickProject: m.pickProject, pickMonth: pickChartMonth, onSaved: refresh, onDirty: onManpowerDirty }} /> : <SkeletonTable rows={4} />)
-              : tab === "monthly" ? <MonthlySummary m={m} viewerName={viewer?.name ?? ""} go={(next) => void open(next)} />
+            : tab === "manpower" ? (m.projectId ? <ManpowerCharts projectStore={props.projectStore} setNotice={setNotice} selection={{ projectId: m.projectId, month: m.month, pickProject: m.pickProject, pickMonth: m.pickMonth, onSaved: refresh }} /> : <SkeletonTable rows={4} />)
+              : tab === "monthly" ? <MonthlySummary m={m} viewerName={viewer?.name ?? ""} go={open} />
                 : <MonthlyPart m={m} part={tab} employees={props.employees} />}
-      {!openId && live && <MonthlyFooter m={m} tab={tab} go={(next) => void open(next)} />}
     </section>
   );
 }
