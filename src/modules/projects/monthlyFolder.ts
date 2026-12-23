@@ -71,4 +71,9 @@ export function templateNames(files: readonly { name: string; kind: FolderKind |
 
 /** Tên file của tháng như folder mẫu: "20261201 - Mega - Manpower Chart (T 12).xlsx". */
 export const monthFileName = (month: string, projectCode: string, label: string, ext: string) => `${safe(`${month.replace("-", "")}01 - ${projectCode} - ${label} (T ${monthNo(month)})`)}.${ext}`;
-export const monthFolderName = (month: string, projectCode: string) => safe(`${month.replace("-", "")}01 - ${projectCode} - Bao cao an toan & chat luong T${monthNo(month)}`);
+/** Tên folder báo cáo của tháng: "MR12 - Mega - MEGA FACTORY" (tên quá dài thì cắt; Windows không nhận dấu chấm cuối tên). */
+export function monthFolderName(month: string, project: { code: string; name: string }): string {
+  const code = project.code.trim(), name = project.name.trim();
+  const parts = [`MR${month.slice(5, 7)}`, code, name.toLowerCase() === code.toLowerCase() ? "" : name].filter(Boolean);
+  return safe(parts.join(" - ")).slice(0, 100).replace(/[. ]+$/, "");
+}

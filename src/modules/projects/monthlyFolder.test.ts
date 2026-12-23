@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { classifyFile, monthFileName, scanFolder, templateNames } from "./monthlyFolder";
+import { monthFolderName, classifyFile, monthFileName, scanFolder, templateNames } from "./monthlyFolder";
 import { buildBatteryWorkbook, buildEquipmentWorkbook } from "./monthlyFolderWorkbooks";
 import { emptyReport, newTraining } from "./monthlyReport";
 import { buildTrainingWorkbook } from "./trainingWorkbook";
@@ -84,5 +84,13 @@ describe("báo cáo huấn luyện BC-04-F07", () => {
     const wb = await open(new Uint8Array(await buildTrainingWorkbook(template(), { project, training: null, photos: new Map() })));
     const text = wb.worksheets.flatMap((ws) => { const out: string[] = []; ws.eachRow((row) => row.eachCell((cell) => { out.push(JSON.stringify(cell.value)); })); return out; }).join(" ");
     expect(text).not.toMatch(/S20809|VLOOKUP|\[1\]/);
+  });
+});
+
+describe("tên folder báo cáo tháng", () => {
+  it("MR + tháng - mã - tên dự án, bỏ ký tự Windows không nhận", () => {
+    expect(monthFolderName("2026-12", { code: "Mega", name: "MEGA FACTORY" })).toBe("MR12 - Mega - MEGA FACTORY");
+    expect(monthFolderName("2027-01", { code: "P/1", name: "Nhà máy A: B Co., Ltd." })).toBe("MR01 - P-1 - Nhà máy A- B Co., Ltd");
+    expect(monthFolderName("2027-01", { code: "MEGA", name: "Mega" })).toBe("MR01 - MEGA");
   });
 });

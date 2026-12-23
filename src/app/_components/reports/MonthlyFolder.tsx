@@ -31,7 +31,7 @@ export function MonthFolderDownload(props: { m: MonthlyState; setNotice: Notify 
     setBusy(true);
     try {
       const files = await m.monthFiles(false);
-      await saveZip(monthFolderName(m.month, m.project!.code), asItems(files));
+      await saveZip(monthFolderName(m.month, m.project!), asItems(files));
       setNotice(`Đã tải folder báo cáo tháng (${files.length} file).`, "success");
     } catch (error) { setNotice(error instanceof Error && error.message ? error.message : "Chưa làm được.", "error"); } finally { setBusy(false); }
   };
@@ -96,7 +96,7 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
     // Xin quyền ghi ngay khi vừa bấm; dựng file xong mới hỏi thì trình duyệt không cho
     if (!(await folder.allow(handle, "readwrite"))) throw new Error("Chưa cho phép ghi vào folder.");
     const files = await m.monthFiles(false);
-    const name = await folder.writeNewFolder(handle, monthFolderName(month, project!.code), asItems(files), setBusy);
+    const name = await folder.writeNewFolder(handle, monthFolderName(month, project!), asItems(files), setBusy);
     setNotice(`Đã lưu ${files.length} file vào "${handle.name}/${name}".`, "success");
   });
 
@@ -121,7 +121,7 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
   return (
     <>
       {linkedName ? <div className="mf-bar mf-linked">
-        <span className="mf-status"><CheckCircle2 size={18} aria-hidden="true" /> <span>Đã liên kết folder: <b>{linkedName}</b></span></span>
+        <span className="mf-status"><CheckCircle2 size={18} aria-hidden="true" /> <span>Đã liên kết folder: <b>{linkedName}</b>{saved && project && <small>Báo cáo tháng lưu vào folder con: {monthFolderName(month, project)}</small>}</span></span>
         {running && <span role="status">{running}</span>}
         <span className="button-row">
           {saved && <button type="button" className="button" disabled={Boolean(running)} aria-expanded={Boolean(linked)} onClick={() => { if (linked) setLinked(null); else void read(saved); }}>{linked ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />} {linked ? "Ẩn file" : "Xem file"}</button>}
