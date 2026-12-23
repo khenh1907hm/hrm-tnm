@@ -116,7 +116,7 @@ describe("bộ file dùng chung trong folder", () => {
     const bytes = await change(await build.content(), (wb) => {
       const ws = wb.getWorksheet("Ke hoach")!;
       ws.getCell("B4").value = "8";
-      ws.addImage(wb.addImage({ buffer: image(77).buffer as ExcelJS.Buffer, extension: "png" }), { tl: { col: 5.8, row: 3.1 } as ExcelJS.Anchor, ext: { width: 900, height: 700 } });
+      ws.addImage(wb.addImage({ buffer: image(77).buffer as ExcelJS.Buffer, extension: "png" }), { tl: { nativeCol: 5, nativeColOff: 300 * 9525, nativeRow: 3, nativeRowOff: 4 * 9525 } as ExcelJS.Anchor, ext: { width: 900, height: 700 } });
       ws.addImage(wb.addImage({ buffer: image(77).buffer as ExcelJS.Buffer, extension: "png" }), { tl: { col: 2.5, row: 3.1 } as ExcelJS.Anchor, ext: { width: 90, height: 70 } });
     });
     const { data, notes } = await readSetFile("content", bytes, "2026-12", token);
@@ -178,6 +178,12 @@ describe("bộ file dùng chung trong folder", () => {
     expect([parseManifest(null), parseManifest("{"), parseManifest('{"version":2}')]).toEqual(Array(3).fill({ version: 1, files: {} }));
     const start = await build.content();
     expect(changedCells(await cellPrint(start), await cellPrint(await change(start, () => {})))).toEqual([]);
+  });
+  it("nhiều ảnh trong một ô nằm cạnh nhau, không đè lên nhau, đọc lại đúng thứ tự", async () => {
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buffer(await build.content()));
+    const at = wb.getWorksheet("Ke hoach")!.getImages().filter((item) => item.range.tl.nativeCol === 5).map((item) => item.range as unknown as { tl: ExcelJS.Anchor; ext: { width: number } });
+    expect(at.length).toBe(2);
+    expect(at[1]!.tl.nativeColOff).toBeGreaterThanOrEqual(at[0]!.tl.nativeColOff + at[0]!.ext.width * 9525);
   });
   it("nhận loại file theo cấu trúc bên trong, không theo tên; bảng khác thì không nhận", async () => {
     const training = { ...newTraining("h", "2026-12-05"), topic: "An toàn" };

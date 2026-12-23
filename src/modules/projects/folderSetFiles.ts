@@ -92,9 +92,15 @@ async function readBattery(bytes: ArrayBuffer): Promise<SetBattery> {
 export type PhotoToken = (photo: ImportedPhoto) => Promise<string>;
 const READABLE = /^(png|jpe?g|gif|bmp|webp)$/i;
 /** Ảnh trên sheet theo vị trí góc trên trái (cộng một chút cho ảnh đặt hơi lệch lên ô trước), từ trái sang, trên xuống. */
+const EMU = 9525;
+/** Vị trí góc trên trái của ảnh theo ô (0-based, phần lẻ là phần của ô). exceljs tự tính phần lẻ sai theo cỡ cột, dòng nên lấy số gốc trong file. */
+function placeOf(ws: ExcelJS.Worksheet, tl: ExcelJS.Anchor) {
+  const width = (ws.getColumn(tl.nativeCol + 1).width ?? 9) * 7 + 5, height = (ws.getRow(tl.nativeRow + 1).height ?? 15) * 4 / 3;
+  return { col: tl.nativeCol + Math.min(0.99, tl.nativeColOff / EMU / width), row: tl.nativeRow + Math.min(0.99, tl.nativeRowOff / EMU / height) };
+}
 async function imagesOf(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, token: PhotoToken, notes: string[]) {
   const out: { row: number; col: number; token: string }[] = [];
-  const placed = ws.getImages().map((image) => ({ image, at: (image.range as { tl: ExcelJS.Anchor }).tl })).sort((a, b) => Math.floor(a.at.row + 0.2) - Math.floor(b.at.row + 0.2) || a.at.col - b.at.col);
+  const placed = ws.getImages().map((image) => ({ image, at: placeOf(ws, (image.range as { tl: ExcelJS.Anchor }).tl) })).sort((a, b) => Math.floor(a.at.row + 0.2) - Math.floor(b.at.row + 0.2) || a.at.col - b.at.col);
   for (const { image, at } of placed) {
     const media = wb.getImage(Number(image.imageId));
     if (!media?.buffer || !READABLE.test(String(media.extension))) { notes.push(`Sheet ${ws.name}: có ảnh loại ${media?.extension ?? "lạ"} không đọc được, dùng ảnh JPG hoặc PNG.`); continue; }
@@ -124,15 +130,13 @@ export async function buildContentWorkbook(data: Pick<SetData, "plan" | "other" 
       const row = FIRST + at;
       const textLines = Math.max(1, ...cells.map((value) => (typeof value === "string" ? value.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 58)), 0) : 1)));
       if (cells.some((value) => value && typeof value === "object" && value.photos.some((path) => images.has(path)))) ws.getRow(row).height = Math.max(84, textLines * 15 + 4);
-      const height = (ws.getRow(row).height ?? 15) * 4 / 3;
       cells.forEach((value, index) => {
         const photos = value && typeof value === "object" ? value.photos : null;
         Object.assign(ws.getCell(row, index + 1), { value: photos ? null : value, border: box, font: { bold: index === 0 }, alignment: { vertical: "top", wrapText: true, horizontal: typeof value === "number" ? "center" : "left" } });
-        const width = columns[index]![1] * 7 + 5;
         (photos ?? []).flatMap((path) => images.get(path) ?? []).forEach((image, order) => {
           const scale = Math.min((THUMB - 6) / image.width, (THUMB - 6) / image.height);
           const id = wb.addImage({ buffer: image.buffer as ExcelJS.Buffer, extension: "jpeg" });
-          ws.addImage(id, { tl: { col: index + (4 + order * THUMB) / width, row: row - 1 + 4 / height } as ExcelJS.Anchor, ext: { width: Math.round(image.width * scale), height: Math.round(image.height * scale) }, editAs: "oneCell" });
+          ws.addImage(id, { tl: { nativeCol: index, nativeColOff: (4 + order * THUMB) * EMU, nativeRow: row - 1, nativeRowOff: 4 * EMU } as ExcelJS.Anchor, ext: { width: Math.round(image.width * scale), height: Math.round(image.height * scale) }, editAs: "oneCell" });
         });
       });
     });

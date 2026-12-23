@@ -13,7 +13,7 @@ import { monthLabel, type MonthlyState, type SetTake } from "./useMonthlyReport"
 type Target = { type: "set"; section: SetSection } | { type: "check"; date: string } | { type: "training"; id?: string | undefined };
 /** Một phần của một file có chỗ khác với web. */
 type Group = { id: string; name: string; label: string; lines: SyncLine[]; web: Cell[]; file: Cell[]; target: Target;
-  /** File tự đặt tên, lần đầu đọc và web tự chọn: mặc định giữ số đã có trên web. */
+  /** File tự đặt tên, lần đầu đọc: mục web có mà file không có thì mặc định giữ của web. */
   careful: boolean };
 /** File đã sửa mà web không lấy được: giữ file đó hoặc ghi đè. */
 type Issue = { name: string; text: string };
@@ -168,15 +168,18 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
 
   // ----- Hai file cùng một phần thì hỏi -----
   const groupsOf = new Map<string, Job[]>();
+  /** File của bộ còn là tháng khác, chưa sửa, trong khi có file tự đặt tên đúng tháng: dùng file đúng tháng. */
+  const outdated = new Set<Job>();
   for (const job of jobs) {
     if (job.kind === "deck" || job.kind === "inspection" || job.kind === "manpowerNext") continue;
     const date = (job.reading?.training ?? job.entry?.training)?.date ?? "";
     // File trống của bộ thì không tranh phần với file có dữ liệu
-    if (job.own && job.entry?.hash === job.hash && (job.kind === "training" ? !date : job.kind === "tools" && job.entry.check?.date.slice(0, 7) !== month)) continue;
+    if (job.own && job.entry?.hash === job.hash && (job.kind === "training" ? !date : job.kind === "tools" ? job.entry.check?.date.slice(0, 7) !== month : job.entry.month !== month && jobs.some((item) => !item.own && item.kind === job.kind))) { if (job.kind !== "training" && job.kind !== "tools") { outdated.add(job); } continue; }
     const key = job.kind === "training" ? `training ${date}` : job.kind;
     groupsOf.set(key, [...(groupsOf.get(key) ?? []), job]);
   }
-  const skipped = new Set<Job>();
+  const skipped = new Set<Job>(outdated);
+  for (const job of outdated) Object.assign(scan.known.find((item) => item.name === job.name)!, { used: false, text: `File của bộ, còn là tháng ${monthLabel(job.entry!.month)}` });
   for (const [key, list] of groupsOf) {
     const foreign = list.filter((job) => !job.own);
     if (!foreign.length) continue;
@@ -388,11 +391,11 @@ const BY = { file: ["info", "Sửa trong file"], web: ["none", "Sửa trên web"
 /** Popup xem mọi chỗ khác giữa folder và web, chọn từng chỗ lấy theo bên nào; bấm Cập nhật mới ghi. */
 export function SyncDialog(props: SyncProps & { scan: SyncScan; running: string; onChoose: (choices: Record<string, string>) => void; run: (label: string, work: () => Promise<void>) => Promise<void>; onClose: () => void }) {
   const { scan, running } = props;
-  // Mặc định: chỗ chỉ web sửa thì theo web, còn lại theo file
+  // Mặc định: chỗ chỉ web sửa thì theo web, còn lại theo file (file mới đọc lần đầu mà thiếu mục nào thì giữ mục đó của web)
   const [picks, setPicks] = useState<Record<string, "file" | "web">>({});
   const [overwrite, setOverwrite] = useState<ReadonlySet<string>>(new Set());
   const idOf = (group: Group, line: SyncLine) => `${group.id}|${line.key}`;
-  const sideOf = (group: Group, line: SyncLine) => (line.locked ? "web" : picks[idOf(group, line)] ?? (line.by === "web" || (group.careful && line.web) ? "web" : "file"));
+  const sideOf = (group: Group, line: SyncLine) => (line.locked ? "web" : picks[idOf(group, line)] ?? (line.by === "web" || (group.careful && !line.file) ? "web" : "file"));
   const m = props.latest;
 
   const local = useMemo(() => new Map([...scan.images].map(([token, photo]) => [token, URL.createObjectURL(new Blob([photo.buffer], { type: mime(photo.extension) }))])), [scan]);
@@ -413,6 +416,7 @@ export function SyncDialog(props: SyncProps & { scan: SyncScan; running: string;
   };
 
   const lines = scan.groups.flatMap((group) => group.lines.map((line) => ({ group, line })));
+  const pickAll = (side: "file" | "web") => setPicks(Object.fromEntries(lines.map(({ group, line }) => [idOf(group, line), side])));
   const toWeb = lines.filter(({ group, line }) => sideOf(group, line) === "file").length;
   const toFile = lines.length - toWeb;
   const waiting = scan.parts.filter((part) => !part.use);
@@ -437,7 +441,7 @@ export function SyncDialog(props: SyncProps & { scan: SyncScan; running: string;
               {part.files.map((file) => <option key={file.name} value={file.name}>{file.name}{file.own ? " (file của bộ)" : ""}</option>)}
             </select></label>)}
           </fieldset>}
-          {lines.length > 0 ? <p>Folder và web khác nhau <b>{lines.length} chỗ</b>. Chọn bên muốn giữ ở từng dòng.</p> : scan.from === scan.month && !scan.issues.length && !waiting.length && <p>Folder và web đang giống nhau, không có chỗ nào khác.</p>}
+          {lines.length > 0 ? <p>Folder và web khác nhau <b>{lines.length} chỗ</b>. Chọn bên muốn giữ ở từng dòng{lines.length > 3 && <>, hoặc chọn hết: <button type="button" className="button small" disabled={Boolean(running)} onClick={() => pickAll("file")}>Theo folder</button> <button type="button" className="button small" disabled={Boolean(running)} onClick={() => pickAll("web")}>Theo web</button></>}</p> : scan.from === scan.month && !scan.issues.length && !waiting.length && <p>Folder và web đang giống nhau, không có chỗ nào khác.</p>}
           {scan.groups.map((group) => (
             <fieldset key={group.id} className="mf-diff" disabled={Boolean(running)}>
               <legend>{group.name} <small className="muted">{group.label}</small>{scan.edited[group.name] && <small className="muted mf-cells">Ô đã sửa trong file: {scan.edited[group.name]}</small>}</legend>
@@ -446,7 +450,7 @@ export function SyncDialog(props: SyncProps & { scan: SyncScan; running: string;
                 <tbody>{group.lines.map((line) => {
                   const side = sideOf(group, line), id = idOf(group, line);
                   const cell = (own: "file" | "web", data: Side | null) => <td className={side === own ? "is-picked" : ""}><label><input type="radio" name={id} aria-label={`${line.what}: lấy theo ${own === "file" ? "folder" : "web"}`} checked={side === own} disabled={Boolean(line.locked)} onChange={() => setPicks((current) => ({ ...current, [id]: own }))} /> <span>{value(data)}</span></label></td>;
-                  return <tr key={line.key}><td>{line.what} <span className={`pill ${BY[line.by][0]}`}>{BY[line.by][1]}</span>{line.locked && <small className="muted">{line.locked}</small>}</td>{cell("file", line.file)}{cell("web", line.web)}</tr>;
+                  return <tr key={line.key}><td>{line.what} <span className={`pill ${BY[line.by][0]}`}>{line.by !== "both" ? BY[line.by][1] : !line.web ? "Chỉ có trong file" : !line.file ? "Chỉ có trên web" : BY.both[1]}</span>{line.locked && <small className="muted">{line.locked}</small>}</td>{cell("file", line.file)}{cell("web", line.web)}</tr>;
                 })}</tbody>
               </table></div>
             </fieldset>
