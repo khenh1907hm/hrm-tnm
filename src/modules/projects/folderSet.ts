@@ -34,12 +34,27 @@ export type SetTraining = { date: string; topic: string; presenter: string; time
 export const SECTION_LABEL: Record<SetSection, string> = { people: "Nhân lực", equipment: "Xe nâng, giàn giáo", battery: "Thiết bị pin", plan: "Kế hoạch thi công", progress: "Tiến độ đã làm", other: "IWP, ghi chú" };
 export const FILE_SECTIONS: Partial<Record<SetKind, readonly SetSection[]>> = { manpower: ["people"], manpowerNext: ["people"], equipment: ["equipment"], battery: ["battery"], content: ["plan", "progress", "other"] };
 
+/** Các file cùng một phần: dùng file nào. ask: phải hỏi, web không tự đoán. */
+export function choosePart(candidates: readonly { name: string; own: boolean; hash: string }[], before: PartChoice | undefined, picked: string | undefined): { use: string | null; ask: boolean } {
+  const has = (name: string | undefined) => candidates.some((item) => item.name === name);
+  if (picked && has(picked)) return { use: picked, ask: false };
+  if (candidates.length < 2) return { use: candidates[0]?.name ?? null, ask: false };
+  // File đang dùng sửa thì bình thường; file kia (tự đặt tên) mới có hoặc vừa sửa thì hỏi lại
+  if (before && has(before.use) && candidates.every((item) => item.own || item.name === before.use || before.hashes[item.name] === item.hash)) return { use: before.use, ask: false };
+  return { use: null, ask: true };
+}
+
 /** Bản nhớ của lần ghi trước: dấu nhận dạng (hash), tháng và dữ liệu của từng file. */
 export type SetEntry = { kind: SetKind; month: string; hash: string; data?: Partial<SetData>; check?: SetCheck; training?: SetTraining; trainingId?: string;
   /** Ảnh đã ghi vào file (để nhận ra ảnh mới, ảnh thay) và dấu của từng ô (để biết ô nào đã sửa). */
   photos?: KnownPhoto[]; print?: Record<string, string> };
 export type KnownPhoto = { path: string; hash: string; look: string };
-export type Manifest = { version: 1; files: Record<string, SetEntry> };
+/**
+ * read: file người dùng tự đặt tên, web chỉ đọc (dữ liệu lần đọc trước, để biết chỗ mới sửa).
+ * parts: mỗi phần đang dùng file nào, kèm dấu của các file tự đặt tên cùng phần lúc chọn (có file mới hoặc file khác đổi thì hỏi lại).
+ */
+export type Manifest = { version: 1; files: Record<string, SetEntry>; read?: Record<string, SetEntry>; parts?: Record<string, PartChoice> };
+export type PartChoice = { use: string; hashes: Record<string, string> };
 export function parseManifest(json: string | null): Manifest {
   try {
     const value = JSON.parse(json ?? "") as Manifest;

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { align, applyCheck, applySet, applyTraining, cellsOf, checkCells, checkFrom, checkOf, fromCells, linesOf, lockedLines, mapPhotos, moveTo, parseManifest, pickCells, setFrom, trainingCells, trainingFrom, trainingOf, type SetData, type SetSection } from "./folderSet";
-import { buildContentWorkbook, cellPrint, changedCells, readCheckFile, readSetFile, readTrainingFile } from "./folderSetFiles";
+import { align, applyCheck, applySet, applyTraining, cellsOf, checkCells, checkFrom, checkOf, choosePart, fromCells, linesOf, lockedLines, mapPhotos, moveTo, parseManifest, pickCells, setFrom, trainingCells, trainingFrom, trainingOf, type SetData, type SetSection } from "./folderSet";
+import { buildContentWorkbook, cellPrint, changedCells, detectFile, readCheckFile, readSetFile, readTrainingFile } from "./folderSetFiles";
 import { chartFromPrevious, type ManpowerChart } from "./manpowerChart";
 import { buildManpowerWorkbook } from "./manpowerWorkbook";
 import { buildBatteryWorkbook, buildEquipmentWorkbook } from "./monthlyFolderWorkbooks";
@@ -178,5 +178,32 @@ describe("bộ file dùng chung trong folder", () => {
     expect([parseManifest(null), parseManifest("{"), parseManifest('{"version":2}')]).toEqual(Array(3).fill({ version: 1, files: {} }));
     const start = await build.content();
     expect(changedCells(await cellPrint(start), await cellPrint(await change(start, () => {})))).toEqual([]);
+  });
+  it("nhận loại file theo cấu trúc bên trong, không theo tên; bảng khác thì không nhận", async () => {
+    const training = { ...newTraining("h", "2026-12-05"), topic: "An toàn" };
+    const check: ToolCheck = { id: "c", date: "2026-12-10", checkedBy: "A", rows: [], updatedAt: "" };
+    expect(await detectFile(await build.manpower())).toEqual({ kind: "manpower", month: "2026-12" });
+    expect(await detectFile(await build.equipment())).toEqual({ kind: "equipment", month: "2026-12" });
+    expect(await detectFile(await build.battery())).toEqual({ kind: "battery", month: "" });
+    expect(await detectFile(await build.content())).toEqual({ kind: "content", month: "" });
+    expect(await detectFile(await buildToolCheckWorkbook(check, { code: "M", name: "M" }, images))).toEqual({ kind: "tools", month: "" });
+    expect(await detectFile(await buildTrainingWorkbook(buffer(new Uint8Array(readFileSync("public/templates/bao-cao-thang/BC-04-F07.xlsx"))), { project: { code: "M", name: "M" }, training, photos: images }))).toEqual({ kind: "training", month: "" });
+    const other = new ExcelJS.Workbook(); other.addWorksheet("Bảng").getCell("A1").value = "Danh sách mua hàng";
+    expect(await detectFile(new Uint8Array(await other.xlsx.writeBuffer()))).toBeNull();
+  });
+  it("xe nâng: sheet bị đổi tên vẫn đọc đúng tháng theo dòng tiêu đề", async () => {
+    const renamed = await change(await build.equipment(), (wb) => wb.worksheets.forEach((ws, index) => { ws.name = `Bang ${index + 1}`; }));
+    expect(lines("equipment", web, await read("equipment", renamed))).toEqual([]);
+  });
+  it("hai file cùng một phần thì hỏi, nhớ lựa chọn, có gì mới thì hỏi lại", () => {
+    const own = { name: "Tool check.xlsx", own: true, hash: "1" }, mine = { name: "phieu.xlsx", own: false, hash: "2" }, more = { name: "phieu 2.xlsx", own: false, hash: "3" };
+    expect(choosePart([mine], undefined, undefined)).toEqual({ use: "phieu.xlsx", ask: false });
+    expect(choosePart([own, mine], undefined, undefined)).toEqual({ use: null, ask: true });
+    expect(choosePart([own, mine], undefined, "phieu.xlsx")).toEqual({ use: "phieu.xlsx", ask: false });
+    const before = { use: "phieu.xlsx", hashes: { "phieu.xlsx": "2" } };
+    expect(choosePart([own, { ...mine, hash: "9" }], before, undefined)).toEqual({ use: "phieu.xlsx", ask: false });
+    expect(choosePart([own, mine, more], before, undefined).ask).toBe(true);
+    expect(choosePart([own, { ...mine, hash: "9" }], { use: own.name, hashes: { "phieu.xlsx": "2" } }, undefined).ask).toBe(true);
+    expect(choosePart([own, more], before, undefined).ask).toBe(true);
   });
 });

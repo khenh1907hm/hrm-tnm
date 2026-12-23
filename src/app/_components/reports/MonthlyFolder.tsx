@@ -100,6 +100,10 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
     setLinked(null);
     setScan(await scanSet(handle, m));
   });
+  /** Đổi file dùng cho một phần: quét lại theo lựa chọn đó. */
+  const choose = (handle: folder.FolderHandle, choices: Record<string, string>) => run("Đang đọc file…", async () => {
+    setScan(await scanSet(handle, latest(), choices));
+  });
 
   const downloadTemplate = () => run("Đang chuẩn bị…", async () => {
     const files = await m.monthFiles(true);
@@ -146,7 +150,7 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
         if (files.length) show(files[0]!.webkitRelativePath.split("/")[0] || "Folder đã chọn", null, folder.listPicked(files));
       }} />
 
-      {saved && scan && scan.month === month && <SyncDialog scan={scan} handle={saved} latest={latest} running={running || m.busy} setBusy={setBusy} run={run} setNotice={setNotice} onClose={() => setScan(null)} />}
+      {saved && scan && scan.month === month && <SyncDialog scan={scan} handle={saved} latest={latest} running={running || m.busy} setBusy={setBusy} run={run} setNotice={setNotice} onChoose={(choices) => void choose(saved, choices)} onClose={() => setScan(null)} />}
 
       {linked && <section className="panel pj-section">
         <div className="mr-body">

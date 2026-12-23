@@ -86,6 +86,10 @@
 .mf-note { color: var(--warn); }
 .mf-photos { display: flex; flex-wrap: wrap; gap: 6px; }
 .mf-photos img { width: 96px; height: 72px; object-fit: contain; border-radius: 4px; background: var(--surface); }
+.mf-parts label { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-bottom: 8px; }
+.mf-parts select { width: 100%; min-height: 38px; border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; background: var(--surface); }
+.mf-known summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
+.mf-known td { overflow-wrap: anywhere; }
 .mf-backdrop { z-index: 60; }
 @media (max-width: 640px) {
   .mf-dialog-body { padding: 12px; }
@@ -93,6 +97,7 @@
   .mf-dialog-body .pj-table th, .mf-dialog-body .pj-table td { padding: 8px 4px; overflow-wrap: anywhere; }
   .mf-dialog-body .pj-table .pill { white-space: normal; }
   .mf-diff td label { gap: 4px; }
+  .mf-parts label { grid-template-columns: minmax(0, 1fr); }
   .mf-photos img { width: 64px; height: 48px; }
 }
 .mf-linked .button { color: var(--ink); }

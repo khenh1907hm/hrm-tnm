@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { commonOf, lines, oneLine, OTHER_FIELDS, same, type SetArea, type SetBattery, type SetData, type SetEquipment, type SetKind, type SetCheck, type SetOther, type SetPlan, type SetProgress, type SetTraining, trainingOf } from "./folderSet";
-import { loadCells, parseManpowerFile } from "./manpowerImport";
+import { loadCells, parseChartSheet, parseManpowerFile } from "./manpowerImport";
 import { monthDays } from "./manpowerChart";
 import { batteryRatio, MAX_IWP_PHOTOS, MAX_PHOTOS, nextMonth } from "./monthlyReport";
 import { ITEM_KEYS, parseToolCheckWorkbook, type ImportedPhoto, type LoadedImage } from "./toolCheck";
@@ -42,6 +42,7 @@ async function readPeople(bytes: ArrayBuffer, notes: string[]): Promise<{ month:
   })) };
 }
 
+const EQUIPMENT_TITLE = /^Danh sách sử dụng\s+(.+?)\s+tháng\s+(\d+)$/i;
 async function readEquipment(bytes: ArrayBuffer, month: string): Promise<SetEquipment[]> {
   const wb = await loadCells(bytes);
   const sheet = (value: string) => wb.getWorksheet(`T${Number(value.slice(5, 7))}-${value.slice(0, 4)}`);
@@ -49,12 +50,14 @@ async function readEquipment(bytes: ArrayBuffer, month: string): Promise<SetEqui
     const days = monthDays(value).length;
     const out: { label: string; counts: number[]; remark: string }[] = [];
     for (let row = 1; row <= ws.rowCount; row += 1) {
-      const label = /^Danh sách sử dụng\s+(.+?)\s+tháng\s+\d+$/i.exec(oneLine(textAt(ws, row, 1)))?.[1];
+      const label = EQUIPMENT_TITLE.exec(oneLine(textAt(ws, row, 1)))?.[1];
       if (label) out.push({ label, counts: Array.from({ length: days }, (_, index) => whole(ws, row + 4, index + 2) ?? 0), remark: oneLine(textAt(ws, row + 4, days + 2)) });
     }
     return out;
   };
-  const now = sheet(month), next = sheet(nextMonth(month));
+  // Sheet bị đổi tên: tìm theo dòng tiêu đề "Danh sách sử dụng … tháng n"
+  const titled = (value: string) => wb.worksheets.find((ws) => { for (let row = 1; row <= Math.min(ws.rowCount, 12); row += 1) { const no = EQUIPMENT_TITLE.exec(oneLine(textAt(ws, row, 1)))?.[2]; if (no) return Number(no) === Number(value.slice(5, 7)); } return false; });
+  const now = sheet(month) ?? titled(month), next = sheet(nextMonth(month)) ?? titled(nextMonth(month));
   if (!now) throw new Error(`Thiếu sheet T${Number(month.slice(5, 7))}-${month.slice(0, 4)}.`);
   const later = next ? read(next, nextMonth(month)) : [];
   const rows = read(now, month);
@@ -233,6 +236,8 @@ export async function readTrainingFile(bytes: ArrayBuffer, token: PhotoToken): P
   if (!ws) throw new Error('Thiếu sheet "Training report".');
   const notes: string[] = [];
   const at = (address: string) => { const cell = ws.getCell(address); return textAt(ws, Number(cell.row), Number(cell.col)); };
+  // Đọc theo vị trí ô: thêm, xóa dòng làm lệch hết thì dừng, không đọc sai
+  if (!/người hướng dẫn/i.test(at("C9")) || !/thời gian/i.test(at("C11")) || at(`A${FIRST_PERSON}`) !== "1") throw new Error("Mẫu huấn luyện đã bị thêm hoặc xóa dòng nên web không đọc đúng ô được.");
   // Dòng chấm, câu hướng dẫn in sẵn của mẫu thì coi như chưa điền
   const real = (value: string) => (/^[.…_\s-]*$|^\s*\[Full name|^\s*\(Ghi nội dung/i.test(value) ? "" : value.trim());
   const time = /From\/Từ(.*?)To\/Đến(.*?)Date\/Ngày\s*:?(.*)$/i.exec(oneLine(at("C11")));
@@ -256,6 +261,38 @@ export async function readTrainingFile(bytes: ArrayBuffer, token: PhotoToken): P
     date: isoOf(time?.[3] ?? ""), topic, presenter: real(at("C9").replace(/^.*?Người hướng dẫn\s*:/i, "")), timeFrom: real(time?.[1] ?? ""), timeTo: real(time?.[2] ?? ""), agenda: real(at("C17")),
     subjects: [subject("A21", 1), subject("A40", 2), subject("A58", 3)], photos, captions: FRAMES.map((frame) => at(frame.note)), people,
   }) };
+}
+
+// ---------- Nhận loại file theo cấu trúc ----------
+/**
+ * Loại file theo nội dung bên trong, không xem tên. month: tháng ghi trong file ("" = file không ghi tháng).
+ * Chỉ nhận mẫu mà web đọc được; bảng khác mẫu thì trả null.
+ */
+export async function detectFile(bytes: ArrayBuffer | Uint8Array): Promise<{ kind: Exclude<SetKind, "deck" | "manpowerNext">; month: string } | null> {
+  const wb = await loadCells(bytes);
+  for (const ws of wb.worksheets) {
+    if (ws.state !== "visible") continue;
+    const rows: string[][] = [];
+    for (let row = 1; row <= Math.min(ws.rowCount, 40); row += 1) {
+      const line: string[] = [];
+      for (let col = 1; col <= Math.min(ws.columnCount, 48); col += 1) { const cell = ws.getCell(row, col); line.push(cell.isMerged && cell.master.address !== cell.address ? "" : oneLine(textAt(ws, row, col))); }
+      rows.push(line);
+    }
+    const has = (test: RegExp) => rows.some((line) => line.some((text) => test.test(text)));
+    /** Một dòng tiêu đề có đủ các cột. */
+    const header = (...tests: RegExp[]) => rows.some((line) => tests.every((test) => line.some((text) => test.test(text))));
+    if (has(/^date\s*no\.?$/i) && has(/^no\.?$/i)) { const month = parseChartSheet(ws, true)?.month ?? ""; return { kind: "manpower", month }; }
+    if (ws.name === "Training report" && has(/người hướng dẫn/i)) return { kind: "training", month: "" };
+    if (has(/^qhse photo report$/i)) return { kind: "inspection", month: "" };
+    if (has(/serial|mã thiết bị/i) && has(/checking\s*date|ngày kiểm tra/i)) return { kind: "tools", month: "" };
+    if (has(EQUIPMENT_TITLE)) {
+      const months = wb.worksheets.flatMap((item) => { const found = /^T(\d{1,2})-(\d{4})$/i.exec(item.name.trim()); return found ? [`${found[2]}-${found[1]!.padStart(2, "0")}`] : []; }).sort();
+      return { kind: "equipment", month: months[0] ?? "" };
+    }
+    if (header(/^stt$/i, /tên thiết bị/i) && has(/\bpin\b/i)) return { kind: "battery", month: "" };
+    if (header(/^khu vực$/i, /^công việc tháng này$/i)) return { kind: "content", month: "" };
+  }
+  return null;
 }
 
 // ---------- Dấu của từng ô ----------
