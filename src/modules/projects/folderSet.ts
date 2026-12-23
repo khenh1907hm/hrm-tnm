@@ -51,9 +51,12 @@ export type SetEntry = { kind: SetKind; month: string; hash: string; data?: Part
 export type KnownPhoto = { path: string; hash: string; look: string };
 /**
  * read: file người dùng tự đặt tên, web chỉ đọc (dữ liệu lần đọc trước, để biết chỗ mới sửa).
+ * done: dấu các file đã cất vào folder "File cu" và đã xử lý xong, không đọc lại.
  * parts: mỗi phần đang dùng file nào, kèm dấu của các file tự đặt tên cùng phần lúc chọn (có file mới hoặc file khác đổi thì hỏi lại).
  */
-export type Manifest = { version: 1; files: Record<string, SetEntry>; read?: Record<string, SetEntry>; parts?: Record<string, PartChoice> };
+export type Manifest = { version: 1; files: Record<string, SetEntry>; read?: Record<string, SetEntry>; parts?: Record<string, PartChoice>; done?: string[] };
+/** Lựa chọn "không lấy file nào" của một phần. */
+export const NO_FILE = "-";
 export type PartChoice = { use: string; hashes: Record<string, string> };
 export function parseManifest(json: string | null): Manifest {
   try {

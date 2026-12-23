@@ -3,7 +3,7 @@ import type { FolderFile } from "../../../modules/projects/monthlyFolder";
 
 /**
  * Liên kết folder trên máy người dùng (Chrome / Edge: File System Access API). Chỉ đọc danh sách file và tạo folder con MỚI:
- * không xóa, đổi tên hay ghi đè file có sẵn; riêng bộ file dùng chung do app tạo (FolderSync.tsx) thì được ghi đè. Trình duyệt khác: chọn folder qua ô chọn tệp, kết quả tải về dạng .zip.
+ * không xóa, đổi tên hay ghi đè file có sẵn (chỉ chuyển vào folder con "File cu" khi người dùng để chọn ô Dọn folder); riêng bộ file dùng chung do app tạo (FolderSync.tsx) thì được ghi đè. Trình duyệt khác: chọn folder qua ô chọn tệp, kết quả tải về dạng .zip.
  */
 type FileHandle = { kind: "file"; name: string; getFile(): Promise<File>; createWritable(): Promise<WritableStream & { write(data: BlobPart): Promise<void>; close(): Promise<void> }> };
 type Permission = { mode: "read" | "readwrite" };
@@ -19,6 +19,8 @@ export type FolderHandle = {
 type PickerWindow = Window & { showDirectoryPicker?: (options?: { id?: string; mode?: "read" | "readwrite" }) => Promise<FolderHandle> };
 
 export const TEMPLATE_FOLDER = "Bo mau bao cao thang";
+/** Folder con cất các file người dùng tự đặt tên, để ngoài folder mỗi phần chỉ còn một file. */
+export const ARCHIVE_FOLDER = "File cu";
 const MAX_DEPTH = 3;
 const MAX_FILES = 2000;
 
@@ -44,7 +46,7 @@ export async function listFolder(root: FolderHandle): Promise<LinkedFile[]> {
     for await (const item of dir.values()) {
       if (out.length >= MAX_FILES) return;
       if (item.kind === "file") out.push(entry(`${prefix}${item.name}`, await item.getFile(), () => item.getFile()));
-      else if (depth < MAX_DEPTH && !item.name.startsWith(TEMPLATE_FOLDER)) await walk(item, `${prefix}${item.name}/`, depth + 1);
+      else if (depth < MAX_DEPTH && !item.name.startsWith(TEMPLATE_FOLDER) && item.name !== ARCHIVE_FOLDER) await walk(item, `${prefix}${item.name}/`, depth + 1);
     }
   };
   await walk(root, "", 1);
@@ -77,9 +79,10 @@ export async function writeNewFolder(root: FolderHandle, name: string, items: re
   return target.name;
 }
 
-/** Đọc file ngay trong folder; chưa có thì null. */
+/** Đọc file ngay trong folder, hoặc trong "File cu/"; chưa có thì null. */
 export async function readOwnFile(root: FolderHandle, name: string): Promise<ArrayBuffer | null> {
-  try { return await (await (await root.getFileHandle(name)).getFile()).arrayBuffer(); } catch (error) {
+  const inside = name.startsWith(`${ARCHIVE_FOLDER}/`);
+  try { return await (await (await (inside ? await root.getDirectoryHandle(ARCHIVE_FOLDER) : root).getFileHandle(inside ? name.slice(ARCHIVE_FOLDER.length + 1) : name)).getFile()).arrayBuffer(); } catch (error) {
     if (error instanceof DOMException && error.name === "NotFoundError") return null;
     throw error;
   }
@@ -89,6 +92,28 @@ export async function rootFiles(root: FolderHandle): Promise<string[]> {
   const out: string[] = [];
   for await (const item of root.values()) if (item.kind === "file") out.push(item.name);
   return out;
+}
+/** Các file đã cất: "File cu/tên". */
+export async function archivedFiles(root: FolderHandle): Promise<string[]> {
+  try { return (await rootFiles(await root.getDirectoryHandle(ARCHIVE_FOLDER))).map((name) => `${ARCHIVE_FOLDER}/${name}`); } catch (error) {
+    if (error instanceof DOMException && error.name === "NotFoundError") return [];
+    throw error;
+  }
+}
+/** Cất một file vào "File cu": chép, đọc lại thấy đúng y hệt rồi mới bỏ bản ở ngoài. Trùng tên thì thêm (2), (3)…; lỗi thì file ngoài còn nguyên. */
+export async function archiveFile(root: FolderHandle, name: string): Promise<void> {
+  const bytes = await readOwnFile(root, name);
+  if (!bytes) return;
+  const target = await root.getDirectoryHandle(ARCHIVE_FOLDER, { create: true });
+  const taken = new Set((await rootFiles(target)).map((item) => item.toLowerCase()));
+  const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+  let free = name;
+  for (let index = 2; taken.has(free.toLowerCase()); index += 1) free = `${stem} (${index})${ext}`;
+  await writeOwnFile(target, free, new Uint8Array(bytes));
+  const copy = await readOwnFile(target, free), one = new Uint8Array(bytes), two = new Uint8Array(copy ?? new ArrayBuffer(0));
+  if (one.length !== two.length || one.some((value, index) => value !== two[index])) { await target.removeEntry(free).catch(() => undefined); throw new Error(`Chưa cất được file "${name}".`); }
+  // Đang mở trong Excel thì Windows không cho bỏ: bỏ bản chép, giữ bản ngoài
+  try { await root.removeEntry(name); } catch { await target.removeEntry(free).catch(() => undefined); throw new Error(`File "${name}" đang mở nên chưa cất được.`); }
 }
 export const removeOwnFile = (root: FolderHandle, name: string) => root.removeEntry(name);
 /** Ghi một file của bộ dùng chung (thay bản cũ). File đang mở trong Excel thì Windows không cho ghi. */

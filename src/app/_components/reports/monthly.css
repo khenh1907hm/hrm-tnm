@@ -90,6 +90,8 @@
 .mf-photos img { width: 96px; height: 72px; object-fit: contain; border-radius: 4px; background: var(--surface); }
 .mf-parts label { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-bottom: 8px; }
 .mf-parts select { width: 100%; min-height: 38px; border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; background: var(--surface); }
+.mf-tidy { display: flex; gap: 8px; align-items: flex-start; }
+.mf-tidy input { margin-top: 4px; }
 .mf-known summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
 .mf-known td { overflow-wrap: anywhere; }
 .mf-backdrop { z-index: 60; }

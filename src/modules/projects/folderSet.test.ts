@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { align, applyCheck, applySet, applyTraining, cellsOf, checkCells, checkFrom, checkOf, choosePart, fromCells, linesOf, lockedLines, mapPhotos, moveTo, parseManifest, pickCells, setFrom, trainingCells, trainingFrom, trainingOf, type SetData, type SetSection } from "./folderSet";
+import { align, applyCheck, applySet, applyTraining, cellsOf, checkCells, checkFrom, checkOf, choosePart, fromCells, linesOf, lockedLines, mapPhotos, moveTo, NO_FILE, parseManifest, pickCells, setFrom, trainingCells, trainingFrom, trainingOf, type SetData, type SetSection } from "./folderSet";
 import { buildContentWorkbook, cellPrint, changedCells, detectFile, readCheckFile, readSetFile, readTrainingFile } from "./folderSetFiles";
 import { chartFromPrevious, type ManpowerChart } from "./manpowerChart";
 import { buildManpowerWorkbook } from "./manpowerWorkbook";
@@ -223,5 +223,9 @@ describe("bộ file dùng chung trong folder", () => {
     expect(choosePart([own, mine, more], before, undefined).ask).toBe(true);
     expect(choosePart([own, { ...mine, hash: "9" }], { use: own.name, hashes: { "phieu.xlsx": "2" } }, undefined).ask).toBe(true);
     expect(choosePart([own, more], before, undefined).ask).toBe(true);
+    // Buổi học của tháng khác: hỏi lấy hay không, chọn "Không lấy" thì lần sau không hỏi lại
+    const none = { name: NO_FILE, own: true, hash: "" };
+    expect(choosePart([mine, none], undefined, undefined).ask).toBe(true);
+    expect(choosePart([mine, none], { use: NO_FILE, hashes: { "phieu.xlsx": "2" } }, undefined)).toEqual({ use: NO_FILE, ask: false });
   });
 });

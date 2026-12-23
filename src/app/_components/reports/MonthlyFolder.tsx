@@ -2,10 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronUp, Download, FolderDown, FolderPlus, FolderSync, Link2, Link2Off } from "lucide-react";
 import { FOLDER_KINDS, monthFolderName, scanFolder, templateNames, type FolderKind, type ScannedFile } from "../../../modules/projects/monthlyFolder";
+import { MANIFEST } from "../../../modules/projects/folderSet";
 import { downloadBytes } from "../purchases/FormExport";
 import type { Notify } from "../Toast";
 import * as folder from "./folderAccess";
-import { scanSet, SyncDialog, type SyncScan } from "./FolderSync";
+import { KIND_LABEL, kindOfName, scanSet, SyncDialog, type SyncScan } from "./FolderSync";
 import { monthLabel, type MonthlyState, type OutFile } from "./useMonthlyReport";
 
 const size = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -128,6 +129,11 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
   });
   const patch = (path: string, value: Partial<ScannedFile>) => setLinked((current) => current && { ...current, files: current.files.map((file) => (file.path === path ? { ...file, ...value } : file)) });
 
+  // Folder đã có bộ file của web: mỗi phần một dòng, file khác gom xuống dưới
+  const own = linked?.handle ? linked.files.flatMap((file) => { const kind = file.path.includes("/") ? null : kindOfName(file.name); return kind ? [{ file, kind }] : []; }) : [];
+  const order = Object.keys(KIND_LABEL);
+  own.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.file.name.localeCompare(b.file.name));
+  const rest = linked?.files.filter((file) => file.name !== MANIFEST && !file.name.startsWith("~$") && !own.some((item) => item.file === file)) ?? [];
   const linkedName = saved?.name ?? linked?.name ?? "";
   return (
     <>
@@ -154,7 +160,13 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
 
       {linked && <section className="panel pj-section">
         <div className="mr-body">
-        {!linked.files.length ? <p className="muted">Folder không có file nào.</p> : <>
+        {!linked.files.length ? <p className="muted">Folder không có file nào.</p> : own.length > 0 ? <>
+          <div className="table-scroll"><table className="pj-table mf-table">
+            <thead><tr><th>Phần</th><th>File</th><th className="pj-num">Dung lượng</th><th>Sửa lần cuối</th></tr></thead>
+            <tbody>{own.map(({ file, kind }) => <tr key={file.path}><td>{KIND_LABEL[kind]}</td><td>{file.name}</td><td className="pj-num">{size(file.size)}</td><td>{day(file.modified)}</td></tr>)}</tbody>
+          </table></div>
+          {rest.length > 0 && <details className="mf-known"><summary>File khác trong folder ({rest.length})</summary><p className="muted">Bấm Cập nhật folder để web lấy số liệu từ các file này rồi cất vào folder con &quot;{folder.ARCHIVE_FOLDER}&quot;.</p><ul>{rest.map((file) => <li key={file.path}>{file.path}</li>)}</ul></details>}
+        </> : <>
           <div className="table-scroll"><table className="pj-table mf-table">
             <thead><tr><th>Chọn</th><th>File</th><th>Dùng cho phần</th><th className="pj-num">Dung lượng</th><th>Sửa lần cuối</th></tr></thead>
             <tbody>{linked.files.map((file) => (
