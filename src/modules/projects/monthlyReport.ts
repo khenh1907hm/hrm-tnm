@@ -109,17 +109,22 @@ export function emptyReport(month: string, newId: () => string): MonthlyReport {
   };
 }
 
-/** Tháng mới chép từ tháng trước: xe nâng / giàn giáo (lấy số dự kiến tháng sau của bản trước, bỏ số sửa riêng từng ngày), bảng thiết bị pin, kế hoạch tháng sau. */
+/**
+ * Tháng mới chép từ bản gần nhất: xe nâng / giàn giáo (số dự kiến tháng sau của bản trước, bỏ số sửa riêng từng ngày), thiết bị pin,
+ * kế hoạch kèm ảnh (kế hoạch tháng sau của bản trước; không có thì kế hoạch của bản trước), IWP, ghi chú.
+ * Không chép việc đã làm trong tháng: huấn luyện, tiến độ, thiết bị mới nhập.
+ */
 export function reportFromPrevious(month: string, previous: MonthlyReport, newId: () => string): MonthlyReport {
   const base = emptyReport(month, newId);
   return {
     ...base,
-    equipment: previous.equipment.map((row) => ({ ...row, id: newId(), count: month === nextMonth(previous.month) ? row.nextCount ?? row.count : row.count, nextCount: null, days: {} })),
+    equipment: previous.equipment.map((row) => ({ ...row, id: newId(), count: row.nextCount ?? row.count, nextCount: null, days: {} })),
     battery: previous.battery.map((row) => ({ ...row, id: newId() })),
     batteryPercent: previous.batteryPercent,
     includeProgress: previous.includeProgress,
-    // Kế hoạch tháng sau của bản trước chính là kế hoạch tháng này
-    plan: month === nextMonth(previous.month) ? previous.planNext.map((item) => ({ ...item, id: newId() })) : [],
+    plan: (blank(previous.planNext) ? previous.plan : previous.planNext).map((item) => ({ ...item, id: newId() })),
+    iwp: { ...previous.iwp, photos: [...previous.iwp.photos] },
+    notes: { ...previous.notes, newEquipment: "" },
   };
 }
 
@@ -253,6 +258,17 @@ export function fillFromManpower(report: MonthlyReport, previous: ManpowerChart 
   const planNext = blank(report.planNext) && next ? planFromManpower(next, newId) : [];
   if (!progress.length && !plan.length && !planNext.length) return { report, filled: false };
   return { report: { ...report, confirmed: null, ...(progress.length ? { progress } : {}), ...(plan.length ? { plan } : {}), ...(planNext.length ? { planNext } : {}) }, filled: true };
+}
+
+/**
+ * Báo cáo của tháng chưa lập, lấy lại từ bản gần nhất; chỗ còn trống điền từ Manpower Chart đã lưu, rồi kế hoạch tháng sau như tháng này.
+ * carried: Manpower Chart của tháng này chép từ tháng trước (chưa lưu), chỉ dùng khi chưa có kế hoạch nào.
+ */
+export function carryReport(month: string, previous: MonthlyReport, charts: { previous: ManpowerChart | null; current: ManpowerChart | null; next: ManpowerChart | null; carried: ManpowerChart | null }, newId: () => string): MonthlyReport {
+  let { report } = fillFromManpower(reportFromPrevious(month, previous, newId), charts.previous, charts.current, newId, charts.next);
+  if (blank(report.plan) && charts.carried) report = { ...report, plan: planFromManpower(charts.carried, newId) };
+  if (blank(report.planNext)) report = { ...report, planNext: report.plan.map((item) => ({ ...item, id: newId() })) };
+  return report;
 }
 
 /** Thiết bị lần đầu có trong Báo cáo thiết bị trong tháng (theo tên / mã), so với các lần kiểm tra trước đó. */

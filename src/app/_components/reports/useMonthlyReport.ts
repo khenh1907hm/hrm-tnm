@@ -1,10 +1,11 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { applyDetails, type ManpowerDetail } from "../../../modules/projects/manpowerDetail";
-import { DEFAULT_SUBCONTRACTOR, newArea, type ManpowerChart, type ManpowerSetup } from "../../../modules/projects/manpowerChart";
+import { applyShared, sharedFrom, type SharedData, type SharedSection } from "../../../modules/projects/sharedWorkbook";
+import { applyDetails } from "../../../modules/projects/manpowerDetail";
+import { DEFAULT_SUBCONTRACTOR, chartFromPrevious, newArea, type ManpowerChart, type ManpowerSetup } from "../../../modules/projects/manpowerChart";
 import { monthFileName } from "../../../modules/projects/monthlyFolder";
 import {
-  emptyProfile, emptyReport, fillFromManpower, monthNo, projectPeriod, newToolsIn, nextMonth, partsDone, previousMonth, reportFromPrevious, reportWarnings,
+  carryReport, emptyProfile, emptyReport, fillFromManpower, monthNo, projectPeriod, newToolsIn, nextMonth, partsDone, previousMonth, reportWarnings,
   type InputPart, type MonthlyProfile, type MonthlyReport, type Training,
 } from "../../../modules/projects/monthlyReport";
 import type { Inspection } from "../../../modules/inspections/types";
@@ -52,6 +53,8 @@ async function toBuffers(images: ReadonlyMap<string, DeckImage>): Promise<Map<st
 export type Loaded = {
   key: string; canEdit: boolean; profileSaved: boolean; saved: boolean; previous: MonthlyReport | null;
   manpower: ManpowerChart | null; manpowerPrev: ManpowerChart | null; manpowerNext: ManpowerChart | null; manpowerSetup: ManpowerSetup | null; actual: Record<number, number>;
+  /** Bảng tháng này chưa cộng detail (số nhập tay); chartSaved = false: mới chép từ tháng trước, lưu cùng báo cáo. */
+  chart: ManpowerChart | null; chartSaved: boolean;
   orgChart: OrgChart | null; toolChecks: ToolCheck[]; inspections: Inspection[]; inspectionMonths: string[]; pmName: string;
 };
 
@@ -75,6 +78,11 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
   const [busy, setBusy] = useState("");
   // Tiến độ / Kế hoạch vừa tự điền từ Manpower Chart, chưa lưu (tải lại vẫn lấy theo Manpower Chart mới nhất)
   const [autoFilled, setAutoFilled] = useState(false);
+  /** Tháng chưa lập, đang lấy lại dữ liệu của tháng này (chưa lưu). */
+  const [carriedFrom, setCarriedFrom] = useState("");
+  // Manpower Chart đang sửa dở; revision tăng khi dữ liệu được cập nhật từ ngoài để bảng tải lại
+  const [manpowerDirty, setManpowerDirty] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const wanted = useRef("");
   const project = projects?.find((item) => item.id === projectId);
@@ -109,30 +117,39 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     wanted.current = now;
     const prev = previousMonth(value);
     try {
-      const manpowerOf = async (m: string, setup: ManpowerSetup | null, details: ManpowerDetail[]) => {
-        const chart = await mp.getChart(target.id, m);
-        return chart && setup ? applyDetails(chart, setup, details) : chart;
-      };
       const [setup, details] = await Promise.all([mp.getSetup(target.id), mp.getDetails(target.id)]);
-      const [canEditValue, profileValue, saved, previous, manpower, manpowerPrev, manpowerNext, actual, orgChart, checks, inspections, pm] = await Promise.all([
+      const [canEditValue, profileValue, saved, previous, savedChart, chartPrev, chartNext, lastChart, actual, orgChart, checks, inspections, pm] = await Promise.all([
         api.canEdit(target.id), api.getProfile(target.id, target), api.getReport(target.id, value), api.previousReport(target.id, value),
-        manpowerOf(value, setup, details), manpowerOf(prev, setup, details), manpowerOf(nextMonth(value), setup, details), mp.actualByDay(target.id, value),
+        mp.getChart(target.id, value), mp.getChart(target.id, prev), mp.getChart(target.id, nextMonth(value)), mp.previousChart(target.id, value), mp.actualByDay(target.id, value),
         projectStore.getOrgChart(target.id).catch(() => null), api.toolChecks(target.id).catch(() => [] as ToolCheck[]),
         listInspections(target.id).catch(() => [] as Inspection[]),
         target.pmEmployeeId && employees?.get ? employees.get(target.pmEmployeeId).catch(() => null) : Promise.resolve(null),
       ]);
       if (wanted.current !== now) return;
+      // Tháng chưa lập: Manpower Chart chép từ tháng gần nhất (lưu cùng báo cáo). Tháng sau chưa lập: như tháng này.
+      const shown = (chart: ManpowerChart | null) => (chart && setup ? applyDetails(chart, setup, details) : chart);
+      const carriedChart = !savedChart && !saved && canEditValue && lastChart?.areas.length ? chartFromPrevious(value, lastChart, today()) : null;
+      const chart = savedChart ?? carriedChart;
+      const manpower = shown(chart), manpowerPrev = shown(chartPrev);
+      const manpowerNext = shown(chartNext ?? (chart?.areas.length ? chartFromPrevious(nextMonth(value), chart, today()) : null));
       setLoaded({
-        key: now, canEdit: canEditValue, profileSaved: profileValue.saved, saved: Boolean(saved), previous, manpower, manpowerPrev, manpowerNext, manpowerSetup: setup, actual, orgChart,
+        key: now, canEdit: canEditValue, profileSaved: profileValue.saved, saved: Boolean(saved), previous, manpower, manpowerPrev, manpowerNext, manpowerSetup: setup, actual, chart, chartSaved: Boolean(savedChart), orgChart,
         toolChecks: checks, inspections: inspections.filter((item) => item.status !== "draft" && (item.checkDate.slice(0, 7) === prev || item.checkDate.slice(0, 7) === value)).sort((a, b) => a.checkDate.localeCompare(b.checkDate)),
         inspectionMonths: inspections.map((item) => item.checkDate.slice(0, 7)),
         pmName: pm?.name ?? "",
       });
       setProfile(profileValue.profile);
-      const base = saved ?? (previous ? reportFromPrevious(value, previous, uid) : emptyReport(value, uid));
-      const auto = canEditValue ? fillFromManpower(base, manpowerPrev, manpower, uid, manpowerNext) : { report: base, filled: false };
-      setReport(auto.filled ? auto.report : saved);
-      setAutoFilled(auto.filled);
+      const current = savedChart ? manpower : null, next = chartNext ? manpowerNext : null;
+      if (!saved && previous && canEditValue) {
+        setReport(carryReport(value, previous, { previous: manpowerPrev, current, next, carried: carriedChart && manpower }, uid));
+        setAutoFilled(true);
+        setCarriedFrom(previous.month);
+      } else {
+        const auto = canEditValue ? fillFromManpower(saved ?? emptyReport(value, uid), manpowerPrev, current, uid, next) : { report: saved, filled: false };
+        setReport(auto.filled ? auto.report : saved);
+        setAutoFilled(auto.filled);
+        setCarriedFrom("");
+      }
       setDirty({ profile: false, report: false });
     } catch (error) {
       if (wanted.current === now) setNotice(message(error, "Không tải được báo cáo tháng."), "error");
@@ -158,7 +175,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     const missing = paths.filter((path) => !urls[path]);
     if (!missing.length) return;
     let active = true;
-    void api.signedUrls(api.PHOTO_BUCKET, missing).then((found) => { if (active) setUrls((map) => ({ ...map, ...found })); });
+    void api.signedUrls(api.PHOTO_BUCKET, missing).then((found) => { /* ảnh không còn trong kho: không xin lại mãi */ if (active && Object.keys(found).length) setUrls((map) => ({ ...map, ...found })); });
     return () => { active = false; };
   }, [paths, urls]);
 
@@ -178,10 +195,9 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     return out;
   };
 
-  const start = (copy: boolean) => {
+  const start = () => {
     if (!ready) return;
-    const base = copy && ready.previous ? reportFromPrevious(month, ready.previous, uid) : emptyReport(month, uid);
-    setReport(fillFromManpower(base, ready.manpowerPrev, ready.manpower, uid, ready.manpowerNext).report);
+    setReport(fillFromManpower(emptyReport(month, uid), ready.manpowerPrev, ready.manpower, uid, ready.manpowerNext).report);
     setDirty((value) => ({ ...value, report: true }));
   };
 
@@ -190,17 +206,45 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     setBusy("save");
     try {
       if (dirty.profile) await api.saveProfile(projectId, profile);
-      if (reportChanged && nextReport) await api.saveReport(projectId, nextReport);
+      if (reportChanged && nextReport) {
+        // Bảng chép từ tháng trước: chỉ lưu khi tháng này vẫn chưa có bảng (có thể vừa lập ở tab Manpower Chart)
+        if (ready?.chart && !ready.chartSaved && !(await mp.getChart(projectId, month))) await mp.saveChart(projectId, ready.chart);
+        await api.saveReport(projectId, nextReport);
+      }
       setReport(nextReport);
       setDirty({ profile: false, report: false });
-      if (reportChanged) setAutoFilled(false);
-      setLoaded((value) => (value ? { ...value, profileSaved: true, saved: value.saved || Boolean(nextReport) } : value));
+      if (reportChanged) { setAutoFilled(false); setCarriedFrom(""); }
+      setLoaded((value) => (value ? { ...value, profileSaved: true, chartSaved: value.chartSaved || (reportChanged && Boolean(nextReport)), saved: value.saved || Boolean(nextReport) } : value));
       setNotice(done, "success");
     } catch (error) { setNotice(message(error, "Chưa lưu được."), "error"); } finally { setBusy(""); }
   };
   const save = () => persist(report, dirty.report || autoFilled, "Đã lưu báo cáo tháng.");
   const confirm = (by: string) => report ? persist({ ...report, confirmed: { by, at: new Date().toISOString() } }, true, "Đã xác nhận báo cáo tháng.") : Promise.resolve();
   const unconfirm = () => report ? persist({ ...report, confirmed: null }, true, "Đã bỏ xác nhận; sửa xong xác nhận lại.") : Promise.resolve();
+
+  /** Dữ liệu tháng đang mở theo dạng của file Excel dùng chung. */
+  const sharedNow = (): SharedData => {
+    if (!ready || !profile) throw new Error("Chưa tải xong báo cáo tháng.");
+    if (!canEdit) throw new Error("Bạn chỉ có quyền xem báo cáo của dự án này.");
+    if (manpowerDirty) throw new Error("Manpower Chart đang sửa chưa lưu. Lưu lại rồi làm tiếp.");
+    return sharedFrom(report ?? emptyReport(month, uid), profile, ready.manpower);
+  };
+  /** Đưa các phần đã chọn của file Excel vào báo cáo và lưu luôn; trả dữ liệu sau khi cập nhật. */
+  const takeShared = async (data: Partial<SharedData>, sections: readonly SharedSection[]): Promise<SharedData> => {
+    if (!project || !ready || !profile) throw new Error("Chưa tải xong báo cáo tháng.");
+    const chart = ready.chart ?? { month, issuedOn: today(), rev: "00", areas: [] };
+    const next = applyShared(data, sections, { report: report ?? emptyReport(month, uid), profile, chart, shown: ready.manpower ?? chart }, uid);
+    setBusy("save");
+    try {
+      if (dirty.profile || sections.includes("other")) await api.saveProfile(projectId, next.profile);
+      if (next.chart.areas.length && (sections.includes("people") || !ready.chartSaved)) await mp.saveChart(projectId, next.chart);
+      await api.saveReport(projectId, next.report);
+      setRevision((value) => value + 1);
+      await load(project, month);
+    } finally { setBusy(""); }
+    const shown = ready.manpowerSetup ? applyDetails(next.chart, ready.manpowerSetup, await mp.getDetails(projectId)) : next.chart;
+    return sharedFrom(next.report, next.profile, shown);
+  };
 
   /** Dựng file PowerPoint. blank: file mẫu trống (không lấy dữ liệu, ảnh của dự án). */
   const makeDeck = async (blank = false): Promise<OutFile> => {
@@ -347,7 +391,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
 
   return {
     projects, project, projectId, month, P, mNo: monthNo(month), pNo: monthNo(P), ready, canEdit, profile, report, isDirty, busy, urls, N, nNo: monthNo(N),
-    prevChecks, freshTools, done, saved, autoFilled, warnings,
+    prevChecks, freshTools, done, saved, autoFilled, carriedFrom, warnings, revision, setManpowerDirty, sharedNow, takeShared,
     pickProject, pickMonth, editProfile, edit, upload, start, save, confirm, unconfirm, exportDeck, exportTraining, monthFiles, members, refresh,
   };
 }

@@ -5,7 +5,7 @@ import { newArea, type ManpowerChart } from "./manpowerChart";
 import { buildMonthlyDeck, monthlyDeckFileName, type DeckImage } from "./monthlyDeck";
 import {
   batteryRatio, overallRatio, rowRatio, emptyProfile, emptyReport, equipmentOn, newToolsIn, newTraining, nextMonth, parseProfile, parseReport, percentText,
-  planFromManpower, previousMonth, progressFromManpower, projectPeriod, reportFromPrevious, reportWarnings, partsDone, fillFromManpower } from "./monthlyReport";
+  planFromManpower, previousMonth, progressFromManpower, projectPeriod, reportFromPrevious, reportWarnings, partsDone, fillFromManpower, carryReport } from "./monthlyReport";
 import type { ToolCheck } from "./toolCheck";
 
 let seq = 0;
@@ -75,8 +75,16 @@ describe("báo cáo họp tháng", () => {
     prev.equipment[0] = { ...prev.equipment[0]!, count: 1, nextCount: 3 };
     const next = reportFromPrevious("2026-12", prev, newId);
     expect([next.equipment[0]!.count, next.equipment[0]!.nextCount, next.plan.map((item) => item.area), next.planNext]).toEqual([3, null, ["Kéo cáp"], []]);
-    // Bỏ cách một tháng thì không dùng số dự kiến
-    expect(reportFromPrevious("2027-01", prev, newId).plan).toEqual([]);
+    // Bỏ cách một tháng vẫn lấy kế hoạch mới nhất
+    expect(reportFromPrevious("2027-01", prev, newId).plan.map((item) => item.area)).toEqual(["Kéo cáp"]);
+  });
+
+  it("mở tháng mới: lấy lại kế hoạch kèm ảnh, IWP, ghi chú; không lấy huấn luyện, tiến độ, thiết bị mới", () => {
+    const prev = { ...emptyReport("2026-11", newId), plan: [{ id: "n", area: "Kéo cáp", workers: 4, text: "- a", photos: ["p"] }], progress: [{ id: "x", area: "A", text: "t", photos: [] }], iwp: { needed: true, note: "làm IWP", photos: ["i"] } };
+    prev.notes = { ...prev.notes, measureNext: "đo tiếp", newEquipment: "2 máy" };
+    const next = carryReport("2026-12", prev, { previous: null, current: null, next: null, carried: null }, newId);
+    for (const plan of [next.plan, next.planNext]) expect(plan).toMatchObject([{ area: "Kéo cáp", workers: 4, text: "- a", photos: ["p"] }]);
+    expect([next.iwp, next.notes.measureNext, next.notes.newEquipment, next.progress, next.trainings]).toEqual([prev.iwp, "đo tiếp", "", [], []]);
   });
 
   it("kế hoạch / tiến độ lấy từ Manpower Chart", () => {

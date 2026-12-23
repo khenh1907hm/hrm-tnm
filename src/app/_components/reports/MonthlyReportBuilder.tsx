@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Copy, FileSpreadsheet, ImagePlus, Plus, Presentation, Save, ShieldCheck, Trash2, Undo2, UserPlus, Wand2, X } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, FileSpreadsheet, ImagePlus, Plus, Presentation, Save, ShieldCheck, Trash2, Undo2, UserPlus, Wand2, X } from "lucide-react";
 import { addMonths } from "../../../lib/dates";
 import { monthDays, type ManpowerChart } from "../../../modules/projects/manpowerChart";
 import {
@@ -126,7 +126,7 @@ export function MonthlyPicker(props: { m: MonthlyState; showSave: boolean; /** T
         <input type="month" aria-label="Tháng báo cáo" value={m.month} onChange={(event) => m.pickMonth(event.target.value)} />
         <button type="button" className="button" aria-label="Tháng sau" onClick={() => step(1)}><ChevronRight size={15} aria-hidden="true" /></button>
       </span>
-      {(m.isDirty || m.autoFilled) && <span className="pill warn">{m.isDirty ? "Chưa lưu" : "Tự điền từ Manpower Chart, chưa lưu"}</span>}
+      {(m.isDirty || m.autoFilled) && <span className="pill warn">{m.isDirty ? "Chưa lưu" : m.carriedFrom ? `Lấy lại từ tháng ${label(m.carriedFrom)}, chưa lưu` : "Tự điền từ Manpower Chart, chưa lưu"}</span>}
       {m.ready && !m.canEdit && <span className="pill">Chỉ xem</span>}
       {props.showSave && m.canEdit && <button type="button" className="button primary" disabled={(!m.isDirty && !m.autoFilled) || Boolean(m.busy)} onClick={() => void m.save()}><Save size={15} aria-hidden="true" /> {m.busy === "save" ? "Đang lưu…" : "Lưu"}</button>}
       <small className="muted mr-picker-note">Tab xanh: đã có dữ liệu cho tháng {m.mNo}. File gồm kế hoạch tháng {m.mNo} và {m.nNo}; đo thiết bị, huấn luyện, BGĐ kiểm tra lấy tháng {m.pNo}.</small>
@@ -136,15 +136,13 @@ export function MonthlyPicker(props: { m: MonthlyState; showSave: boolean; /** T
 
 function StartPanel(props: { m: MonthlyState }) {
   const { m } = props;
-  const previous = m.ready?.previous;
   return (
     <section className="panel pj-section"><div className="mp-empty">
       <p>Chưa có báo cáo tháng <b>{label(m.month)}</b>.</p>
       {m.canEdit ? <div className="button-row">
-        {previous && <button type="button" className="button primary" onClick={() => m.start(true)}><Copy size={15} aria-hidden="true" /> Lập từ tháng {label(previous.month)}</button>}
-        <button type="button" className={`button${previous ? "" : " primary"}`} onClick={() => m.start(false)}><Plus size={15} aria-hidden="true" /> Lập báo cáo mới</button>
+        <button type="button" className="button primary" onClick={() => m.start()}><Plus size={15} aria-hidden="true" /> Lập báo cáo mới</button>
       </div> : <p className="muted">Người phụ trách dự án, chỉ huy trưởng hoặc Admin lập báo cáo.</p>}
-      {m.canEdit && <small className="muted">Kế hoạch tháng {m.mNo} và tiến độ tháng {m.pNo} được điền sẵn từ Manpower Chart (nếu có); &ldquo;Lập từ tháng trước&rdquo; chép thêm danh sách xe nâng, giàn giáo, thiết bị pin.</small>}
+      {m.canEdit && <small className="muted">Kế hoạch tháng {m.mNo} và tiến độ tháng {m.pNo} được điền sẵn từ Manpower Chart (nếu có). Từ tháng sau, dữ liệu của tháng này được lấy lại; chỉ sửa chỗ thay đổi.</small>}
     </div></section>
   );
 }

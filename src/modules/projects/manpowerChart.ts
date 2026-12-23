@@ -67,9 +67,18 @@ export function chartFromSetup(month: string, setup: ManpowerSetup, today: strin
   return { month, issuedOn: today, rev: "00", areas: setup.areas.map((area) => areaFromSetup(area)) };
 }
 
-/** Chép khu vực, số người và công việc của tháng trước; khoảng ngày để chọn lại. */
+/**
+ * Chép khu vực, số người, công việc và khoảng ngày của tháng trước (làm đến cuối tháng thì tháng mới cũng đến cuối tháng).
+ * Số riêng từng ngày và ngày nghỉ không chép; riêng khu vực nghỉ mọi Chủ nhật thì tháng mới cũng nghỉ Chủ nhật.
+ */
 export function chartFromPrevious(month: string, previous: ManpowerChart, today: string): ManpowerChart {
-  return { month, issuedOn: today, rev: "00", areas: previous.areas.map((area) => ({ ...area, days: {}, tasks: area.tasks.map((task) => ({ ...task, from: null, to: null })) })) };
+  const last = monthDays(month).length, before = monthDays(previous.month).length;
+  const sundays = (value: string) => monthDays(value).filter((day) => day.sunday).map((day) => day.day);
+  return { month, issuedOn: today, rev: "00", holidays: [], areas: previous.areas.map((area) => ({
+    id: area.id, name: area.name, count: area.count,
+    days: area.count > 0 && sundays(previous.month).every((day) => countOn(area, day) === 0) ? Object.fromEntries(sundays(month).map((day) => [String(day), 0])) : {},
+    tasks: area.tasks.map(({ id, name, from, to }) => from === null || to === null ? { id, name, from: null, to: null } : { id, name, from: Math.min(from, last), to: to === before ? last : Math.min(to, last) }),
+  })) };
 }
 
 /** Khu vực đã thiết lập mà bảng của tháng chưa có. */

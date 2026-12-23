@@ -41,9 +41,17 @@ describe("manpower chart", () => {
     const next = chartFromPrevious("2026-12", { month: "2026-11", issuedOn: "", rev: "02", areas }, "2026-12-01");
     expect(next.rev).toBe("00");
     expect(next.areas[0]!.days).toEqual({});
-    expect(next.areas[1]!.tasks[0]).toEqual({ id: "t2", name: "Lắp máng cáp", from: null, to: null });
+    expect(next.areas[1]!.tasks[0]).toMatchObject({ id: "t2", name: "Lắp máng cáp", from: areas[1]!.tasks[0]!.from });
     expect(missingAreas(setup, [areas[0]!]).map((area) => area.id)).toEqual(["b"]);
     expect(chartWarnings({ month: "2026-11", issuedOn: "", rev: "", areas })).toEqual(["Khu vực tầng 1F: 1 công việc chưa chọn ngày"]);
+  });
+
+  it("chép tháng trước: giữ khoảng ngày, đến cuối tháng thì vẫn đến cuối tháng, nghỉ Chủ nhật", () => {
+    const sundays = Object.fromEntries(monthDays("2026-12").filter((day) => day.sunday).map((day) => [String(day.day), 0]));
+    const area = { id: "a", name: "A", count: 5, days: { ...sundays, "8": 9 }, tasks: [{ id: "1", name: "x", from: 1, to: 31 }, { id: "2", name: "y", from: 5, to: 20 }, { id: "3", name: "z", from: null, to: null }] };
+    const next = chartFromPrevious("2027-02", { month: "2026-12", issuedOn: "", rev: "", areas: [area] }, "2027-02-01").areas[0]!;
+    expect(next.tasks.map((item) => [item.from, item.to])).toEqual([[1, 28], [5, 20], [null, null]]);
+    expect(next.days).toEqual({ "7": 0, "14": 0, "21": 0, "28": 0 });
   });
 
   it("đọc dữ liệu đã lưu, bỏ ngày ngoài tháng", () => {

@@ -3,7 +3,7 @@ import type { FolderFile } from "../../../modules/projects/monthlyFolder";
 
 /**
  * Liên kết folder trên máy người dùng (Chrome / Edge: File System Access API). Chỉ đọc danh sách file và tạo folder con MỚI:
- * không có hàm nào xóa, đổi tên hay ghi đè file có sẵn. Trình duyệt khác: chọn folder qua ô chọn tệp, kết quả tải về dạng .zip.
+ * không xóa, đổi tên hay ghi đè file có sẵn; riêng file Excel dữ liệu dùng chung do app tạo thì được cập nhật (writeOwnFile). Trình duyệt khác: chọn folder qua ô chọn tệp, kết quả tải về dạng .zip.
  */
 type FileHandle = { kind: "file"; name: string; getFile(): Promise<File>; createWritable(): Promise<WritableStream & { write(data: BlobPart): Promise<void>; close(): Promise<void> }> };
 type Permission = { mode: "read" | "readwrite" };
@@ -74,6 +74,22 @@ export async function writeNewFolder(root: FolderHandle, name: string, items: re
     await (await item.data()).stream().pipeTo(await file.createWritable());
   }
   return target.name;
+}
+
+/** Đọc file ngay trong folder; chưa có thì null. */
+export async function readOwnFile(root: FolderHandle, name: string): Promise<ArrayBuffer | null> {
+  try { return await (await (await root.getFileHandle(name)).getFile()).arrayBuffer(); } catch (error) {
+    if (error instanceof DOMException && error.name === "NotFoundError") return null;
+    throw error;
+  }
+}
+/** Ghi file dữ liệu dùng chung (thay bản cũ). File đang mở trong Excel thì Windows không cho ghi. */
+export async function writeOwnFile(root: FolderHandle, name: string, bytes: Uint8Array): Promise<void> {
+  try {
+    const output = await (await root.getFileHandle(name, { create: true })).createWritable();
+    await output.write(bytes as BlobPart);
+    await output.close();
+  } catch { throw new Error(`Chưa ghi được file "${name}". Nếu file đang mở trong Excel thì đóng lại rồi bấm lần nữa.`); }
 }
 
 /** Nhớ folder đã liên kết theo dự án, chỉ trên trình duyệt này. */

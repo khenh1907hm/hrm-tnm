@@ -69,6 +69,11 @@
 .mf-status { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .mf-status svg { flex: none; }
 .mf-status small { display: block; }
+.mf-diff { margin: 0; padding: 0; border: 0; min-width: 0; }
+.mf-diff legend { padding: 0 0 6px; font-weight: 600; }
+.mf-diff td { white-space: pre-line; vertical-align: top; color: var(--muted); }
+.mf-diff td:first-child { color: var(--ink); }
+.mf-diff td.is-picked { color: var(--ok); background: var(--ok-bg); }
 .mf-linked .button { color: var(--ink); }
 .mf-bottom { justify-content: flex-end; }
 .mf-table td:nth-child(2) { overflow-wrap: anywhere; min-width: 220px; }

@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, ChevronDown, ChevronUp, Download, FolderDown, FolderPlus, Link2, Link2Off } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Download, FileUp, FolderDown, FolderPlus, Link2, Link2Off } from "lucide-react";
 import { FOLDER_KINDS, monthFolderName, scanFolder, templateNames, type FolderKind, type ScannedFile } from "../../../modules/projects/monthlyFolder";
 import { downloadBytes } from "../purchases/FormExport";
 import type { Notify } from "../Toast";
 import * as folder from "./folderAccess";
+import { openShared, SharedPanel, type SharedCompare } from "./SharedExcel";
 import type { MonthlyState, OutFile } from "./useMonthlyReport";
 
 const size = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -53,6 +54,7 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
   const [saved, setSaved] = useState<folder.FolderHandle | null>(null);
   const [linked, setLinked] = useState<{ name: string; handle: folder.FolderHandle | null; files: ScannedFile[]; open: Map<string, () => Promise<File>> } | null>(null);
   const [busy, setBusy] = useState("");
+  const [compare, setCompare] = useState<SharedCompare | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const running = busy || (m.busy && m.busy !== "save" ? m.busy : "");
 
@@ -85,7 +87,8 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
       setNotice(`Đã liên kết folder "${handle.name}".`, "success");
     });
   };
-  const unlink = () => { void folder.forgetFolder(projectId); setSaved(null); setLinked(null); };
+  const unlink = () => { void folder.forgetFolder(projectId); setSaved(null); setLinked(null); setCompare(null); };
+  const readShared = (handle: folder.FolderHandle) => run("Đang đọc file Excel…", async () => { setCompare(null); setCompare(await openShared(handle, m, setNotice)); });
 
   const downloadTemplate = () => run("Đang chuẩn bị…", async () => {
     const files = await m.monthFiles(true);
@@ -125,6 +128,7 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
         {running && <span role="status">{running}</span>}
         <span className="button-row">
           {saved && <button type="button" className="button" disabled={Boolean(running)} aria-expanded={Boolean(linked)} onClick={() => { if (linked) setLinked(null); else void read(saved); }}>{linked ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />} {linked ? "Ẩn file" : "Xem file"}</button>}
+          {saved && m.canEdit && <button type="button" className="button" disabled={Boolean(running) || Boolean(m.busy)} title="Một file Excel dùng cho mọi tháng, nằm trong folder. Chưa có thì bấm để tạo; đã sửa thì bấm để đưa lên web" onClick={() => void readShared(saved)}><FileUp size={15} aria-hidden="true" /> Cập nhật từ Excel</button>}
           {saved && <button type="button" className="button" disabled={Boolean(running) || !m.report} title={m.report ? "Tạo folder con mới, không ghi đè file cũ" : "Chưa lập báo cáo tháng này"} onClick={() => void saveMonth(saved)}><FolderPlus size={15} aria-hidden="true" /> Lưu báo cáo tháng này vào folder</button>}
           <button type="button" className="button" disabled={Boolean(running)} onClick={unlink}><Link2Off size={15} aria-hidden="true" /> Bỏ liên kết</button>
         </span>
@@ -138,6 +142,8 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
         event.target.value = "";
         if (files.length) show(files[0]!.webkitRelativePath.split("/")[0] || "Folder đã chọn", null, folder.listPicked(files));
       }} />
+
+      {saved && compare && compare.month === month && <SharedPanel compare={compare} handle={saved} m={m} busy={Boolean(running) || Boolean(m.busy)} run={run} setNotice={setNotice} onClose={() => setCompare(null)} />}
 
       {linked && <section className="panel pj-section">
         <div className="mr-body">

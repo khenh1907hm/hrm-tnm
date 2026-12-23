@@ -229,7 +229,7 @@ function ChartGrid(props: {
 
 /** MANPOWER CHART hằng tháng của từng dự án. */
 /** Khi nằm trong trang Báo cáo hằng tháng: dự án + tháng dùng chung với các tab báo cáo tháng; `pick*` trả false nếu người dùng hủy. */
-export type SharedSelection = { projectId: string; month: string; pickProject: (id: string) => Promise<boolean>; pickMonth: (month: string) => Promise<boolean>; onSaved: () => void };
+export type SharedSelection = { projectId: string; month: string; pickProject: (id: string) => Promise<boolean>; pickMonth: (month: string) => Promise<boolean>; onSaved: () => void; onDirty?: (dirty: boolean) => void };
 
 export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: Notify; selection?: SharedSelection }) {
   const { projectStore, setNotice } = props;
@@ -281,7 +281,8 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
       const waiting = pending.current?.key === now ? pending.current : null;
       pending.current = null;
       clearDrafts();
-      setChart(waiting ? { ...waiting.chart, holidays: saved?.holidays } : saved);
+      // Tháng chưa có bảng: lấy lại bảng của tháng trước, chỉ cần sửa chỗ thay đổi rồi Lưu
+      setChart(waiting ? { ...waiting.chart, holidays: saved?.holidays } : saved ?? (canEdit && previous?.areas.length ? chartFromPrevious(value, previous, dateIn()) : null));
       if (waiting) { setDirty(true); setDraftSetup(waiting.setup); }
     } catch (error) {
       if (wanted.current === now) setNotice(message(error, "Không tải được Manpower Chart."), "error");
@@ -300,6 +301,9 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  const onDirty = shared?.onDirty;
+  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty, onDirty]);
+
   const leave = async () => !dirty || await confirmDialog("Bảng đang sửa chưa lưu. Bỏ các thay đổi?");
   const pickProject = async (id: string) => {
     if (!(await leave())) return;
@@ -310,6 +314,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
   const change = (next: ManpowerChart) => { setChart(next); setDirty(true); };
   const ready = loaded?.key === key ? loaded : null;
   const canEdit = ready?.canEdit ?? false;
+  const carried = Boolean(ready && !ready.chart && ready.previous && chart && !chartDirty);
   const setup = ready ? draftSetup ?? (ready.hasSetup ? ready.setup : emptySetup(project)) : null;
   const details = useMemo(() => draftDetails ?? ready?.details ?? [], [draftDetails, ready]);
 
@@ -362,7 +367,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
         setLoaded((value) => (value ? { ...value, details: clean } : value));
         setDraftDetails(null);
       }
-      if (chart && chartDirty) {
+      if (chart && (chartDirty || carried)) {
         await api.saveChart(projectId, chart);
         setLoaded((value) => (value ? { ...value, chart } : value));
         setDirty(false);
@@ -432,7 +437,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
     if (!ready?.previous) return;
     if (chart?.areas.length && !await confirmDialog(`Thay bảng tháng ${monthLabel(month)} bằng khu vực và công việc của tháng ${monthLabel(ready.previous.month)}?`)) return;
     change({ ...chartFromPrevious(month, ready.previous, dateIn()), holidays: chart?.holidays ?? [] });
-    setNotice(`Đã chép tháng ${monthLabel(ready.previous.month)}; chọn lại khoảng ngày của từng công việc rồi bấm Lưu.`, "info");
+    setNotice(`Đã chép tháng ${monthLabel(ready.previous.month)}. Sửa chỗ thay đổi rồi bấm Lưu.`, "info");
   };
 
   const span = range ?? (() => {
@@ -462,7 +467,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
             {canEdit && view === "month" && ready?.previous && <button type="button" className="button" onClick={copyPrevious}><Copy size={15} aria-hidden="true" /> Chép từ tháng trước ({monthLabel(ready.previous.month)})</button>}
             <button type="button" className="button" disabled={!canExport || busy !== null} onClick={() => void exportFile("xlsx")}><FileSpreadsheet size={15} aria-hidden="true" /> {busy === "xlsx" ? "Đang xuất…" : "Excel"}</button>
             <button type="button" className="button" disabled={!canExport || busy !== null} onClick={() => void exportFile("pdf")}><FileText size={15} aria-hidden="true" /> {busy === "pdf" ? "Đang xuất…" : "PDF"}</button>
-            {canEdit && <button type="button" className="button primary" disabled={!dirty || busy !== null} onClick={() => void save()}><Save size={15} aria-hidden="true" /> {busy === "save" ? "Đang lưu…" : "Lưu"}</button>}
+            {canEdit && <button type="button" className="button primary" disabled={(!dirty && !carried) || busy !== null} onClick={() => void save()}><Save size={15} aria-hidden="true" /> {busy === "save" ? "Đang lưu…" : "Lưu"}</button>}
           </div>
         </div>
         <div className="pj-toolbar">
@@ -483,7 +488,7 @@ export function ManpowerCharts(props: { projectStore: ProjectStore; setNotice: N
             <label className="mp-inline">Ngày lập <input type="date" value={chart.issuedOn} readOnly={!canEdit} onChange={(event) => change({ ...chart, issuedOn: event.target.value })} /></label>
             <label className="mp-inline">Rev. <input className="mp-rev" value={chart.rev} maxLength={20} readOnly={!canEdit} onChange={(event) => change({ ...chart, rev: event.target.value })} /></label>
           </>}
-          {dirty && <span className="pill warn">Chưa lưu</span>}
+          {(dirty || carried) && <span className="pill warn">{dirty ? "Chưa lưu" : `Lấy lại từ tháng ${monthLabel(ready!.previous!.month)}, chưa lưu`}</span>}
           {ready && !canEdit && <span className="pill">Chỉ xem</span>}
         </div>
       </section>
