@@ -1,5 +1,6 @@
 /**
- * Xuất "Báo cáo họp tháng" thành PowerPoint 16:10 theo mẫu Thiên Nhật Minh gửi nhà thầu chính (bản Murata, 2 tháng một báo cáo):
+ * Xuất "Báo cáo họp tháng" thành PowerPoint 16:10 theo mẫu Thiên Nhật Minh gửi nhà thầu chính (bản Murata). Số liệu là của tháng báo cáo M;
+ * các trang của tháng M+1 (III.2, IV.2, V.2) chỉ có khi đã nhập kế hoạch tháng đó:
  * bìa, I. Tổng quan, II. Sơ đồ tổ chức, III.1–2 Kế hoạch nhân sự tháng M và M+1 (Manpower Chart), IV. Vật tư thiết bị
  * (IV.1–2 xe nâng / giàn giáo tháng M và M+1, IV.3 thiết bị mới, IV.4 đo thiết bị điện, IV.5 thiết bị pin, IV.6 huấn luyện,
  * IV.7 Ban Giám đốc kiểm tra), V. Kế hoạch công việc tháng M và M+1, VI. Lập IWP. VII. Tiến độ chỉ có khi người lập bật.
@@ -8,16 +9,16 @@ import PptxGenJS from "pptxgenjs";
 import type { Inspection } from "../inspections/types";
 import { countOn, holidayOn, holidaySpans, monthDays, planTotal, roman, taskCovers, withHolidays, type ManpowerChart, type ManpowerSetup } from "./manpowerChart";
 import {
-  attendeeCount, BATTERY_TARGET, overallRatio, equipmentIn, monthNo, newToolsIn, nextMonth, percentText, previousMonth, subjectOf,
+  attendeeCount, BATTERY_TARGET, blank, overallRatio, equipmentIn, monthNo, newToolsIn, nextMonth, percentText, planShown, subjectOf,
   type EquipmentRow, type MonthlyProfile, type MonthlyReport, type PlanItem, type Training,
 } from "./monthlyReport";
 import { ITEM_KEYS, ITEM_LABEL, type ToolCheck, type ToolCheckRow } from "./toolCheck";
 
-/** Đo thiết bị và BGĐ kiểm tra: lấy cả tháng trước lẫn tháng báo cáo (dữ liệu ghi ngay trong tháng không bị bỏ sót). */
-export const inDeckMonths = (date: string, month: string) => date.slice(0, 7) === month || date.slice(0, 7) === previousMonth(month);
+/** Đo thiết bị, BGĐ kiểm tra: chỉ lấy của tháng báo cáo. */
+export const inDeckMonth = (date: string, month: string) => date.slice(0, 7) === month;
 /** Mọi ảnh đo thiết bị (mỗi thiết bị tối đa 4 ảnh theo hạng mục) để dựng bảng ảnh IV.4. */
 export function toolPhotoItems(checks: readonly ToolCheck[], month: string): { path: string; caption: string }[] {
-  return checks.filter((check) => inDeckMonths(check.date, month)).sort((a, b) => a.date.localeCompare(b.date))
+  return checks.filter((check) => inDeckMonth(check.date, month)).sort((a, b) => a.date.localeCompare(b.date))
     .flatMap((check) => check.rows.flatMap((row) => ITEM_KEYS.flatMap((key) => row.photos[key] ? [{ path: row.photos[key]!, caption: `${row.serial || row.typeName} · ${ITEM_LABEL[key].vi}` }] : [])));
 }
 
@@ -35,9 +36,9 @@ export type DeckInput = {
   /** Đầu bảng Manpower Chart (nhà thầu chính, tên dự án, hạng mục). */
   manpowerSetup?: ManpowerSetup | null;
   orgChart: DeckImage | null;
-  /** Mọi lần kiểm tra dụng cụ của dự án (để tìm thiết bị mới); slide đo thiết bị lấy các lần trong tháng trước. */
+  /** Mọi lần kiểm tra dụng cụ của dự án (để tìm thiết bị mới); slide đo thiết bị lấy các lần trong tháng báo cáo. */
   toolChecks: readonly ToolCheck[];
-  /** Báo cáo Ban Giám đốc kiểm tra công trình của tháng trước. */
+  /** Báo cáo Ban Giám đốc kiểm tra công trình của tháng báo cáo. */
   inspections: readonly Inspection[];
   /** Ảnh theo đường dẫn kho (ảnh báo cáo tháng, ảnh dụng cụ, ảnh kiểm tra công trình). */
   images: ReadonlyMap<string, DeckImage>;
@@ -77,11 +78,13 @@ function fit(image: DeckImage, box: { x: number; y: number; w: number; h: number
 export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
   const { project, profile, report } = input;
   const M = report.month;
-  const P = previousMonth(M);
   const N = nextMonth(M);
   const mm = pad2(monthNo(M));
   const nn = pad2(monthNo(N));
-  const pp = pad2(monthNo(P));
+  // Tháng sau chỉ nhắc tới khi đã có kế hoạch thật của tháng đó
+  const next = { people: Boolean(input.manpowerNext?.chart.areas.length), equipment: report.equipment.some((row) => row.nextCount !== null), plan: !blank(report.planNext) };
+  const span = (has: boolean) => `THÁNG ${mm}${has ? ` & ${nn}` : ""}`;
+  const both = next.people || next.equipment || next.plan;
   const year = M.slice(0, 4);
   const client = profile.clientShort || "nhà thầu chính";
   const pptx = new PptxGenJS();
@@ -121,8 +124,7 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
     if (input.logos.left) s.addImage({ data: raw(input.logos.left), ...fit(input.logos.left, { x: 0.15, y: 0.12, w: 1.6, h: 0.55 }) });
     if (input.logos.right) s.addImage({ data: raw(input.logos.right), ...fit(input.logos.right, { x: W - 1.5, y: 0.18, w: 1.3, h: 0.45 }) });
     s.addText([{ text: profile.coverTitle, options: { breakLine: true } }, { text: profile.coverSubtitle }], { x: 0.5, y: 1, w: W - 1, h: 1.1, fontFace: HEAD_FONT, fontSize: 30, color: BLUE, align: "center", valign: "middle", fit: "shrink" });
-    const months = `THÁNG ${mm} & ${nn}`;
-    const toc = ["TỔNG QUAN VỀ DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", `KẾ HOẠCH NHÂN SỰ ${months}`, "KẾ HOẠCH DỰ KIẾN VẬT TƯ THIẾT BỊ VỀ DỰ ÁN", `KẾ HOẠCH CÔNG VIỆC ${months}`, `LẬP IWP ${months}`, ...(report.includeProgress ? [`TIẾN ĐỘ CÔNG VIỆC THÁNG ${pp}`] : [])];
+    const toc = ["TỔNG QUAN VỀ DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", `KẾ HOẠCH NHÂN SỰ ${span(next.people)}`, "KẾ HOẠCH DỰ KIẾN VẬT TƯ THIẾT BỊ VỀ DỰ ÁN", `KẾ HOẠCH CÔNG VIỆC ${span(next.plan)}`, `LẬP IWP ${span(both)}`, ...(report.includeProgress ? [`TIẾN ĐỘ CÔNG VIỆC THÁNG ${mm}`] : [])];
     s.addText(toc.map((item, index) => ({ text: `${roman(index + 1)}. ${item}`, options: { breakLine: true } })), { x: 0.8, y: 2.25, w: W - 1.6, h: 3.2, fontFace: HEAD_FONT, fontSize: 16, color: BLUE, italic: true, valign: "top", paraSpaceAfter: 10 });
     footer(s);
   }
@@ -147,9 +149,9 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
     else para(s, "Chưa có sơ đồ tổ chức đã lưu của dự án (mục Sơ đồ & thành viên).", { x: 0.6, y: 1, w: 8.8, h: 1 }, 14, "7F7F7F");
   }
 
-  // ── III. Kế hoạch nhân sự hai tháng ──
+  // ── III. Kế hoạch nhân sự ──
   manpowerSlides(input, input.manpower, slide, para, `III.1. KẾ HOẠCH NHÂN SỰ THÁNG ${mm}`, mm);
-  manpowerSlides(input, input.manpowerNext ?? null, slide, para, `III.2. KẾ HOẠCH NHÂN SỰ THÁNG ${nn}`, nn);
+  if (next.people) manpowerSlides(input, input.manpowerNext ?? null, slide, para, `III.2. KẾ HOẠCH NHÂN SỰ THÁNG ${nn}`, nn);
 
   // ── IV. Mục lục phần thiết bị ──
   const ratio = overallRatio(report);
@@ -160,7 +162,7 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
       "IV2. Kiểm tra thiết bị vật tư trước khi nhập vào dự án.",
       "IV3. Kiểm tra thiết bị điện trước khi nhập vào dự án.",
       "IV4. Đo thiết bị điện định kỳ hàng tháng.",
-      `IV5. Thống kê thiết bị dùng pin hàng tháng ${BATTERY_TARGET}%.`,
+      `IV5. Thống kê thiết bị dùng pin hàng tháng${ratio === null ? "" : ` ${percentText(ratio)}`}.`,
       "IV6. Huấn luyện định kỳ hàng tháng cho công nhân.",
       "IV7. BGĐ kiểm tra định kỳ 1-2 lần hàng tháng.",
     ];
@@ -187,16 +189,16 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
       line(`+ Trước khi thao tác trên giàn giáo công nhân phải kiểm tra giàn giáo bằng check list hằng ngày, kiểm tra giàn giáo lắp dựng đúng tiêu chuẩn ${client} mới được phép thi công.`),
     ], { x: 0.3, y: 0.55, w: 9.4, h: B - 0.7 }, 12);
   }
-  // ── IV.2 Bảng xe nâng / giàn giáo theo ngày, hai tháng ──
+  // ── IV.2 Bảng xe nâng / giàn giáo theo ngày ──
   equipmentSlides(input, M, slide);
-  equipmentSlides(input, N, slide);
+  if (next.equipment) equipmentSlides(input, N, slide);
 
   // ── IV.3 Thiết bị mới ──
   {
     const s = slide("IV.3. KIỂM TRA THIẾT BỊ TRƯỚC KHI NHẬP VÀO DỰ ÁN, KIỂM SOÁT THIẾT BỊ TẠI DỰ ÁN");
-    const fresh = [...new Set([...newToolsIn(input.toolChecks, P), ...newToolsIn(input.toolChecks, M)])];
+    const fresh = newToolsIn(input.toolChecks, M);
     const result = report.notes.newEquipment.trim()
-      || (fresh.length ? `Tháng ${pp}-${mm}/${year}, nhà thầu TNM nhập thêm ${fresh.length} thiết bị vào dự án: ${fresh.join(", ")}. Các thiết bị đã được kiểm tra, đo và dán tem trước khi đưa vào sử dụng.` : `Tháng ${pp}/${P.slice(0, 4)}, nhà thầu TNM không có thiết bị mới nhập vào dự án.`);
+      || (fresh.length ? `Tháng ${mm}/${year}, nhà thầu TNM nhập thêm ${fresh.length} thiết bị vào dự án: ${fresh.join(", ")}. Các thiết bị đã được kiểm tra, đo và dán tem trước khi đưa vào sử dụng.` : `Tháng ${mm}/${year}, nhà thầu TNM không có thiết bị mới nhập vào dự án.`);
     para(s, [head("1. KẾT QUẢ THỰC HIỆN: "), line(result)], { x: 0.4, y: 0.75, w: 9.2, h: 2.4 }, 13);
     para(s, [
       line("Nếu có thiết bị mới chuyển xuống công trình, Thiên Nhật Minh sẽ:"),
@@ -207,11 +209,11 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
   }
 
   // ── IV.4 Đo thiết bị điện định kỳ ──
-  toolSlides(input, slide, para, { pNo: monthNo(P), mNo: monthNo(M), year, client });
+  toolSlides(input, slide, para, { month: `${mm}/${year}`, next: `${nn}/${N.slice(0, 4)}`, client });
 
   // ── IV.5 Tỷ lệ thiết bị pin ──
   {
-    const s = slide(`IV.5. THỐNG KÊ THIẾT BỊ DÙNG PIN HÀNG THÁNG (${BATTERY_TARGET}%)`);
+    const s = slide(`IV.5. THỐNG KÊ THIẾT BỊ DÙNG PIN HÀNG THÁNG${ratio === null ? "" : ` (${percentText(ratio)})`}`);
     para(s, `Dưới đây là bảng liệt kê thiết bị dùng pin của nhà thầu Thiên Nhật Minh trong tháng ${mm}.`, { x: 0.1, y: 0.45, w: 9.6, h: 0.3 }, 12);
     const info = [`Project: ${project.name}`, `PM: ${project.pmName || "…"}`, "Nội dung: Thống kê tỷ lệ dùng thiết bị pin cầm tay", `Date: ${dmy(input.today)}`, "Nhà thầu: THIÊN NHẬT MINH"];
     s.addText(info.map(line), { x: 3.4, y: 0.76, w: 5.8, h: 0.95, fontFace: HEAD_FONT, fontSize: 10, valign: "top", margin: 1 });
@@ -229,19 +231,19 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
   }
 
   // ── IV.6 Huấn luyện ──
-  trainingSlides(input, slide, para, { client, pp, pYear: P.slice(0, 4) });
+  trainingSlides(input, slide, para, { client, month: `${mm}/${year}` });
 
   // ── IV.7 Ban Giám đốc kiểm tra ──
-  inspectionSlides(input, slide, para, { client, pp });
+  inspectionSlides(input, slide, para, { client, month: `${mm}/${year}` });
 
-  // ── V. Kế hoạch công việc hai tháng ──
-  planSlides(input, slide, para, report.plan, mm, { list: "V. KẾ HOẠCH THI CÔNG THÁNG", detail: "V.1. KẾ HOẠCH CÔNG VIỆC THÁNG" });
-  planSlides(input, slide, para, report.planNext, nn, { list: "V.2. KẾ HOẠCH THI CÔNG THÁNG", detail: "V.2. KẾ HOẠCH CÔNG VIỆC THÁNG" });
+  // ── V. Kế hoạch công việc ──
+  planSlides(input, slide, para, planShown(report), mm, { list: "V. KẾ HOẠCH THI CÔNG THÁNG", detail: "V.1. KẾ HOẠCH CÔNG VIỆC THÁNG" });
+  if (next.plan) planSlides(input, slide, para, report.planNext, nn, { list: "V.2. KẾ HOẠCH THI CÔNG THÁNG", detail: "V.2. KẾ HOẠCH CÔNG VIỆC THÁNG" });
 
   // ── VI. IWP: mỗi ảnh (mặt bằng, chi tiết biện pháp) một trang ──
   {
-    const title = `VI. LẬP IWP THÁNG ${mm} & ${nn}`;
-    const value = report.iwp.note.trim() || (report.iwp.needed || report.iwp.photos.length ? `Tháng ${mm} & ${nn} TNM lập biện pháp IWP theo danh sách kỹ sư ${client} đề ra.` : `Theo danh sách làm IWP kỹ sư ${client} đề ra, thì tháng ${mm} & ${nn} TNM không có lập biện pháp IWP.`);
+    const title = `VI. LẬP IWP ${span(both)}`;
+    const value = report.iwp.note.trim() || (report.iwp.needed || report.iwp.photos.length ? `${span(both).replace("THÁNG", "Tháng")} TNM lập biện pháp IWP theo danh sách kỹ sư ${client} đề ra.` : `Theo danh sách làm IWP kỹ sư ${client} đề ra, thì ${span(both).replace("THÁNG", "tháng")} TNM không có lập biện pháp IWP.`);
     const shown = report.iwp.photos.map((path) => input.images.get(path)).filter((image): image is DeckImage => Boolean(image));
     if (!shown.length) para(slide(title), value, { x: 0.5, y: 0.7, w: 9, h: 2 }, 13);
     shown.forEach((image, index) => {
@@ -253,9 +255,9 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
     });
   }
 
-  // ── VII. Tiến độ tháng trước (không có trong mẫu, chỉ thêm khi người lập bật) ──
+  // ── VII. Tiến độ (không có trong mẫu, chỉ thêm khi người lập bật) ──
   if (report.includeProgress) {
-    const title = `VII. TIẾN ĐỘ CÔNG VIỆC THÁNG ${pp}`;
+    const title = `VII. TIẾN ĐỘ CÔNG VIỆC THÁNG ${mm}`;
     if (!report.progress.length) para(slide(title), "Chưa nhập tiến độ.", { x: 0.5, y: 0.7, w: 9, h: 0.5 }, 13, "7F7F7F");
     report.progress.forEach((item, index) => {
       const s = slide(index ? `${title} (TT)` : title);
@@ -374,9 +376,9 @@ function manpowerSlides(input: DeckInput, source: DeckInput["manpower"], slide: 
   const series = [{ name: "PLAN", labels, values: days.map((day) => planTotal(chart.areas, day.day)) }];
   if (hasActual) series.push({ name: "ACTUAL", labels, values: days.map((day) => actual[day.day] ?? 0) });
   s.addChart("bar", series, {
-    // Vùng vẽ thẳng với các cột ngày của bảng
+    // Cùng trang với bảng thì vùng vẽ thẳng với các cột ngày; đứng một mình thì nằm giữa trang
     x: 0.2, y: chartTop, w: W - 0.4, h: B - chartTop, barDir: "col", barGrouping: "clustered", barGapWidthPct: 80, chartColors: hasActual ? ["0000A8", "DD0806"] : ["0000A8"],
-    layout: { x: 2.6 / (W - 0.4), y: 0.05, w: 1 - 2.6 / (W - 0.4), h: 0.75 },
+    layout: together ? { x: 2.6 / (W - 0.4), y: 0.05, w: 1 - 2.6 / (W - 0.4), h: 0.75 } : { x: 0.05, y: 0.05, w: 0.9, h: 0.8 },
     showLegend: hasActual, legendPos: "b", legendFontSize: 8, catAxisLabelFontSize: 7, valAxisLabelFontSize: 7, showValue: false,
   });
 }
@@ -388,7 +390,8 @@ function equipmentSlides(input: DeckInput, month: string, slide: SlideFn) {
   const monthName = new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-US", { month: "short", timeZone: "UTC" });
   const chart = [input.manpower?.chart, input.manpowerNext?.chart].find((item) => item?.month === month);
   const spans = chart ? holidaySpans(chart) : [];
-  const rows = input.report.equipment;
+  // Tháng sau: chỉ các thiết bị đã nhập số dự kiến
+  const rows = input.report.equipment.filter((row) => month === input.report.month || row.nextCount !== null);
   const groups: (readonly EquipmentRow[])[] = rows.length ? Array.from({ length: Math.ceil(rows.length / 3) }, (_, index) => rows.slice(index * 3, index * 3 + 3)) : [[]];
   groups.forEach((group, groupIndex) => {
     const s = slide("IV.2. KẾ HOẠCH DỰ KIẾN THIẾT BỊ, DỤNG CỤ & VẬT TƯ LẮP ĐẶT CHO DỰ ÁN (TT)");
@@ -405,7 +408,7 @@ function equipmentSlides(input: DeckInput, month: string, slide: SlideFn) {
         [c(`${monthName}-${String(y).slice(2)}`, { colspan: days.length + 1, bold: true, fontSize: 9, fill: { color: EQ.month } }), c("REMARK", { rowspan: 3 })],
         [c("Subcon", { rowspan: 2 }), ...days.map((day) => c(String(day.day), shade(day)))],
         days.map((day) => c(WEEK[new Date(`${day.iso}T00:00:00Z`).getUTCDay()]!, shade(day))),
-        [c("TNM"), ...days.map((day) => holidayOn(spans, day.day) ? c("", { fill: { color: EQ.holiday } }) : c(String(equipmentIn(row, input.report.month, month, day.day)))), c(row.remark || "")],
+        [c("TNM"), ...days.map((day) => holidayOn(spans, day.day) ? c("", { fill: { color: EQ.holiday } }) : c(String(equipmentIn(row, input.report.month, month, day.day) ?? ""))), c(row.remark || "")],
       ];
       s.addTable(table, { x: 0.15, y: top + 0.3, w: W - 0.3, colW: [0.65, ...days.map(() => dayW), 0.75], rowH: [0.22, 0.22, 0.22, 0.32], fontFace: FONT, fontSize: 6, border: { type: "solid", pt: 0.4, color: "595959" }, margin: 0.01 });
     });
@@ -413,7 +416,7 @@ function equipmentSlides(input: DeckInput, month: string, slide: SlideFn) {
 }
 
 /** IV.6 Huấn luyện: mỗi buổi một trang — trang đầu Báo cáo huấn luyện (BC-04-F07) thu gọn bên trái, ảnh theo đề mục bên phải; ảnh thứ 5 trở đi sang trang (TT). */
-function trainingSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: { client: string; pp: string; pYear: string }) {
+function trainingSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: { client: string; month: string }) {
   const title = "IV.6. HUẤN LUYỆN THIẾT BỊ ĐỊNH KỲ HÀNG THÁNG CHO CÔNG NHÂN";
   const head = (text: string): PptxGenJS.TextProps => ({ text, options: { bold: true, color: BLUE } });
   const goal = [head("1. MỤC TIÊU: "), { text: `Nhà thầu sẽ tổ chức đào tạo định kỳ hàng tháng cho công nhân của mình tại dự án. Giáo trình theo yêu cầu ${ctx.client} và người đào tạo do chính nhà thầu tự sắp xếp.` }];
@@ -423,7 +426,7 @@ function trainingSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: { c
   if (!list.length) {
     const s = slide(title);
     para(s, goal, { x: 0.1, y: 0.45, w: 9.8, h: 0.45 }, 10);
-    para(s, [head("2. KẾT QUẢ THỰC HIỆN: "), { text: `Tháng ${ctx.pp}/${ctx.pYear} chưa ghi nhận buổi huấn luyện định kỳ.` }], { x: 0.1, y: 0.95, w: 9.8, h: 0.4 }, 11);
+    para(s, [head("2. KẾT QUẢ THỰC HIỆN: "), { text: `Tháng ${ctx.month} chưa ghi nhận buổi huấn luyện định kỳ.` }], { x: 0.1, y: 0.95, w: 9.8, h: 0.4 }, 11);
     action(s);
     return;
   }
@@ -436,7 +439,7 @@ function trainingSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: { c
     const s = slide(shownPages++ ? `${title} (TT)` : title);
     para(s, goal, { x: 0.1, y: 0.43, w: 9.8, h: 0.42 }, 9);
     const count = attendeeCount(item);
-    para(s, [head("2. KẾT QUẢ THỰC HIỆN: "), { text: `- Ngày ${dmy(item.date)} nhà thầu TNM tiến hành huấn luyện ${item.topic || "…"}${count ? ` (${count} người tham gia)` : ""}. Dưới đây là 1 số hình ảnh đã báo cáo qua ${ctx.client}.` }], { x: 0.1, y: 0.86, w: 9.8, h: 0.42 }, 10);
+    para(s, [head("2. KẾT QUẢ THỰC HIỆN: "), { text: `- Ngày ${dmy(item.date)} nhà thầu TNM tiến hành huấn luyện ${item.topic.trim().replace(/^huấn luyện\s+/i, "") || "…"}${count ? ` (${count} người tham gia)` : ""}. Dưới đây là 1 số hình ảnh đã báo cáo qua ${ctx.client}.` }], { x: 0.1, y: 0.86, w: 9.8, h: 0.42 }, 10);
     const top = 1.33;
     const height = B - 0.5 - top;
     trainingForm(s, input, item, { x: 0.12, y: top, w: 4.75, h: height });
@@ -545,14 +548,14 @@ function drawToolStrip(s: PptxGenJS.Slide, strip: ToolStrip, x: number, top: num
  * IV.4 Đo thiết bị điện: như mẫu, bảng TOOL & MACHINE CHECK PHOTO REPORT (mỗi thiết bị một dòng, ảnh từng hạng mục đo)
  * được cắt thành các cột dọc, 3 cột một trang; thiết bị nhiều thì sang các trang (TT). Hành động tiếp theo ở cuối trang cuối.
  */
-function toolSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: { pNo: number; mNo: number; year: string; client: string }) {
-  const checks = input.toolChecks.filter((check) => inDeckMonths(check.date, input.report.month) && check.rows.length).sort((a, b) => a.date.localeCompare(b.date));
+function toolSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: { month: string; next: string; client: string }) {
+  const checks = input.toolChecks.filter((check) => inDeckMonth(check.date, input.report.month) && check.rows.length).sort((a, b) => a.date.localeCompare(b.date));
   const rows = checks.flatMap((check) => check.rows.map((row) => ({ check, row })));
   const title = "IV.4. ĐO THIẾT BỊ ĐIỆN ĐỊNH KỲ HÀNG THÁNG";
   const intro = checks.length
-    ? `Trong tháng ${[...new Set(checks.map((check) => monthNo(check.date.slice(0, 7))))].join(", ")}/${ctx.year}, TNM đã tiến hành đo kiểm tra ${rows.length} thiết bị điện định kỳ theo yêu cầu của ${ctx.client} tại dự án. Kết quả: ${rows.filter(({ row }) => row.result === "OK").length} đạt, ${rows.filter(({ row }) => row.result === "NG").length} không đạt.`
-    : `Trong tháng ${pad2(ctx.pNo)}/${ctx.mNo === 1 ? Number(ctx.year) - 1 : ctx.year}, chưa có báo cáo đo kiểm tra thiết bị điện trên hệ thống.`;
-  const next = input.report.notes.measureNext.trim() || `Dự kiến tháng ${ctx.mNo}/${ctx.year} TNM sẽ đo thiết bị định kỳ theo yêu cầu của giám sát ${ctx.client} tại dự án & sẽ mời ban quản lý dự án ${ctx.client} cùng tham gia, đánh giá thiết bị điện của nhà thầu TNM.`;
+    ? `Trong tháng ${ctx.month}, TNM đã tiến hành đo kiểm tra ${rows.length} thiết bị điện định kỳ theo yêu cầu của ${ctx.client} tại dự án. Kết quả: ${rows.filter(({ row }) => row.result === "OK").length} đạt, ${rows.filter(({ row }) => row.result === "NG").length} không đạt.`
+    : `Trong tháng ${ctx.month}, chưa có báo cáo đo kiểm tra thiết bị điện trên hệ thống.`;
+  const next = input.report.notes.measureNext.trim() || `Dự kiến tháng ${ctx.next} TNM sẽ đo thiết bị định kỳ theo yêu cầu của giám sát ${ctx.client} tại dự án & sẽ mời ban quản lý dự án ${ctx.client} cùng tham gia, đánh giá thiết bị điện của nhà thầu TNM.`;
   const action: PptxGenJS.TextProps[] = [{ text: "2. HÀNH ĐỘNG TIẾP THEO: ", options: { bold: true, color: BLUE } }, { text: next }];
   const bottom = B - 0.05;
   const withAction = B - 0.55;
@@ -579,7 +582,7 @@ function toolSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: { pNo: 
 }
 
 /** IV.7 Ban Giám đốc kiểm tra: mục tiêu, kết quả, 2 vấn đề đầu (Before | After như phiếu QHSE) và hành động tiếp theo; vấn đề còn lại sang trang (TT), 2 vấn đề một trang. */
-function inspectionSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: { client: string; pp: string }) {
+function inspectionSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: { client: string; month: string }) {
   const title = "IV.7. BAN GIÁM ĐỐC KIỂM TRA THỰC TẾ VẤN ĐỀ AN TOÀN VÀ THI CÔNG TẠI DỰ ÁN";
   const head = (text: string): PptxGenJS.TextProps => ({ text, options: { bold: true, color: BLUE } });
   const line = (text: string): PptxGenJS.TextProps => ({ text, options: { breakLine: true } });
@@ -590,7 +593,7 @@ function inspectionSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: {
     head("1. MỤC TIÊU: "), line("BGĐ nhà thầu kiểm tra công trường."),
     line("- Giám đốc của nhà thầu phụ phải thực hiện việc tuần tra, kiểm tra tình hình thực thi an toàn và chất lượng của nhà thầu mình tại dự án mỗi tháng 1 - 2 lần."),
     line("- Sau đó, gửi báo cáo cho nhân viên quản lý của mình tại dự án để thực hiện khắc phục."),
-    head("2. KẾT QUẢ THỰC HIỆN: "), line(done.length ? done.join(" ") : `Tháng ${ctx.pp} chưa có báo cáo Ban Giám đốc kiểm tra.`),
+    head("2. KẾT QUẢ THỰC HIỆN: "), line(done.length ? done.join(" ") : `Tháng ${ctx.month} chưa có báo cáo Ban Giám đốc kiểm tra.`),
     ...(issues.length ? [line("Dưới đây là hình ảnh đại diện ban giám đốc công ty thực hiện kiểm tra tình hình thi công, thực hiện các vấn đề an toàn và chất lượng tại dự án.")] : []),
   ], { x: 0.1, y: 0.43, w: 9.8, h: 1.55 }, 10);
   issues.slice(0, 2).forEach((issue, index) => issueBlock(s, input, issue, { x: 0.12 + index * 4.93, y: 2.02, w: 4.83, h: B - 0.5 - 2.02 }));

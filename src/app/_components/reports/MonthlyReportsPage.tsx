@@ -157,7 +157,7 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
         })}
       </ol></nav>}
       {!live ? <p className="muted">Báo cáo hằng tháng cần đăng nhập (chế độ thật).</p>
-        : tab === "site" ? (viewer ? <SiteInspections key={m.month} viewer={viewer} projectId={projectId} month={m.month} onMonth={(value) => void m.pickMonth(value)} openId={openId} onOpen={(id) => go("site", id)} onSaved={refresh} setNotice={setNotice} /> : <SkeletonTable rows={4} />)
+        : tab === "site" ? (viewer ? <SiteInspections key={`${m.month}|${m.revision}`} viewer={viewer} projectId={projectId} month={m.month} onMonth={(value) => void m.pickMonth(value)} openId={openId} onOpen={(id) => go("site", id)} onSaved={refresh} setNotice={setNotice} /> : <SkeletonTable rows={4} />)
           : tab === "tools" ? (props.toolsSlot ? props.toolsSlot(refresh) : <ToolReports setNotice={setNotice} />)
             : tab === "manpower" ? (m.projectId ? <ManpowerCharts key={m.revision} projectStore={props.projectStore} setNotice={setNotice} selection={{ projectId: m.projectId, month: m.month, pickProject: m.pickProject, pickMonth: m.pickMonth, onSaved: refresh, onDirty: m.setManpowerDirty }} /> : <SkeletonTable rows={4} />)
               : tab === "monthly" ? <MonthlySummary m={m} viewerName={viewer?.name ?? ""} go={open} />

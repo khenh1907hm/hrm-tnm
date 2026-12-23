@@ -27,6 +27,11 @@
 .mr-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
 
 .mr-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.mr-card { display: contents; }
+.mr-cards .mr-card { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.mr-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 320px)); gap: 14px; }
+.mr-cards .mr-photo { width: 100%; height: 200px; }
+.mr-cards .field { margin: 0; }
 .mr-photo { position: relative; margin: 0; width: 132px; height: 96px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: var(--soft); font-size: 12px; }
 .mr-photo img { width: 100%; height: 100%; object-fit: cover; }
 .mr-photo button { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; display: grid; place-items: center; }
@@ -119,6 +124,7 @@
   .mr-grow { min-width: 0; }
   .mrb-row .mp-actions { align-self: flex-end; }
   .mr-photo { width: calc(50% - 4px); height: 110px; }
+  .mr-cards .mr-photo { height: 130px; }
   .mr-eq .mr-eq-name { min-width: 150px; }
   .mr-remark { width: 110px; }
   .mr-picker > * { flex: 1 1 100%; min-width: 0; }

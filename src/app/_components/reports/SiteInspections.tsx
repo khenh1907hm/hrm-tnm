@@ -80,12 +80,15 @@ function ItemCard(props: { inspection: Inspection; item: Draft | null; index: nu
         if (!draft.beforePhoto || draft.problem.trim().length < 2) throw new Error("Cần ảnh lỗi và nội dung Vấn đề.");
         await api.saveBefore(inspection.id, draft.id || null, draft.seq, draft);
       }
-      if (props.canFix && draft.id && (draft.afterPhoto || draft.comment.trim())) await api.saveAfter(draft.id, draft, viewer.name);
+      if (canAfter && draft.id && (draft.afterPhoto || draft.comment.trim())) await api.saveAfter(draft.id, draft, fromFile ? draft.fixedByName : viewer.name);
       setDirty(false);
       setNotice("Đã lưu lỗi.", "success");
       props.onSaved();
     } catch (error) { setNotice(error instanceof Error ? error.message : "Không lưu được.", "error"); } finally { setBusy(false); }
   };
+  /** Phiếu nháp lấy từ file đã có phần sau khi sửa: người lập xem và sửa được. */
+  const fromFile = inspection.status === "draft" && Boolean(props.item && (props.item.afterPhoto || props.item.comment || props.item.finishDate));
+  const canAfter = props.canFix || (fromFile && props.canEdit);
   const beforeUrl = draft.localBefore ?? (draft.beforePhoto ? props.urls[draft.beforePhoto] ?? null : null);
   const afterUrl = draft.localAfter ?? (draft.afterPhoto ? props.urls[draft.afterPhoto] ?? null : null);
   return (
@@ -107,12 +110,12 @@ function ItemCard(props: { inspection: Inspection; item: Draft | null; index: nu
         </section>
         <section className="si-side is-after">
           <h4>After</h4>
-          {inspection.status === "draft" ? <p className="muted">Trưởng dự án chụp ảnh sau khi sửa (sau khi gửi báo cáo).</p> : <>
-            <PhotoSide label={`Ảnh sau khi sửa ${props.index + 1}`} url={afterUrl} marks={draft.afterMarks} editable={props.canFix && Boolean(draft.id)} busy={busy} onPick={(file) => void upload("after", file)} onMarks={(marks) => set({ afterMarks: marks })} />
+          {inspection.status === "draft" && !fromFile ? <p className="muted">Trưởng dự án chụp ảnh sau khi sửa (sau khi gửi báo cáo).</p> : <>
+            <PhotoSide label={`Ảnh sau khi sửa ${props.index + 1}`} url={afterUrl} marks={draft.afterMarks} editable={canAfter && Boolean(draft.id)} busy={busy} onPick={(file) => void upload("after", file)} onMarks={(marks) => set({ afterMarks: marks })} />
             <div className="si-fields">
               <p className="field wide"><span>Người phụ trách</span><b>{draft.fixedByName || inspection.attentionName || "—"}</b></p>
-              <label className="field wide"><span>Comment</span><textarea rows={2} value={draft.comment} disabled={!props.canFix} placeholder="vd Đã xiết ốc, marking" onChange={(event) => set({ comment: event.target.value })} /></label>
-              <label className="field"><span>Ngày hoàn thành (Finish time)</span><input type="date" value={draft.finishDate ?? ""} disabled={!props.canFix} onChange={(event) => set({ finishDate: event.target.value || null })} /></label>
+              <label className="field wide"><span>Comment</span><textarea rows={2} value={draft.comment} disabled={!canAfter} placeholder="vd Đã xiết ốc, marking" onChange={(event) => set({ comment: event.target.value })} /></label>
+              <label className="field"><span>Ngày hoàn thành (Finish time)</span><input type="date" value={draft.finishDate ?? ""} disabled={!canAfter} onChange={(event) => set({ finishDate: event.target.value || null })} /></label>
             </div>
           </>}
         </section>

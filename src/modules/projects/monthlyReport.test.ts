@@ -4,7 +4,7 @@ import type { Inspection } from "../inspections/types";
 import { newArea, type ManpowerChart } from "./manpowerChart";
 import { buildMonthlyDeck, monthlyDeckFileName, type DeckImage } from "./monthlyDeck";
 import {
-  overallRatio, emptyProfile, emptyReport, equipmentOn, newToolsIn, newTraining, nextMonth, parseProfile, parseReport, percentText,
+  clockText, planPhotos, overallRatio, emptyProfile, emptyReport, equipmentOn, newToolsIn, newTraining, nextMonth, parseProfile, parseReport, percentText,
   planFromManpower, previousMonth, progressFromManpower, projectPeriod, reportFromPrevious, reportWarnings, partsDone, partsMissing, fillFromManpower, carryReport } from "./monthlyReport";
 import type { ToolCheck } from "./toolCheck";
 
@@ -45,11 +45,12 @@ describe("báo cáo họp tháng", () => {
 
   it("tỷ lệ thiết bị pin", () => {
     expect(percentText(100 / 3)).toBe("33.33%");
-    // chỉ lấy số gõ, không tự tính từ số máy hay trung bình các dòng
+    // dòng nào lấy số gõ của dòng đó, không tính từ số máy; Tổng là trung bình các dòng đã nhập
     const report = parseReport({ battery: [{ electric: 0, battery: 0, percent: 90 }, { electric: 1, battery: 4 }, {}] }, "2026-12", newId);
     expect(report.battery.map((row) => row.percent)).toEqual([90, null, null]);
-    expect(overallRatio(report)).toBeNull();
-    expect(overallRatio({ ...report, batteryPercent: 70 })).toBe(70);
+    expect(overallRatio(report)).toBe(90);
+    expect(overallRatio({ battery: [100, 95, 95, 95, 95, 95, 95, null].map((percent) => ({ percent })) })).toBe(95.71);
+    expect(overallRatio(emptyReport("2026-12", newId))).toBeNull();
   });
 
   it("đọc dữ liệu lạ an toàn", () => {
@@ -77,11 +78,12 @@ describe("báo cáo họp tháng", () => {
     expect(reportFromPrevious("2027-01", prev, newId).plan.map((item) => item.area)).toEqual(["Kéo cáp"]);
   });
 
-  it("mở tháng mới: lấy lại kế hoạch kèm ảnh, IWP, ghi chú; không lấy huấn luyện, tiến độ, thiết bị mới", () => {
+  it("mở tháng mới: lấy lại kế hoạch kèm ảnh, IWP, ghi chú; không lấy huấn luyện, tiến độ, thiết bị mới; không bịa kế hoạch tháng sau", () => {
     const prev = { ...emptyReport("2026-11", newId), plan: [{ id: "n", area: "Kéo cáp", workers: 4, text: "- a", photos: ["p"] }], progress: [{ id: "x", area: "A", text: "t", photos: [] }], iwp: { needed: true, note: "làm IWP", photos: ["i"] } };
     prev.notes = { ...prev.notes, measureNext: "đo tiếp", newEquipment: "2 máy" };
-    const next = carryReport("2026-12", prev, { previous: null, current: null, next: null, carried: null }, newId);
-    for (const plan of [next.plan, next.planNext]) expect(plan).toMatchObject([{ area: "Kéo cáp", workers: 4, text: "- a", photos: ["p"] }]);
+    const next = carryReport("2026-12", prev, { current: null, next: null, carried: null }, newId);
+    expect(next.planNext).toEqual([]);
+    expect(next.plan).toMatchObject([{ area: "Kéo cáp", workers: 4, text: "- a", photos: ["p"] }]);
     expect([next.iwp, next.notes.measureNext, next.notes.newEquipment, next.progress, next.trainings]).toEqual([prev.iwp, "đo tiếp", "", [], []]);
   });
 
@@ -108,9 +110,9 @@ describe("báo cáo họp tháng", () => {
     expect(partsMissing(null, null)).toEqual({ profile: [], equipment: [], battery: [], training: [], progress: [], plan: [] });
     const lack = partsMissing({ ...filled, plan: [{ id: "p", area: "Tầng 1", workers: 3, text: "- Kéo dây", photos: [] }] }, profile);
     expect(lack.plan).toEqual(["tháng 11: 1 công việc chưa có ảnh", "tháng 12: chưa có kế hoạch"]);
-    expect(lack.battery).toEqual(["1 thiết bị chưa có tỷ lệ pin", "chưa nhập tỷ lệ Tổng"]);
+    expect(lack.battery).toEqual(["1 thiết bị chưa có tỷ lệ pin"]);
     expect(lack.training).toContain("1 buổi chưa có ảnh");
-    expect(partsMissing({ ...filled, battery: [{ ...filled.battery[0]!, percent: 100 }], batteryPercent: 100 }, profile).battery).toEqual([]);
+    expect(partsMissing({ ...filled, battery: [{ ...filled.battery[0]!, percent: 100 }] }, profile).battery).toEqual([]);
     expect(report.confirmed).toBeNull();
     expect(parseReport({ confirmed: { by: "PM", at: "2026-11-30T03:00:00Z" } }, "2026-11", () => "x").confirmed).toEqual({ by: "PM", at: "2026-11-30T03:00:00Z" });
     expect(parseReport({ confirmed: { by: "PM" } }, "2026-11", () => "x").confirmed).toBeNull();
@@ -125,7 +127,7 @@ describe("báo cáo họp tháng", () => {
       planNext: [{ id: "n", area: "Cẩu tủ MDB", workers: 14, text: "", photos: ["m/plan.jpg", "m/site.jpg"] }],
       iwp: { needed: true, note: "", photos: ["m/plan.jpg", "m/site.jpg"] },
     };
-    report.battery[0] = { ...report.battery[0]!, electric: 2, battery: 10, percent: 95 }; report.batteryPercent = 97.5;
+    report.battery[0] = { ...report.battery[0]!, electric: 2, battery: 10, percent: 95 }; report.battery[1] = { ...report.battery[1]!, percent: 100 };
     const inspection = { checkDate: "2026-11-15", reporterName: "Nguyễn Gia Luân", items: [{ beforePhoto: "i/1.jpg", afterPhoto: null }] } as unknown as Inspection;
     const bytes = await buildMonthlyDeck({
       project: { code: "MEGA", name: "MEGA BMS", customerName: "Taikisha", pmName: "Minh", ...projectPeriod({ plannedStart: "2026-10-01", plannedEnd: "2027-04-30", actualStart: null, actualEnd: null }) },
@@ -134,7 +136,7 @@ describe("báo cáo họp tháng", () => {
       manpower: { chart, actual: { 1: 5, 2: 6 } },
       manpowerNext: { chart: { ...chart, month: "2027-01", holidays: [{ from: 1, to: 3, note: "TẾT" }] }, actual: {} },
       orgChart: img,
-      toolChecks: [check("2026-11-04", ["A1", "B2"])],
+      toolChecks: [check("2026-12-04", ["A1", "B2"])],
       // Phiếu ghi ngay trong tháng báo cáo cũng phải lên slide
       inspections: [inspection, { checkDate: "2026-12-14", reporterName: "Sếp", items: [{ problem: "Dây điện để dưới sàn", location: "Tầng 2", beforePhoto: "i/1.jpg", afterPhoto: null }] } as unknown as Inspection],
       images: new Map(["m/plan.jpg", "m/tr.jpg", "m/site.jpg", "i/1.jpg", "p/A1.jpg"].map((path) => [path, img])),
@@ -143,14 +145,50 @@ describe("báo cáo họp tháng", () => {
     });
     const zip = await JSZip.loadAsync(bytes);
     const slides = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name));
-    // bìa, I, II, III.1, III.2, IV, IV.1, IV.2 (2 tháng), IV.3, IV.4, IV.5, IV.6, IV.7, V + 1 công việc, V.2 + 2 bản vẽ, VI (2 ảnh)
-    expect(slides).toHaveLength(21);
+    // bìa, I, II, III.1, III.2, IV, IV.1, IV.2 (tháng sau chưa nhập nên không có), IV.3, IV.4, IV.5, IV.6, IV.7, V + 1 công việc, V.2 + 2 bản vẽ, VI (2 ảnh)
+    expect(slides).toHaveLength(20);
     const all = (await Promise.all(slides.map((name) => zip.file(name)!.async("string")))).join("\n");
     for (const text of ["TỔNG QUAN DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", "III.1. KẾ HOẠCH NHÂN SỰ THÁNG 12", "III.2. KẾ HOẠCH NHÂN SỰ THÁNG 01", "IV.5", "95%", "97.5% (Đạt)", "V.2. KẾ HOẠCH CÔNG VIỆC THÁNG 01 (TT)", "LẬP IWP THÁNG 12 &amp; 01", "Nguyễn Gia Luân", "TẾT", "Dây điện để dưới sàn", "bắt đầu từ: 10/2026 dự kiến đến 4/2027"]) expect(all).toContain(text);
     // Mẫu không có phần Tiến độ: chỉ có khi bật
     expect(all).not.toContain("TIẾN ĐỘ CÔNG VIỆC");
     expect(Object.keys(zip.files).some((name) => name.startsWith("ppt/charts/"))).toBe(true);
     expect(monthlyDeckFileName("2026-12", "MEGA", "x")).toBe("20261201 - MEGA - Báo cáo họp tháng Thiên Nhật Minh (T 12)");
+  });
+});
+
+describe("chỉ báo cáo đúng một tháng", () => {
+  const deckText = async (report: ReturnType<typeof emptyReport>, extra: Partial<Parameters<typeof buildMonthlyDeck>[0]> = {}) => {
+    const zip = await JSZip.loadAsync(await buildMonthlyDeck({ project: { code: "M", name: "M", customerName: "T", pmName: "", start: "", end: "" }, profile: emptyProfile(project), report, manpower: { chart, actual: {} }, orgChart: null, toolChecks: [], inspections: [], images: new Map([["tien-do.jpg", img]]), logos: { left: null, right: null }, today: "2026-12-03", ...extra }));
+    const names = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name));
+    return (await Promise.all(names.map((name) => zip.file(name)!.async("string")))).join("\n");
+  };
+  it("chưa nhập kế hoạch tháng sau, có số liệu tháng trước: file không nhắc tới hai tháng đó", async () => {
+    const text = await deckText({ ...emptyReport("2026-12", newId), plan: planFromManpower(chart, newId) }, { toolChecks: [check("2026-11-04", ["CU-THANG-11"])] });
+    for (const none of ["THÁNG 01", "&amp; 01", "tháng 01 ", "THÁNG 11", "áng 11/2026", "CU-THANG-11", "81%", "III.2", ">V.2."]) expect(text, none).not.toContain(none);
+    expect(text).toContain("LẬP IWP THÁNG 12");
+  });
+  it("tỷ lệ pin trên tiêu đề là số trung bình, xe nâng tháng sau chỉ có loại đã nhập", async () => {
+    const report = emptyReport("2026-12", newId);
+    report.battery = report.battery.map((row, index) => ({ ...row, percent: index ? 95 : 100 }));
+    report.equipment[0] = { ...report.equipment[0]!, count: 2, nextCount: 7 };
+    const text = await deckText(report);
+    expect(text).toContain("HÀNG THÁNG (95.71%)");
+    expect(text).toContain("hàng tháng 95.71%.");
+    expect(text).toContain("sử dụng trong tháng 01");
+    expect(text.match(/Danh sách sử dụng Giàn giáo nâng/g)).toHaveLength(1);
+  });
+  it("công việc chưa có bản vẽ dùng ảnh cùng khu vực ở tab Tiến độ", async () => {
+    const plan = planFromManpower(chart, newId), item = plan[0]!;
+    const report = { ...emptyReport("2026-12", newId), plan, progress: [{ id: "g", area: ` ${item.area.toUpperCase()} `, text: "", photos: ["tien-do.jpg"] }] };
+    expect(planPhotos(report, item)).toEqual(["tien-do.jpg"]);
+    expect(planPhotos(report, { ...item, photos: ["ban-ve.jpg"] })).toEqual(["ban-ve.jpg"]);
+    expect(planPhotos({ ...report, includeProgress: true }, item)).toEqual([]);
+    expect(partsMissing(report, null).plan).not.toContain("tháng 12: 1 công việc chưa có ảnh");
+    expect(await deckText(report)).toContain("<p:pic>");
+    expect(await deckText({ ...report, progress: [] })).not.toContain("<p:pic>");
+  });
+  it("giờ huấn luyện đúng dạng ô giờ", () => {
+    expect(["8:00", "8h30", "08:30", "8:05:00", "15:20:00 PM", "2:30 PM", "12:10 am", "sáng", ""].map(clockText)).toEqual(["08:00", "08:30", "08:30", "08:05", "15:20", "14:30", "00:10", "sáng", ""]);
   });
 });
 
@@ -167,9 +205,9 @@ describe("tự điền Tiến độ, Kế hoạch từ Manpower Chart", () => {
   let n = 0;
   const id = () => String(++n);
 
-  it("chưa có tháng trước thì Tiến độ lấy tháng báo cáo; dòng trống được thay", () => {
+  it("Tiến độ, Kế hoạch lấy của tháng báo cáo; dòng trống được thay", () => {
     const blank = { ...emptyReport("2026-12", id), progress: [{ id: "x", area: "", text: "", photos: [] }], plan: [] };
-    const out = fillFromManpower(blank, null, chart, id);
+    const out = fillFromManpower(blank, chart, id);
     expect(out.filled).toBe(true);
     expect(out.report.progress.map((item) => [item.area, item.text])).toEqual([["Tầng 1", "- Đã kéo dây"]]);
     expect(out.report.plan.map((item) => item.area)).toEqual(["Tầng 1"]);
@@ -177,6 +215,6 @@ describe("tự điền Tiến độ, Kế hoạch từ Manpower Chart", () => {
 
   it("mục đã nhập thì giữ nguyên", () => {
     const typed = { ...emptyReport("2026-12", id), progress: [{ id: "x", area: "Kho", text: "xong", photos: [] }], plan: [{ id: "y", area: "Kho", text: "", workers: 1, photos: [] }] };
-    expect(fillFromManpower(typed, null, chart, id)).toEqual({ report: typed, filled: false });
+    expect(fillFromManpower(typed, chart, id)).toEqual({ report: typed, filled: false });
   });
 });

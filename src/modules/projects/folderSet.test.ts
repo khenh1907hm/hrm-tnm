@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { align, applyCheck, applySet, applyTraining, cellsOf, checkCells, checkFrom, checkOf, choosePart, fromCells, linesOf, lockedLines, mapPhotos, moveTo, NO_FILE, parseManifest, pickCells, setFrom, trainingCells, trainingFrom, trainingOf, type SetData, type SetSection } from "./folderSet";
-import { buildContentWorkbook, cellPrint, changedCells, detectFile, readCheckFile, readSetFile, readTrainingFile } from "./folderSetFiles";
+import { align, applyCheck, applySet, applyTraining, cellsOf, checkCells, checkFrom, checkOf, choosePart, fromCells, inspectionCells, inspectionFrom, inspectionOf, linesOf, lockedLines, mapPhotos, moveTo, NO_FILE, parseManifest, pickCells, sameProject, setFrom, trainingCells, trainingFrom, trainingOf, type SetData, type SetSection } from "./folderSet";
+import { buildContentWorkbook, cellPrint, changedCells, detectFile, readCheckFile, readInspectionFile, readSetFile, readTrainingFile } from "./folderSetFiles";
 import { chartFromPrevious, type ManpowerChart } from "./manpowerChart";
+import { buildInspectionWorkbook } from "../inspections/export";
 import { buildManpowerWorkbook } from "./manpowerWorkbook";
 import { buildBatteryWorkbook, buildEquipmentWorkbook } from "./monthlyFolderWorkbooks";
 import { carryReport, emptyReport, newTraining, type MonthlyReport } from "./monthlyReport";
@@ -113,15 +114,53 @@ describe("bộ file dùng chung trong folder", () => {
     const typed = { ...web, battery: { ...web.battery, rows: web.battery.rows.map((row, index) => (index ? row : { ...row, percent: 95 })) } };
     const found = lines("battery", typed, web, web);
     expect(found).toMatchObject([{ by: "web", file: null, web: { text: "95%" } }]);
-    const total = async (value: ExcelJS.CellValue, rows: number[] = []) => (await read("battery", await change(await build.battery(), (wb) => { rows.forEach((item, index) => { wb.worksheets[0]!.getCell(8 + index, 6).value = item; }); wb.worksheets[0]!.getCell("F15").value = value; }))).battery!.percent;
-    expect(await total(1)).toBe(100);
-    expect(await total(1, [1, 1])).toBe(100);
-    expect(await total("95.34 >81% ==>Đạt")).toBe(95.34);
-    expect(await total({ formula: "E15/F15", result: 0.9534 })).toBe(95.34);
-    expect(await total({ formula: 'IF(E15=0,"",D15/E15)', result: 0.9 })).toBeNull();
-    expect(await total(6.7 / 7, [1, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95])).toBeNull();
-    await expect(total("một trăm")).rejects.toThrow("ô F15");
+    // Ô Tổng là trung bình web tự tính nên không đọc; ô của từng dòng thì đọc đủ kiểu gõ
+    const first = async (value: ExcelJS.CellValue) => (await read("battery", await change(await build.battery(), (wb) => { wb.worksheets[0]!.getCell("F8").value = value; wb.worksheets[0]!.getCell("F15").value = "một trăm"; }))).battery!.rows[0]!.percent;
+    expect(await first(1)).toBe(100);
+    expect(await first("95.34 >81% ==>Đạt")).toBe(95.34);
+    expect(await first({ formula: "E8/F8", result: 0.9534 })).toBe(95.34);
+    expect(await first({ formula: 'IF(E8=0,"",D8/E8)', result: 0.9 })).toBeNull();
+    await expect(first("một trăm")).rejects.toThrow("ô F8");
     await expect(change(await build.battery(), (wb) => { wb.worksheets[0]!.getCell("D8").value = "mười"; }).then((bytes) => read("battery", bytes))).rejects.toThrow('ô D8: "mười"');
+  });
+
+  it("xe nâng tháng sau: chưa nhập thì sheet tháng sau để trống, điền vào sheet đó thì web nhận", async () => {
+    const plainReport = { ...report, equipment: report.equipment.map((row) => ({ ...row, nextCount: null })) }, mine = setFrom(plainReport, chart);
+    const bytes = await buildEquipmentWorkbook(plainReport);
+    const same = await read("equipment", buffer(bytes));
+    expect(same.equipment!.map((row) => row.next)).toEqual([null, null, null]);
+    expect(lines("equipment", mine, same, mine)).toEqual([]);
+    const typed = await read("equipment", await change(bytes, (wb) => { for (let day = 0; day < 31; day += 1) wb.getWorksheet("T1-2027")!.getCell(5, day + 2).value = 9; }));
+    expect(lines("equipment", mine, typed, mine)).toMatchObject([{ what: "Xe nâng người (Scissorlift) · tháng sau", file: { text: "9" }, web: null, by: "file" }]);
+    // File của bản web cũ tự chép số tháng này sang tháng sau: không coi là số đã nhập
+    expect(lines("equipment", mine, { equipment: same.equipment!.map((row) => ({ ...row, next: row.count })) }, undefined)).toEqual([]);
+  });
+
+  it("phiếu Ban Giám đốc kiểm tra: đọc lại đúng file web xuất, nhận chỗ sửa, ảnh thêm", async () => {
+    const issue = { id: "i1", seq: 1, location: "Tầng 1", foundTime: "8:00", problem: "Dây điện dưới sàn\nchưa treo", countermeasure: "Treo lên", targetDate: "2026-12-20", beforePhoto: "a.jpg", beforeMarks: [], afterPhoto: "b.jpg", afterMarks: [], comment: "Đã treo", finishDate: "2026-12-18", fixedByName: "MR. THI", fixedAt: null };
+    const inspection = { id: "x", projectId: "p", number: "Q-1", checkDate: "2026-12-14", reporterId: "", reporterName: "MR. KIEN", attentionEmployeeId: null, attentionName: "MR. HAI", cc: "MR. AI", status: "open" as const, note: "", submittedAt: null, fixedAt: null, closedAt: null, createdAt: "", leftLogoId: null, showCertLogo: true, items: [issue, { ...issue, id: "i2", seq: 2, location: "Mái", beforePhoto: "c.jpg", afterPhoto: null, comment: "", finishDate: null, fixedByName: "" }] };
+    const burned = (path: string) => { const found = images.get(path)!; return { bytes: new Uint8Array(found.buffer), width: found.width, height: found.height }; };
+    const bytes = await buildInspectionWorkbook({ inspection, project: { code: "PR-1", name: "MURATA BIEN HOA" }, photos: { i1: { before: burned("a.jpg"), after: burned("b.jpg") }, i2: { before: burned("c.jpg") } }, leftLogo: burned("d.jpg") });
+    const mine = inspectionOf(inspection);
+    expect(mine.items.map((item) => [item.time, item.person])).toEqual([["08:00", "MR. THI"], ["08:00", ""]]);
+    const read1 = await readInspectionFile(buffer(bytes), token);
+    expect(read1).toEqual({ inspection: mine, project: "PR-1 MURATA BIEN HOA", notes: [] });
+    expect(inspectionFrom(inspectionCells(mine))).toEqual(mine);
+    const edited = await readInspectionFile(await change(bytes, (wb) => {
+      const ws = wb.worksheets[0]!;
+      ws.getCell("U4").value = new Date(Date.UTC(2026, 11, 15)); ws.getCell("B29").value = "Dây đã hỏng"; ws.getCell("Q49").value = "Đã xong"; ws.getCell("U51").value = "22/12/2026";
+      ws.addImage(wb.addImage({ buffer: image(88).buffer as ExcelJS.Buffer, extension: "png" }), { tl: { col: 17.2, row: 38.3 } as ExcelJS.Anchor, ext: { width: 200, height: 150 } });
+    }), token);
+    const found = linesOf(inspectionCells(mine), inspectionCells(edited.inspection), inspectionCells(mine));
+    expect(found.map((line) => [line.what, line.file?.text, line.by]).sort()).toEqual([["Lỗi 1 · vấn đề", "Dây đã hỏng", "file"], ["Lỗi 2 · ghi chú sau khi sửa", "Đã xong", "file"], ["Lỗi 2 · ngày hoàn thành", "22/12/2026", "file"], ["Lỗi 2 · ảnh sau khi sửa", "1 ảnh", "file"], ["Ngày kiểm tra", "15/12/2026", "file"]].sort());
+    // Mẫu trống không có lỗi nào
+    const blank = await readInspectionFile(buffer(await buildInspectionWorkbook({ inspection: { ...inspection, checkDate: "", reporterName: "", attentionName: "", cc: "", items: [{ ...issue, location: "", foundTime: "", problem: "", countermeasure: "", targetDate: null, comment: "", finishDate: null, fixedByName: "" }] }, project: { code: "", name: "" }, photos: {} })), token);
+    expect(blank.inspection).toEqual({ date: "", reporter: "", attention: "", cc: "", items: [] });
+  });
+
+  it("tên dự án ghi trong phiếu kiểm tra", () => {
+    const own = { code: "Pr2026-987", name: "MURATA BIEN HOA FACTORY" };
+    expect(["Murata Biên Hòa", "Pr2026-987", "", "FACTORY PROJECT", "Pr2026-144 AEON MỸ THO", "MEGA FACTORY PROJECT"].map((text) => sameProject(text, own))).toEqual([true, true, true, true, false, false]);
   });
 
   it("kế hoạch: thêm ảnh, bỏ ảnh, sửa chữ trong file đều nhận ra; ảnh cũ giữ đường dẫn", async () => {
@@ -144,7 +183,7 @@ describe("bộ file dùng chung trong folder", () => {
 
   it("chọn tháng sau khi folder còn là bộ tháng trước: không báo khác nhầm, chỗ sửa trong file vẫn dùng được", () => {
     const chart1 = chartFromPrevious("2027-01", { ...chart, holidays: [] }, "2027-01-02");
-    const web1 = setFrom(carryReport("2027-01", report, { previous: chart, current: null, next: null, carried: chart1 }, id), chart1);
+    const web1 = setFrom(carryReport("2027-01", report, { current: null, next: null, carried: chart1 }, id), chart1);
     const old = moveTo(web, web, "2026-12", "2027-01");
     expect(old.progress).toBeUndefined();
     for (const section of ["people", "equipment", "plan"] as const) expect(lines(section, web1, old, old, false)).toEqual([]);

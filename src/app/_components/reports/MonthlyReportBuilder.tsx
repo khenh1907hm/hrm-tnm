@@ -4,7 +4,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, FileSpreadsheet, 
 import { addMonths } from "../../../lib/dates";
 import { monthDays, type ManpowerChart } from "../../../modules/projects/manpowerChart";
 import {
-  BATTERY_TARGET, EQUIPMENT_LABEL, MAX_IWP_PHOTOS, MAX_PHOTOS, MAX_TRAINING_PHOTOS, attendeeCount, newTraining, subjectOf, overallRatio, equipmentOn, percentText, progressFromManpower, progressSource, monthNo, planFromManpower, projectPeriod, planMissing, iwpMissing,
+  BATTERY_TARGET, EQUIPMENT_LABEL, MAX_IWP_PHOTOS, MAX_PHOTOS, MAX_TRAINING_PHOTOS, attendeeCount, newTraining, subjectOf, overallRatio, equipmentOn, percentText, progressFromManpower, planFromManpower, planPhotos, planShown, projectPeriod, planMissing, iwpMissing,
   type EquipmentKind, type EquipmentRow, type InputPart, type PlanItem, type Training,
 } from "../../../modules/projects/monthlyReport";
 import { SkeletonTable } from "../Skeleton";
@@ -17,19 +17,20 @@ import type { EmployeeSource } from "../projects/projectShared";
 
 const whole = (value: string) => { const n = Math.floor(Number(value)); return Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; };
 
-/** Ảnh của một mục: xem nhỏ, thêm (tối đa MAX_PHOTOS), xóa. */
-function Photos(props: { paths: readonly string[]; urls: Record<string, string>; canEdit: boolean; max?: number; upload: (files: File[]) => Promise<string[]>; onChange: (paths: string[]) => void; label: string }) {
+/** Ảnh của một mục: xem nhỏ, thêm (tối đa MAX_PHOTOS), xóa. caption: ô ghi chú riêng dưới từng ảnh, xếp 2 cột. */
+function Photos(props: { paths: readonly string[]; urls: Record<string, string>; canEdit: boolean; max?: number; upload: (files: File[]) => Promise<string[]>; onChange: (paths: string[]) => void; label: string; caption?: (path: string, index: number) => React.ReactNode }) {
   const max = props.max ?? MAX_PHOTOS;
   const [busy, setBusy] = useState(false);
   return (
-    <div className="mr-photos">
-      {props.paths.map((path) => (
-        <figure key={path} className="mr-photo">
+    <div className={props.caption ? "mr-photos mr-cards" : "mr-photos"}>
+      {props.paths.map((path, index) => (<div key={path} className="mr-card">
+        <figure className="mr-photo">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {props.urls[path] ? <img src={props.urls[path]} alt={props.label} /> : <span className="muted">Đang tải…</span>}
           {props.canEdit && <button type="button" aria-label={`Bỏ ảnh của ${props.label}`} onClick={() => props.onChange(props.paths.filter((item) => item !== path))}><X size={13} aria-hidden="true" /></button>}
         </figure>
-      ))}
+        {props.caption?.(path, index)}
+      </div>))}
       {props.canEdit && props.paths.length < max && (
         <label className="mr-photo mr-add" aria-disabled={busy}>
           <ImagePlus size={18} aria-hidden="true" /><span>{busy ? "Đang tải…" : "Thêm ảnh"}</span>
@@ -58,7 +59,7 @@ function EquipmentGrid(props: { month: string; rows: EquipmentRow[]; canEdit: bo
   return (
     <div className="mp-scroll mr-scroll">
       <table className="mp-grid mr-eq">
-        <thead><tr><th className="mr-eq-name">Thiết bị</th><th>Số lượng</th>{days.map((day) => <th key={day.day} className={`mp-day${day.sunday ? " is-sunday" : ""}`}>{day.day}{day.sunday && <small>CN</small>}</th>)}<th title="Số lượng dự kiến mỗi ngày của tháng sau; để trống thì như tháng này">Tháng sau</th><th>Ghi chú</th><th /></tr></thead>
+        <thead><tr><th className="mr-eq-name">Thiết bị</th><th>Số lượng</th>{days.map((day) => <th key={day.day} className={`mp-day${day.sunday ? " is-sunday" : ""}`}>{day.day}{day.sunday && <small>CN</small>}</th>)}<th title="Số lượng dự kiến mỗi ngày của tháng sau; để trống nếu chưa có kế hoạch">Tháng sau</th><th>Ghi chú</th><th /></tr></thead>
         <tbody>
           {props.rows.map((row) => (
             <tr key={row.id}>
@@ -75,7 +76,7 @@ function EquipmentGrid(props: { month: string; rows: EquipmentRow[]; canEdit: bo
                   <input type="number" min={0} aria-label={`${row.label} ngày ${day.day}`} value={value || ""} readOnly={!props.canEdit} onChange={(event) => setDay(row, day.day, whole(event.target.value))} />
                 </td>;
               })}
-              <td className="mp-day"><input type="number" min={0} aria-label={`Số ${row.label} dự kiến tháng sau`} value={row.nextCount ?? ""} placeholder={String(row.count)} readOnly={!props.canEdit} onChange={(event) => set(row.id, { nextCount: event.target.value === "" ? null : whole(event.target.value) })} /></td>
+              <td className="mp-day"><input type="number" min={0} aria-label={`Số ${row.label} dự kiến tháng sau`} value={row.nextCount ?? ""} readOnly={!props.canEdit} onChange={(event) => set(row.id, { nextCount: event.target.value === "" ? null : whole(event.target.value) })} /></td>
               <td><input className="mr-remark" aria-label="Ghi chú" value={row.remark} maxLength={200} readOnly={!props.canEdit} onChange={(event) => set(row.id, { remark: event.target.value })} /></td>
               <td>{props.canEdit && <span className="mp-actions"><button type="button" aria-label={`Xóa ${row.label}`} onClick={() => props.onChange(props.rows.filter((item) => item.id !== row.id))}><Trash2 size={14} aria-hidden="true" /></button></span>}</td>
             </tr>
@@ -129,7 +130,7 @@ export function MonthlyPicker(props: { m: MonthlyState; showSave: boolean; /** T
       {(m.isDirty || m.autoFilled) && <span className="pill warn">{m.isDirty ? "Chưa lưu" : m.carriedFrom ? `Lấy lại từ tháng ${label(m.carriedFrom)}, chưa lưu` : "Tự điền từ Manpower Chart, chưa lưu"}</span>}
       {m.ready && !m.canEdit && <span className="pill">Chỉ xem</span>}
       {props.showSave && m.canEdit && <button type="button" className="button primary" disabled={(!m.isDirty && !m.autoFilled) || Boolean(m.busy)} onClick={() => void m.save()}><Save size={15} aria-hidden="true" /> {m.busy === "save" ? "Đang lưu…" : "Lưu"}</button>}
-      <small className="muted mr-picker-note">Tab xanh: đã đủ dữ liệu cho tháng {m.mNo}; tab vàng: đã có nhưng còn thiếu (vẫn xuất được). File gồm kế hoạch tháng {m.mNo} và {m.nNo}; đo thiết bị, huấn luyện, BGĐ kiểm tra lấy tháng {m.pNo}.</small>
+      <small className="muted mr-picker-note">Tab xanh: đã đủ dữ liệu cho tháng {m.mNo}; tab vàng: đã có nhưng còn thiếu (vẫn xuất được). File là báo cáo tháng {m.mNo}; chỉ phần kế hoạch có thêm tháng {m.nNo}, khi bạn đã nhập.</small>
     </div>
   );
 }
@@ -142,7 +143,7 @@ function StartPanel(props: { m: MonthlyState }) {
       {m.canEdit ? <div className="button-row">
         <button type="button" className="button primary" onClick={() => m.start()}><Plus size={15} aria-hidden="true" /> Lập báo cáo mới</button>
       </div> : <p className="muted">Người phụ trách dự án, chỉ huy trưởng hoặc Admin lập báo cáo.</p>}
-      {m.canEdit && <small className="muted">Kế hoạch tháng {m.mNo} và tiến độ tháng {m.pNo} được điền sẵn từ Manpower Chart (nếu có). Từ tháng sau, dữ liệu của tháng này được lấy lại; chỉ sửa chỗ thay đổi.</small>}
+      {m.canEdit && <small className="muted">Kế hoạch và tiến độ tháng {m.mNo} được điền sẵn từ Manpower Chart (nếu có). Từ tháng sau, dữ liệu của tháng này được lấy lại; chỉ sửa chỗ thay đổi.</small>}
     </div></section>
   );
 }
@@ -150,7 +151,7 @@ function StartPanel(props: { m: MonthlyState }) {
 /** Một tab nhập của báo cáo tháng. */
 export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees: EmployeeSource }) {
   const { m, part } = props;
-  const { ready, profile, report, canEdit, urls, upload, edit, editProfile, mNo, pNo, P, month } = m;
+  const { ready, profile, report, canEdit, urls, upload, edit, editProfile, mNo, month } = m;
   if (!ready || !profile) return <section className="panel pj-section"><SkeletonTable rows={5} /></section>;
 
   const period = m.project ? projectPeriod(m.project) : { start: "", end: "" };
@@ -176,7 +177,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
   if (!report) return <StartPanel m={m} />;
 
   if (part === "equipment") return (
-    <Panel title={`IV.1–2 Xe nâng, giàn giáo tháng ${mNo} và ${m.nNo}`} hint={`Số lượng mặc định cả tháng; sửa riêng ngày nào thì ô đó tô đậm. Cột Tháng sau là số dự kiến tháng ${m.nNo}.`}>
+    <Panel title={`IV.1–2 Xe nâng, giàn giáo tháng ${mNo}`} hint={`Số lượng mặc định cả tháng; sửa riêng ngày nào thì ô đó tô đậm. Cột Tháng sau là số dự kiến tháng ${m.nNo}; để trống thì file không có bảng tháng ${m.nNo}.`}>
       <EquipmentGrid month={month} rows={report.equipment} canEdit={canEdit} onChange={(equipment) => edit({ equipment })} />
       {canEdit && <div className="button-row"><button type="button" className="button" onClick={() => edit({ equipment: [...report.equipment, { id: uid(), kind: "other", label: "", count: 0, days: {}, remark: "", nextCount: null }] })}><Plus size={15} aria-hidden="true" /> Thêm thiết bị</button></div>}
       <label className="field"><span>Kết quả thực hiện (để trống: tự viết theo bảng)</span><textarea rows={2} value={report.notes.equipment} readOnly={!canEdit} onChange={(event) => edit({ notes: { ...report.notes, equipment: event.target.value } })} /></label>
@@ -187,7 +188,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
     const ratio = overallRatio(report);
     const typed = (value: string) => (value === "" ? null : Math.min(100, Math.max(0, Number(value))));
     return (
-      <Panel title={`IV.5 Thiết bị cầm tay dùng pin${ratio === null ? "" : ` · ${percentText(ratio)}`}`} hint={`Mục tiêu tỷ lệ máy pin ≥ ${BATTERY_TARGET}%. Tỷ lệ từng thiết bị và tỷ lệ Tổng là số bạn nhập, web không tự tính.`}>
+      <Panel title={`IV.5 Thiết bị cầm tay dùng pin${ratio === null ? "" : ` · ${percentText(ratio)}`}`} hint={`Mục tiêu tỷ lệ máy pin ≥ ${BATTERY_TARGET}%. Bạn nhập tỷ lệ từng thiết bị; ô Tổng là trung bình các ô đã nhập.`}>
         <div className="mp-scroll"><table className="mr-table">
           <thead><tr><th>STT</th><th>Tên thiết bị</th><th>Cầm tay điện</th><th>Cầm tay pin</th><th>Tổng</th><th>Tỷ lệ pin (%)</th><th /></tr></thead>
           <tbody>
@@ -204,7 +205,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
               </tr>;
             })}
           </tbody>
-          <tfoot><tr><td colSpan={5}>Tổng</td><td><input type="number" min={0} max={100} step="any" inputMode="decimal" aria-label="Tỷ lệ pin chung (%)" value={report.batteryPercent ?? ""} placeholder="Nhập %" readOnly={!canEdit} onChange={(event) => edit({ batteryPercent: typed(event.target.value) })} /></td><td>{ratio !== null && <span className={`pill ${ratio >= BATTERY_TARGET ? "ok" : "bad"}`}>{ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}</span>}</td></tr></tfoot>
+          <tfoot><tr><td colSpan={5}>Tổng</td><td aria-label="Tỷ lệ pin trung bình" style={{ textAlign: "center" }}><b>{percentText(ratio)}</b></td><td>{ratio !== null && <span className={`pill ${ratio >= BATTERY_TARGET ? "ok" : "bad"}`}>{ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}</span>}</td></tr></tfoot>
         </table></div>
         {canEdit && <div className="button-row"><button type="button" className="button" onClick={() => edit({ battery: [...report.battery, { id: uid(), name: "", electric: 0, battery: 0, percent: null }] })}><Plus size={15} aria-hidden="true" /> Thêm thiết bị</button></div>}
       </Panel>
@@ -212,18 +213,18 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
   }
 
   if (part === "training") return (
-    <Panel title={`IV.6 Huấn luyện tháng ${pNo}`} hint="Mỗi buổi thành một trang PowerPoint và một file Báo cáo huấn luyện BC-04-F07 (Excel). Ảnh 1–2 thuộc đề mục 1, 3–4 đề mục 2, 5–8 đề mục 3.">
+    <Panel title={`IV.6 Huấn luyện tháng ${mNo}`} hint="Mỗi buổi thành một trang PowerPoint và một file Báo cáo huấn luyện BC-04-F07 (Excel). Ảnh 1–2 thuộc đề mục 1, 3–4 đề mục 2, 5–8 đề mục 3.">
       {report.trainings.map((item) => <TrainingItem key={item.id} m={m} item={item} employees={props.employees} onChange={(patch) => edit({ trainings: report.trainings.map((row) => (row.id === item.id ? { ...row, ...patch } : row)) })} onRemove={() => edit({ trainings: report.trainings.filter((row) => row.id !== item.id) })} />)}
-      {!report.trainings.length && <p className="muted">Chưa có buổi huấn luyện nào trong tháng {pNo}.</p>}
-      {canEdit && <div className="button-row"><button type="button" className="button" onClick={() => edit({ trainings: [...report.trainings, newTraining(uid(), `${P}-01`)] })}><Plus size={15} aria-hidden="true" /> Thêm buổi huấn luyện</button></div>}
+      {!report.trainings.length && <p className="muted">Chưa có buổi huấn luyện nào trong tháng {mNo}.</p>}
+      {canEdit && <div className="button-row"><button type="button" className="button" onClick={() => edit({ trainings: [...report.trainings, newTraining(uid(), `${month}-01`)] })}><Plus size={15} aria-hidden="true" /> Thêm buổi huấn luyện</button></div>}
     </Panel>
   );
 
-  const source = progressSource(ready.manpowerPrev, ready.manpower);
+  const source = ready.manpower;
   if (part === "progress") return (
-    <Panel title={`VII. Tiến độ công việc tháng ${pNo} (tùy chọn)`} hint={`Tự lấy từ Manpower Chart tháng ${pNo}; tháng đó chưa lập thì lấy tháng ${mNo}. Mỗi khu vực một trang trong file, kèm ảnh thực tế.`}>
-      <label className="mr-check"><input type="checkbox" checked={report.includeProgress} disabled={!canEdit} onChange={(event) => edit({ includeProgress: event.target.checked })} /> Đưa phần Tiến độ vào cuối file PowerPoint (mẫu báo cáo 2 tháng không có phần này)</label>
-      {canEdit && source?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={async () => { if (!report.progress.length || await confirmDialog("Thay danh sách tiến độ bằng dữ liệu Manpower Chart?")) edit({ progress: progressFromManpower(source, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy lại từ Manpower Chart tháng {monthNo(source.month)}</button></div> : null}
+    <Panel title={`VII. Tiến độ công việc tháng ${mNo} (tùy chọn)`} hint={`Tự lấy từ Manpower Chart tháng ${mNo}. Khi chưa tích ô dưới đây, ảnh của khu vực nào sẽ vào trang V.1 của khu vực đó, nếu ở tab Kế hoạch chưa có bản vẽ.`}>
+      <label className="mr-check"><input type="checkbox" checked={report.includeProgress} disabled={!canEdit} onChange={(event) => edit({ includeProgress: event.target.checked })} /> Thêm phần Tiến độ thành trang riêng ở cuối file PowerPoint</label>
+      {canEdit && source?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={async () => { if (!report.progress.length || await confirmDialog("Thay danh sách tiến độ bằng dữ liệu Manpower Chart?")) edit({ progress: progressFromManpower(source, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy lại từ Manpower Chart tháng {mNo}</button></div> : null}
       {report.progress.map((item) => {
         const set = (patch: Partial<typeof item>) => edit({ progress: report.progress.map((row) => (row.id === item.id ? { ...row, ...patch } : row)) });
         return <div key={item.id} className="mrb-item">
@@ -241,9 +242,9 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
 
   return (
     <>
-      <PlanPanel m={m} title={`V.1 Kế hoạch thi công tháng ${mNo}`} month={mNo} items={report.plan} chart={ready.manpower} onChange={(plan) => edit({ plan })} />
+      <PlanPanel m={m} title={`V.1 Kế hoạch thi công tháng ${mNo}`} month={mNo} items={report.plan} borrowed={(item) => planPhotos(report, item)} chart={ready.manpower} onChange={(plan) => edit({ plan })} />
       <PlanPanel m={m} title={`V.2 Kế hoạch thi công tháng ${m.nNo}`} month={m.nNo} items={report.planNext} chart={ready.manpowerNext} onChange={(planNext) => edit({ planNext })} />
-      <Panel title={`VI. IWP tháng ${mNo} & ${m.nNo}`} hint="Mỗi ảnh (mặt bằng vị trí làm việc, chi tiết biện pháp) một trang trong file.">
+      <Panel title={`VI. IWP tháng ${mNo}`} hint="Mỗi ảnh (mặt bằng vị trí làm việc, chi tiết biện pháp) một trang trong file.">
         <label className="mr-check"><input type="checkbox" checked={report.iwp.needed} disabled={!canEdit} onChange={(event) => edit({ iwp: { ...report.iwp, needed: event.target.checked } })} /> Có lập biện pháp IWP</label>
         <label className="field"><span>Nội dung (để trống: câu mẫu)</span><textarea rows={2} value={report.iwp.note} readOnly={!canEdit} onChange={(event) => edit({ iwp: { ...report.iwp, note: event.target.value } })} /></label>
         <Photos label="IWP" max={MAX_IWP_PHOTOS} paths={report.iwp.photos} urls={urls} canEdit={canEdit} upload={upload} onChange={(photos) => edit({ iwp: { ...report.iwp, photos } })} />
@@ -253,7 +254,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
 }
 
 /** V. Kế hoạch thi công của một tháng: mỗi bản vẽ một trang trong file. */
-function PlanPanel(props: { m: MonthlyState; title: string; month: number; items: PlanItem[]; chart: ManpowerChart | null; onChange: (items: PlanItem[]) => void }) {
+function PlanPanel(props: { m: MonthlyState; title: string; month: number; items: PlanItem[]; /** Ảnh sẽ dùng khi công việc chưa có bản vẽ. */ borrowed?: (item: PlanItem) => string[]; chart: ManpowerChart | null; onChange: (items: PlanItem[]) => void }) {
   const { m, items, chart, onChange } = props;
   const { canEdit, urls, upload } = m;
   return (
@@ -270,6 +271,7 @@ function PlanPanel(props: { m: MonthlyState; title: string; month: number; items
           </div>
           <label className="field"><span>Việc sẽ làm (mỗi dòng một việc)</span><textarea rows={3} value={item.text} readOnly={!canEdit} onChange={(event) => set({ text: event.target.value })} /></label>
           <Photos label={`Bản vẽ ${item.area}`} paths={item.photos} urls={urls} canEdit={canEdit} upload={upload} onChange={(photos) => set({ photos })} />
+          {!item.photos.length && Boolean(props.borrowed?.(item).length) && <small className="muted">Chưa có bản vẽ: file dùng {props.borrowed!(item).length} ảnh của khu vực này ở tab Tiến độ.</small>}
         </div>;
       })}
       {!items.length && <p className="muted">Chưa có kế hoạch tháng {props.month}.</p>}
@@ -306,10 +308,8 @@ function TrainingItem(props: { m: MonthlyState; item: Training; employees: Emplo
       <div className="mrb-grid">
         {[0, 1, 2].map((index) => <label key={index} className="field"><span>Đề mục {index + 1}</span><input value={item.subjects[index] ?? ""} maxLength={200} readOnly={!canEdit} onChange={(event) => onChange({ subjects: [0, 1, 2].map((at) => (at === index ? event.target.value : item.subjects[at] ?? "")) })} /></label>)}
       </div>
-      <Photos label={`Huấn luyện ${item.topic}`} max={MAX_TRAINING_PHOTOS} paths={item.photos} urls={urls} canEdit={canEdit} upload={upload} onChange={(photos) => onChange({ photos, captions: Object.fromEntries(Object.entries(item.captions).filter(([path]) => photos.includes(path))) })} />
-      {item.photos.length > 0 && <div className="mrb-grid">
-        {item.photos.map((path, index) => <label key={path} className="field"><span>Chú giải ảnh {index + 1} (đề mục {subjectOf(index) + 1})</span><input value={item.captions[path] ?? ""} maxLength={300} readOnly={!canEdit} onChange={(event) => onChange({ captions: { ...item.captions, [path]: event.target.value } })} /></label>)}
-      </div>}
+      <Photos label={`Huấn luyện ${item.topic}`} max={MAX_TRAINING_PHOTOS} paths={item.photos} urls={urls} canEdit={canEdit} upload={upload} onChange={(photos) => onChange({ photos, captions: Object.fromEntries(Object.entries(item.captions).filter(([path]) => photos.includes(path))) })}
+        caption={(path, index) => <label className="field"><span>Chú giải ảnh {index + 1} (đề mục {subjectOf(index) + 1})</span><input value={item.captions[path] ?? ""} maxLength={300} readOnly={!canEdit} onChange={(event) => onChange({ captions: { ...item.captions, [path]: event.target.value } })} /></label>} />
       <details className="mr-people">
         <summary>Danh sách người được huấn luyện ({attendeeCount(item)})</summary>
         {item.people.length > 0 && <div className="mp-scroll"><table className="mr-table">
@@ -339,23 +339,23 @@ const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { timeZone: 
 /** Tab cuối: tổng hợp các mục (đủ / thiếu, bấm để mở tab), câu kết luận, xác nhận và xuất PowerPoint. */
 export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go: (part: Part) => void }) {
   const { m, go } = props;
-  const { ready, profile, report, done, canEdit, mNo, pNo, busy } = m;
+  const { ready, profile, report, done, canEdit, mNo, busy } = m;
   if (!ready || !profile || !done) return <section className="panel pj-section"><SkeletonTable rows={6} /></section>;
   const ratio = report ? overallRatio(report) : null;
   const rows: { section: string; part: Part | null; ok: boolean; detail: string; lack?: string[] }[] = [
     { section: "I. Tổng quan dự án", part: "profile", ok: done.profile, detail: done.profile ? `${profile.scope.length} mục phạm vi${profile.sitePlan ? ", có ảnh mặt bằng" : ", chưa có ảnh mặt bằng"}` : "Chưa khai phạm vi công việc", lack: m.missing.profile },
     { section: "II. Sơ đồ tổ chức", part: null, ok: Boolean(ready.orgChart), detail: ready.orgChart ? "Lấy từ dự án (kèm chữ ký, mộc)" : "Chưa lưu: mục Sơ đồ & thành viên của dự án" },
     { section: `III.1 Manpower Chart tháng ${mNo}`, part: "manpower", ok: done.manpower, detail: ready.manpower?.areas.length ? `${ready.manpower.areas.length} khu vực` : "Chưa lập", lack: m.missing.manpower },
-    { section: `III.2 Manpower Chart tháng ${m.nNo}`, part: "manpower", ok: Boolean(ready.manpowerNext?.areas.length), detail: ready.manpowerNext?.areas.length ? `${ready.manpowerNext.areas.length} khu vực` : `Chưa lập (chọn tháng ${m.nNo} ở tab Manpower Chart)` },
-    { section: `IV.1–2 Xe nâng, giàn giáo tháng ${mNo}–${m.nNo}`, part: "equipment", ok: done.equipment, detail: report ? report.equipment.filter((row) => row.count > 0 || Object.keys(row.days).length).map((row) => `${row.label} ${row.count}`).join(", ") || "Chưa nhập số lượng" : "Chưa lập báo cáo" },
-    { section: `IV.3–4 Đo thiết bị điện tháng ${pNo}–${m.mNo}`, part: "tools", ok: done.tools, detail: m.prevChecks.length ? `${m.prevChecks.length} lần đo, ${m.prevChecks.reduce((sum, check) => sum + check.rows.length, 0)} thiết bị${m.freshTools.length ? ` · ${m.freshTools.length} thiết bị mới` : ""}` : "Chưa có Báo cáo thiết bị", lack: m.missing.tools },
+    { section: `III.2 Manpower Chart tháng ${m.nNo}`, part: "manpower", ok: Boolean(ready.manpowerNext?.areas.length), detail: ready.manpowerNext?.areas.length ? `${ready.manpowerNext.areas.length} khu vực` : `Chưa lập nên file không có trang này (chọn tháng ${m.nNo} ở tab Manpower Chart để lập)` },
+    { section: `IV.1–2 Xe nâng, giàn giáo tháng ${mNo}`, part: "equipment", ok: done.equipment, detail: report ? report.equipment.filter((row) => row.count > 0 || Object.keys(row.days).length).map((row) => `${row.label} ${row.count}`).join(", ") || "Chưa nhập số lượng" : "Chưa lập báo cáo" },
+    { section: `IV.3–4 Đo thiết bị điện tháng ${mNo}`, part: "tools", ok: done.tools, detail: m.monthChecks.length ? `${m.monthChecks.length} lần đo, ${m.monthChecks.reduce((sum, check) => sum + check.rows.length, 0)} thiết bị${m.freshTools.length ? ` · ${m.freshTools.length} thiết bị mới` : ""}` : "Chưa có Báo cáo thiết bị", lack: m.missing.tools },
     { section: "IV.5 Thiết bị cầm tay dùng pin", part: "battery", ok: done.battery, detail: ratio === null ? "Chưa nhập" : `${percentText(ratio)} · ${ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}`, lack: m.missing.battery },
-    { section: `IV.6 Huấn luyện tháng ${pNo}`, part: "training", ok: done.training, detail: report?.trainings.length ? `${report.trainings.length} buổi` : "Chưa có buổi nào", lack: m.missing.training },
-    { section: `IV.7 Ban Giám đốc kiểm tra tháng ${pNo}–${m.mNo}`, part: "site", ok: done.site, detail: ready.inspections.length ? ready.inspections.map((item) => `${item.checkDate.slice(8, 10)}/${item.checkDate.slice(5, 7)} ${item.reporterName}`).join(" · ") : "Chưa có báo cáo công trình đã gửi" },
-    { section: `V.1 Kế hoạch tháng ${mNo}`, part: "plan", ok: done.plan, detail: report?.plan.length ? `${report.plan.length} công việc` : "Chưa có", lack: planMissing(report?.plan ?? []) },
-    { section: `V.2 Kế hoạch tháng ${m.nNo}`, part: "plan", ok: Boolean(report?.planNext.some((item) => item.text.trim() || item.area.trim())), detail: report?.planNext.length ? `${report.planNext.length} công việc` : "Chưa có", lack: planMissing(report?.planNext ?? []) },
-    { section: `VI. IWP tháng ${mNo}–${m.nNo}`, part: "plan", ok: Boolean(report && (!report.iwp.needed || report.iwp.photos.length || report.iwp.note.trim())), detail: report?.iwp.needed || report?.iwp.photos.length ? `Có lập IWP, ${report.iwp.photos.length} ảnh` : "Không lập IWP", lack: report ? iwpMissing(report.iwp) : [] },
-    ...(report?.includeProgress ? [{ section: `VII. Tiến độ tháng ${pNo}`, part: "progress" as const, ok: done.progress, detail: report.progress.length ? `${report.progress.length} khu vực, ${report.progress.reduce((sum, item) => sum + item.photos.length, 0)} ảnh` : "Chưa có", lack: m.missing.progress }] : []),
+    { section: `IV.6 Huấn luyện tháng ${mNo}`, part: "training", ok: done.training, detail: report?.trainings.length ? `${report.trainings.length} buổi` : "Chưa có buổi nào", lack: m.missing.training },
+    { section: `IV.7 Ban Giám đốc kiểm tra tháng ${mNo}`, part: "site", ok: done.site, detail: m.shownInspections.length ? m.shownInspections.map((item) => `${item.checkDate.slice(8, 10)}/${item.checkDate.slice(5, 7)} ${item.reporterName}, ${item.items.length} lỗi`).join(" · ") : "Chưa có báo cáo công trình", lack: m.missing.site },
+    { section: `V.1 Kế hoạch tháng ${mNo}`, part: "plan", ok: done.plan, detail: report?.plan.length ? `${report.plan.length} công việc` : "Chưa có", lack: report ? planMissing(planShown(report)) : [] },
+    { section: `V.2 Kế hoạch tháng ${m.nNo}`, part: "plan", ok: Boolean(report?.planNext.some((item) => item.text.trim() || item.area.trim())), detail: report?.planNext.length ? `${report.planNext.length} công việc` : "Chưa có nên file không có trang này", lack: planMissing(report?.planNext ?? []) },
+    { section: `VI. IWP tháng ${mNo}`, part: "plan", ok: Boolean(report && (!report.iwp.needed || report.iwp.photos.length || report.iwp.note.trim())), detail: report?.iwp.needed || report?.iwp.photos.length ? `Có lập IWP, ${report.iwp.photos.length} ảnh` : "Không lập IWP", lack: report ? iwpMissing(report.iwp) : [] },
+    ...(report?.includeProgress ? [{ section: `VII. Tiến độ tháng ${mNo}`, part: "progress" as const, ok: done.progress, detail: report.progress.length ? `${report.progress.length} khu vực, ${report.progress.reduce((sum, item) => sum + item.photos.length, 0)} ảnh` : "Chưa có", lack: m.missing.progress }] : []),
   ];
   const missing = rows.filter((row) => !row.ok), partial = rows.filter((row) => row.ok && row.lack?.length);
   const confirm = async () => {

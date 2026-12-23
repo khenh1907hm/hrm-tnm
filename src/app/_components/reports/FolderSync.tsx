@@ -2,15 +2,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { FolderSync as SyncIcon } from "lucide-react";
 import {
-  FILE_SECTIONS, MANIFEST, NO_FILE, SECTION_LABEL, SET_FILES, align, cellsOf, checkCells, choosePart, checkFrom, checkOf, fromCells, linesOf, lockedLines, mapPhotos, moveTo, parseManifest, peopleOf, pickCells, trainingCells,
-  trainingFrom, trainingOf, type Cell, type KnownPhoto, type Manifest, type SetCheck, type SetData, type SetEntry, type SetKind, type SetSection, type SetTraining, type Side, type SyncLine,
+  FILE_SECTIONS, MANIFEST, NO_FILE, SECTION_LABEL, SET_FILES, align, cellsOf, checkCells, choosePart, checkFrom, checkOf, fromCells, inspectionCells, inspectionFrom, inspectionOf, linesOf, lockedLines, mapPhotos, moveTo, parseManifest, peopleOf, pickCells, sameProject, trainingCells,
+  trainingFrom, trainingOf, type Cell, type KnownPhoto, type Manifest, type SetCheck, type SetData, type SetEntry, type SetInspection, type SetKind, type SetSection, type SetTraining, type Side, type SyncLine,
 } from "../../../modules/projects/folderSet";
 import type { ImportedPhoto, LoadedImage } from "../../../modules/projects/toolCheck";
 import type { Notify } from "../Toast";
 import * as folder from "./folderAccess";
 import { monthLabel, type MonthlyState, type SetTake } from "./useMonthlyReport";
 
-type Target = { type: "set"; section: SetSection } | { type: "check"; date: string } | { type: "training"; id?: string | undefined };
+type Target = { type: "set"; section: SetSection } | { type: "check"; date: string } | { type: "training"; id?: string | undefined } | { type: "inspection" };
 /** Một phần của một file có chỗ khác với web. */
 type Group = { id: string; name: string; label: string; lines: SyncLine[]; web: Cell[]; file: Cell[]; target: Target;
   /** File tự đặt tên, lần đầu đọc: mục web có mà file không có thì mặc định giữ của web. */
@@ -20,7 +20,7 @@ type Issue = { name: string; text: string };
 /** Một file Excel web nhận ra. own: file web tạo và ghi lại; còn lại chỉ đọc. used = null: chưa chọn. */
 type Known = { name: string; label: string; own: boolean; used: boolean | null; text: string };
 /** Phần có từ hai file trở lên. */
-type Part = { key: string; label: string; files: { name: string; own: boolean }[]; use: string | null };
+type Part = { key: string; label: string; files: { name: string; own: boolean; info?: string }[]; use: string | null };
 /** from: tháng của bộ file đang có trong folder ("" = chưa có). edited: ô đã sửa theo từng file. */
 export type SyncScan = { month: string; from: string; groups: Group[]; issues: Issue[]; notes: string[]; edited: Record<string, string>; others: string[]; images: Map<string, ImportedPhoto>;
   known: Known[]; parts: Part[];
@@ -31,12 +31,15 @@ export type SyncScan = { month: string; from: string; groups: Group[]; issues: I
   /** File của bộ mà web không còn bản nhớ, không biết đã sửa tay chưa: cất bản đang có rồi mới ghi bản mới. */
   backup: string[];
   /** File trong "File cu" được đọc ở lần này. */
-  archived: string[]; choices: Record<string, string>; read: Record<string, SetEntry>; chosen: NonNullable<Manifest["parts"]> };
+  archived: string[];
+  /** Phiếu BGĐ mà bản cũ của web đã đánh dấu "xong" dù chưa đọc: bỏ dấu đó. */
+  undone: string[]; choices: Record<string, string>; read: Record<string, SetEntry>; chosen: NonNullable<Manifest["parts"]> };
 
 const KINDS = Object.keys(SET_FILES) as SetKind[];
 export const KIND_LABEL: Record<SetKind, string> = { deck: "Báo cáo PowerPoint", manpower: "Manpower Chart", manpowerNext: "Manpower Chart tháng sau", equipment: "Xe nâng, giàn giáo", battery: "Thiết bị pin", content: "Kế hoạch, IWP, ghi chú", tools: "Tool check", training: "Huấn luyện", inspection: "Ban Giám đốc kiểm tra" };
 /** File lớn hơn thì không mở thử (trình duyệt dễ đứng). */
 const DETECT_LIMIT = 80 * 1048576;
+const EMPTY_INSPECTION: SetInspection = { date: "", reporter: "", attention: "", cc: "", items: [] };
 const EMPTY_TRAINING: SetTraining = { date: "", topic: "", presenter: "", timeFrom: "", timeTo: "", agenda: "", subjects: [], photos: [], captions: [], people: [] };
 const numbered = (kind: SetKind, index: number) => (index ? SET_FILES[kind].replace(/(\.[^.]+)$/, ` (${index + 1})$1`) : SET_FILES[kind]);
 /** File thuộc bộ: đúng tên cố định, có thể kèm (2), (3). File khác trong folder không động tới. */
@@ -81,18 +84,24 @@ function monthOf(manifest: Manifest): string {
   return [...new Set(months)].sort((a, b) => months.filter((item) => item === b).length - months.filter((item) => item === a).length)[0] ?? "";
 }
 
-type Reading = { month: string; data?: Partial<SetData>; check?: SetCheck; training?: SetTraining; notes: string[] };
+type Reading = { month: string; data?: Partial<SetData>; check?: SetCheck; training?: SetTraining; inspection?: SetInspection; notes: string[] };
 /** own: file của bộ, web ghi lại được. entry: bản nhớ để biết chỗ mới sửa. */
 type Job = { name: string; kind: SetKind; own: boolean; bytes: ArrayBuffer | Uint8Array; hash: string; entry: SetEntry | undefined; careful: boolean; reading?: Reading; photos: KnownPhoto[];
-  /** Huấn luyện của tháng khác: phải hỏi mới lấy. */
-  off?: boolean };
+  /** Huấn luyện, phiếu BGĐ của tháng khác hoặc dự án khác: phải hỏi mới lấy. info: file ghi ngày, dự án nào. */
+  off?: boolean; project?: string; info?: string };
+/** Ảnh nằm ở kho nào: ảnh của kho này không dùng lại cho kho kia được. */
+const storeOf = (kind: SetKind) => (kind === "tools" || kind === "inspection" ? kind : "report");
+/** Ngày cùng thứ tự trong tháng đang chọn (31 → ngày cuối tháng). */
+const dayIn = (month: string, date: string) => `${month}-${String(Math.min(Number(date.slice(8, 10)) || 1, new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate())).padStart(2, "0")}`;
+const dmy = (iso: string) => iso.split("-").reverse().join("/");
 /** File mẫu trống, bảng toàn số 0: không dùng để khỏi xóa mất số trên web. */
 function isBlank(reading: Reading): boolean {
-  const { data, check, training } = reading;
+  const { data, check, training, inspection } = reading;
+  if (inspection) return !inspection.items.length;
   if (check) return !check.rows.length;
   if (training) return !trainingCells(training).length;
   if (data?.equipment) return data.equipment.every((row) => !row.count && !row.next && !row.remark && !Object.keys(row.days ?? {}).length);
-  if (data?.battery) return data.battery.percent === null && data.battery.rows.every((row) => !row.electric && !row.battery && row.percent === null);
+  if (data?.battery) return data.battery.rows.every((row) => !row.electric && !row.battery && row.percent === null);
   if (data?.people) return !data.people.length;
   return !data?.plan?.length && !data?.progress?.length && !cellsOf("other", data ?? {}).some((cell) => cell.part !== "iwpNeeded");
 }
@@ -102,18 +111,18 @@ function isBlank(reading: Reading): boolean {
  * File của bộ nhận theo tên; mọi file Excel khác nhận theo cấu trúc bên trong (file đổi tên, file tự đặt tên). choices: file người dùng chọn cho từng phần.
  */
 export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choices: Record<string, string> = {}): Promise<SyncScan> {
-  const { cellPrint, changedCells, detectFile, readCheckFile, readSetFile, readTrainingFile } = await import("../../../modules/projects/folderSetFiles");
+  const { cellPrint, changedCells, detectFile, readCheckFile, readInspectionFile, readSetFile, readTrainingFile } = await import("../../../modules/projects/folderSetFiles");
   const { month } = m;
   const web = m.setNow();
   const manifest = await readManifest(handle);
   const names = (await folder.rootFiles(handle)).filter((name) => name !== MANIFEST && !name.startsWith("~$")).sort();
   const stored = (await folder.archivedFiles(handle)).filter((name) => /\.xls[xm]$/i.test(name) && !name.includes("/~$")).sort();
-  const scan: SyncScan = { month, from: monthOf(manifest), groups: [], issues: [], notes: [], edited: {}, others: [], images: new Map(), known: [], parts: [], elsewhere: null, tidy: [], backup: [], archived: [], choices, chosen: {},
+  const scan: SyncScan = { month, from: monthOf(manifest), groups: [], issues: [], notes: [], edited: {}, others: [], images: new Map(), known: [], parts: [], elsewhere: null, tidy: [], backup: [], archived: [], undone: [], choices, chosen: {},
     read: Object.fromEntries(Object.entries(manifest.read ?? {}).filter(([name]) => names.includes(name))) };
   const tokenOf = (job: Job) => async (photo: ImportedPhoto) => {
     const hash = await hashOf(photo.buffer);
     // Ảnh của chính file này trước, rồi tới ảnh trong bộ file: ảnh đã có trên web thì không tải lên lần nữa
-    const known = [...job.entry?.photos ?? [], ...Object.values(manifest.files).filter((item) => (item.kind === "tools") === (job.kind === "tools")).flatMap((item) => item.photos ?? [])].filter((item) => !item.path.startsWith("new:"));
+    const known = [...job.entry?.photos ?? [], ...Object.values(manifest.files).filter((item) => storeOf(item.kind) === storeOf(job.kind)).flatMap((item) => item.photos ?? [])].filter((item) => !item.path.startsWith("new:"));
     let found = known.find((item) => item.hash === hash);
     if (!found) {
       const look = await lookOf(photo.buffer, mime(photo.extension)).catch(() => "");
@@ -128,8 +137,19 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
     const token = tokenOf(job);
     if (job.kind === "tools") { const check = await readCheckFile(job.bytes as ArrayBuffer, token); return { month: check.date.slice(0, 7), check, notes: [] }; }
     if (job.kind === "training") { const { training, notes } = await readTrainingFile(job.bytes as ArrayBuffer, token); return { month: job.entry?.month ?? month, training, notes }; }
+    if (job.kind === "inspection") { const { inspection, project, notes } = await readInspectionFile(job.bytes as ArrayBuffer, token); job.project = project; return { month: inspection.date.slice(0, 7), inspection, notes }; }
     return readSetFile(job.kind, job.bytes as ArrayBuffer, job.entry?.month ?? month, token);
   };
+
+  /** Mỗi tháng một phiếu BGĐ: web đã có phiếu thì không mời lấy phiếu của tháng khác, dự án khác. */
+  const hasInspection = m.shownInspections.some((item) => item.items.length > 0);
+  const placeInspection = (job: Job) => {
+    const { date } = job.reading!.inspection!, foreign = !sameProject(job.project ?? "", m.project!);
+    job.off = date.slice(0, 7) !== month || foreign;
+    if (job.off) job.info = `file ghi ngày ${dmy(date)}${date.slice(0, 7) === month ? "" : `, khi lấy sẽ ghi thành ${dmy(dayIn(month, date))}`}${foreign ? `, dự án ${job.project}` : ""}`;
+  };
+  /** Dấu "đã xét" của phiếu BGĐ: phiếu tháng khác chỉ hỏi một lần, tới đúng tháng của nó vẫn được đọc. */
+  const seenKey = (job: Job) => `insp:${job.off ? "" : month}:${job.hash}`;
 
   // ----- File nào là phần nào -----
   const jobs: Job[] = [];
@@ -141,16 +161,26 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
   for (const name of stored) {
     const bytes = (await folder.readOwnFile(handle, name))!;
     const hash = await hashOf(bytes);
-    if (manifest.done?.includes(hash) || bytes.byteLength > DETECT_LIMIT) continue;
+    if ((manifest.done?.includes(hash) && manifest.inspections) || bytes.byteLength > DETECT_LIMIT) continue;
     const found = await detectFile(bytes).catch(() => null);
-    if (!found || found.kind === "inspection" || (found.kind === "equipment" && found.month !== month)) continue;
+    if (manifest.done?.includes(hash)) { if (found?.kind !== "inspection") continue; scan.undone.push(hash); }
+    if (!found || (found.kind === "equipment" && found.month !== month)) continue;
     const job: Job = { name, bytes, hash, careful: false, photos: [], kind: found.kind, own: false, entry: undefined };
     try {
       job.reading = await readJob(job);
       if (isBlank(job.reading)) continue;
+      if (job.kind === "inspection") {
+        if (!job.reading.month) continue;
+        placeInspection(job);
+        if (manifest.done?.includes(seenKey(job)) || (job.off && hasInspection)) continue;
+        jobs.push(job);
+        scan.archived.push(seenKey(job));
+        scan.known.push({ name, label: KIND_LABEL.inspection, own: false, used: false, text: "" });
+        continue;
+      }
       const hint = /\(\s*T\s*(\d{1,2})\s*\)/i.exec(name)?.[1];
       const own = job.kind === "training" ? job.reading.training!.date.slice(0, 7) : job.kind === "battery" || job.kind === "content" ? (hint && Number(hint) === Number(month.slice(5)) ? month : "") : job.kind === "equipment" ? found.month : job.reading.month;
-      if (!own || (own !== month && !(job.kind === "training" && own === m.P))) continue;
+      if (own !== month) continue;
       if (job.kind === "equipment") job.reading.month = own;
       jobs.push(job);
       scan.archived.push(hash);
@@ -170,7 +200,11 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
     const entry = manifest.files[name];
     if (named) {
       const found = entry?.hash === hash || named === "deck" ? null : await detectFile(bytes).catch(() => null);
-      if (!found || found.kind === (named === "manpowerNext" ? "manpower" : named)) { jobs.push({ ...base, kind: named, own: true, entry }); scan.known.push({ name, label: KIND_LABEL[named], own: true, used: true, text: "File của bộ" }); continue; }
+      if (!found || found.kind === (named === "manpowerNext" ? "manpower" : named)) {
+        const job: Job = { ...base, kind: named, own: true, entry };
+        // Phiếu BGĐ đã sửa: đọc ngay để biết của tháng nào, dự án nào. Lỗi đọc thì báo ở phần so sánh.
+        if (named === "inspection" && entry?.hash !== hash) try { job.reading = await readJob(job); if (job.reading.month && !isBlank(job.reading)) placeInspection(job); } catch { delete job.reading; }
+        jobs.push(job); scan.known.push({ name, label: KIND_LABEL[named], own: true, used: true, text: "File của bộ" }); continue; }
       // Tên một đằng, bên trong một nẻo: không đọc, không ghi đè nếu người dùng chưa cho phép
       scan.known.push({ name, label: KIND_LABEL[found.kind], own: true, used: false, text: "Tên không khớp nội dung" });
       scan.issues.push({ name, text: `Tên là file ${KIND_LABEL[named]} nhưng bên trong là ${KIND_LABEL[found.kind]}. Đổi lại đúng tên, hoặc chọn ghi đè.` });
@@ -182,7 +216,6 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
     hashes.set(name, hash);
     const row: Known = { name, label: KIND_LABEL[found.kind], own: false, used: false, text: "" };
     scan.known.push(row);
-    if (found.kind === "inspection") { row.text = "Web không lấy từ loại file này"; continue; }
     // File của bộ vừa bị đổi tên: giống hệt bản đã ghi, hoặc cùng loại cùng tháng với file đang thiếu
     const at = lost.findIndex(([, old]) => old.hash === hash);
     const near = at >= 0 ? at : lost.findIndex(([, old]) => (old.kind === "manpowerNext" ? "manpower" : old.kind) === found.kind && (!found.month || old.month === found.month));
@@ -195,14 +228,17 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
       job.reading = await readJob(job);
       const { reading } = job;
       if (isBlank(reading)) { row.text += "Mẫu trống, không dùng"; continue; }
-      const own = job.kind === "training" ? reading.training!.date.slice(0, 7) : job.kind === "battery" || job.kind === "content" ? month : job.kind === "equipment" ? found.month || month : reading.month;
+      if (job.kind === "inspection" && reading.month) placeInspection(job);
+      const own = job.kind === "training" ? reading.training!.date.slice(0, 7) : job.kind === "battery" || job.kind === "content" || (job.off && !hasInspection) ? month : job.kind === "equipment" ? found.month || month : reading.month;
       if (!own) { row.text += job.kind === "training" ? "Chưa ghi ngày huấn luyện" : "Chưa ghi ngày kiểm tra"; broken.add(name); continue; }
       if (job.kind === "equipment") reading.month = own;
       // Bảng không ghi tháng bên trong: tên có "(T 11)" của tháng khác thì không dùng
       const hint = job.kind === "battery" || job.kind === "content" ? /\(\s*T\s*(\d{1,2})\s*\)/i.exec(name)?.[1] : undefined;
       if (hint && Number(hint) !== Number(month.slice(5))) { passed += 1; waitMonth.add(name); row.text += `Tên ghi tháng ${Number(hint)}, không dùng cho tháng ${monthLabel(month)}`; continue; }
-      if (job.kind === "training") job.off = own !== month && own !== m.P;
+      if (job.kind === "inspection" && job.off && hasInspection && own === month) { waitMonth.add(name); row.text += `Của dự án ${job.project}, không dùng`; continue; }
+      if (job.kind === "training") job.off = own !== month;
       else if (own !== month) { passed += 1; waitMonth.add(name); other.push(own); row.text += `Của tháng ${monthLabel(own)}, không dùng cho tháng ${monthLabel(month)}`; continue; }
+      if (job.kind === "inspection") scan.archived.push(seenKey(job));
       jobs.push(job);
     } catch (error) { row.text += message(error); broken.add(name); }
   }
@@ -217,7 +253,9 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
   /** File của bộ còn là tháng khác, chưa sửa, trong khi có file tự đặt tên đúng tháng: dùng file đúng tháng. */
   const outdated = new Set<Job>();
   for (const job of jobs) {
-    if (job.kind === "deck" || job.kind === "inspection" || job.kind === "manpowerNext") continue;
+    if (job.kind === "deck" || job.kind === "manpowerNext") continue;
+    // Phiếu BGĐ của bộ chưa sửa, để trống hoặc của tháng khác thì không tranh phần
+    if (job.kind === "inspection" && job.own && (job.entry?.hash === job.hash ? job.entry.inspection?.date.slice(0, 7) !== month : !job.reading?.month || isBlank(job.reading))) continue;
     const date = (job.reading?.training ?? job.entry?.training)?.date ?? "";
     // File trống của bộ thì không tranh phần với file có dữ liệu
     if (job.own && job.entry?.hash === job.hash && (job.kind === "training" ? !date || job.entry.month !== month : job.kind === "tools" ? job.entry.check?.date.slice(0, 7) !== month : job.entry.month !== month && jobs.some((item) => !item.own && item.kind === job.kind))) { if (job.kind !== "training" && job.kind !== "tools") { outdated.add(job); } continue; }
@@ -228,16 +266,17 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
   for (const job of outdated) Object.assign(scan.known.find((item) => item.name === job.name)!, { used: false, text: `File của bộ, còn là tháng ${monthLabel(job.entry!.month)}` });
   for (const [key, list] of groupsOf) {
     const foreign = list.filter((job) => !job.own);
-    if (!foreign.length) continue;
+    /** Phiếu của bộ bị thay bằng phiếu tháng khác, dự án khác cũng phải hỏi. */
+    const off = list.every((job) => job.off);
+    if (!foreign.length && !off) continue;
     // Nhiều phiếu của bộ cùng phần (Tool check (2)…) tính là một lựa chọn
     const own = list.find((job) => job.own);
-    /** Buổi học của tháng khác: thêm lựa chọn "Không lấy" nên lần đầu luôn hỏi. */
-    const off = foreign.every((job) => job.off);
-    const files: { name: string; own: boolean; hash: string; kind: SetKind }[] = [...(own ? [own] : []), ...foreign, ...(off ? [{ name: NO_FILE, own: true, hash: "", kind: "training" as const }] : [])];
+    // Của tháng khác, dự án khác: thêm lựa chọn "Không lấy" nên lần đầu luôn hỏi
+    const files: { name: string; own: boolean; hash: string; kind: SetKind; info?: string }[] = [...(own ? [own] : []), ...foreign, ...(off ? [{ name: NO_FILE, own: true, hash: "", kind: list[0]!.kind }] : [])];
     const before = manifest.parts?.[key];
     const { use, ask } = choosePart(files, before, choices[key]);
     const label = `${KIND_LABEL[files[0]!.kind]}${key.startsWith("training ") ? ` ${key.slice(9).split("-").reverse().join("/")}${off ? ` (khác tháng báo cáo ${monthLabel(month)})` : ""}` : ""}`;
-    if (files.length > 1) scan.parts.push({ key, label, files: files.map(({ name, own: mine }) => ({ name, own: mine })), use });
+    if (files.length > 1) scan.parts.push({ key, label, files: files.map(({ name, own: mine, info }) => ({ name, own: mine, ...(info ? { info } : {}) })), use });
     for (const job of list) {
       const row = scan.known.find((item) => item.name === job.name)!;
       const chosen = job.own ? use === own?.name : use === job.name;
@@ -246,7 +285,7 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
       if (!chosen) skipped.add(job);
       if (job.off) waitMonth.add(job.name);
       // Sửa trong file của bộ mà lại dùng file khác: không âm thầm ghi đè chỗ sửa đó
-      if (!chosen && !ask && job.own && job.entry?.hash !== job.hash) scan.issues.push({ name: job.name, text: `File này đã sửa, nhưng phần ${label} đang chọn dùng "${use}".` });
+      if (!chosen && !ask && job.own && job.entry?.hash !== job.hash) scan.issues.push({ name: job.name, text: `File này đã sửa, nhưng phần ${label} đang chọn ${use === NO_FILE ? "không lấy" : `dùng "${use}"`}.` });
       job.careful = !job.own && !job.entry && !choices[key];
     }
     if (use) scan.chosen[key] = { use, hashes: Object.fromEntries(foreign.map((job) => [job.name, job.hash])) };
@@ -268,10 +307,9 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
       if (lines.length) groups.push({ id: `${name}|${label}`, name, label, lines, web: mine, file: theirs, target, careful: job.careful });
     };
     try {
-      if (writable && !entry && (kind === "inspection" || kind === "manpowerNext")) { scan.backup.push(name); continue; }
-      if (kind === "deck" || kind === "inspection") {
-        // Mở ra lưu lại mà không sửa ô nào thì coi như chưa sửa
-        if (edited && !(kind === "inspection" && entry?.print && !changedCells(entry.print, await cellPrint(bytes)).length)) throw new Error(kind === "deck" ? "Web không lấy chữ, ảnh từ PowerPoint. Sửa nội dung, ảnh ở file Excel hoặc trên web." : "Web không lấy từ file này. Sửa ở tab Báo cáo công trình.");
+      if (writable && !entry && kind === "manpowerNext") { scan.backup.push(name); continue; }
+      if (kind === "deck") {
+        if (edited) throw new Error("Web không lấy chữ, ảnh từ PowerPoint. Sửa nội dung, ảnh ở file Excel hoặc trên web.");
         continue;
       }
       // Bản nhớ của bản cũ có thể thiếu dữ liệu của file chưa sửa
@@ -283,6 +321,20 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
         const own = file.date.slice(0, 7) === month;
         if (!own && edited && (!entry?.check || linesOf(checkCells(entry.check), checkCells(file), undefined).length)) throw new Error(`Phiếu của tháng ${monthLabel(file.date)}. Muốn đưa lên web thì chọn tháng đó rồi cập nhật.`);
         if (own) { const mine = m.checkOf(file.date); add({ type: "check", date: file.date }, `Tool check ${file.date.split("-").reverse().join("/")}`, checkCells(mine && checkOf(mine)), checkCells(file), entry?.check && checkCells(entry.check), writable); }
+      } else if (kind === "inspection") {
+        const file = reading?.inspection ?? entry?.inspection;
+        if (!file) continue;
+        const own = file.date.slice(0, 7) === month || Boolean(job.off);
+        if (!file.date) { if (edited && file.items.length) throw new Error("Chưa ghi ngày kiểm tra (Check date)."); if (!edited || !entry?.inspection?.items.length) continue; }
+        if (!own && edited) throw new Error(entry?.inspection?.items.length && !file.items.length ? "Phiếu kiểm tra trong file đã bị xóa hết. Muốn xóa phiếu thì làm ở tab Báo cáo công trình." : `Phiếu của tháng ${monthLabel(file.date)}. Muốn đưa lên web thì chọn tháng đó rồi cập nhật.`);
+        if (own) {
+          const moved = (value: SetInspection) => (job.off ? { ...value, date: dayIn(month, value.date) } : value);
+          const old = m.ready!.inspections[0];
+          scan.notes.push(...(reading?.notes ?? []).map((text) => `${name}: ${text}`));
+          add({ type: "inspection" }, old ? "Ban Giám đốc kiểm tra" : "Báo cáo công trình mới", inspectionCells(old && inspectionOf(old)), inspectionCells(moved(file)), entry?.inspection && inspectionCells(moved(entry.inspection)), writable);
+          // Chỉ web đổi thì không cần quyền sửa phiếu
+          if (groups.some((group) => group.lines.some((line) => line.by !== "web"))) { const blocked = await m.inspectionBlock(); if (blocked) throw new Error(blocked.charAt(0).toUpperCase() + blocked.slice(1)); }
+        }
       } else if (kind === "training") {
         const training = reading?.training ?? entry?.training;
         if (!training) continue;
@@ -292,7 +344,7 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
         if (!own && linesOf(base ?? [], theirs, undefined).length) throw new Error(`Huấn luyện trong báo cáo tháng ${monthLabel(entry!.month)}. Muốn đưa lên web thì chọn tháng đó rồi cập nhật.`);
         if (own && (theirs.length || base?.length)) {
           if (edited && !read.training.date) throw new Error("Chưa ghi ngày huấn luyện (ô Date/Ngày).");
-          const mine = m.report?.trainings.find((item) => item.id === entry?.trainingId) ?? (writable ? undefined : m.report?.trainings.find((item) => item.date === read.training.date));
+          const mine = m.report?.trainings.find((item) => item.id === entry?.trainingId) ?? (writable && entry ? undefined : m.report?.trainings.find((item) => item.date === read.training.date && (!writable || trainingOf(item).topic.trim() === read.training.topic.trim())));
           scan.notes.push(...read.notes.map((text) => `${name}: ${text}`));
           add({ type: "training", id: mine?.id }, mine ? "Huấn luyện" : "Buổi huấn luyện mới", trainingCells(mine && trainingOf(mine)), theirs, base, writable);
         }
@@ -330,12 +382,12 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
       }
       scan.groups.push(...groups);
       if (!writable && !stored.includes(name)) {
-        const { data, check, training } = reading ?? {};
+        const { data, check, training, inspection } = reading ?? {};
         const lesson = kind === "training" ? m.report?.trainings.find((item) => item.date === training?.date)?.id ?? entry?.trainingId : undefined;
         // Ngày sinh không ghi vào bản nhớ
-        scan.read[name] = reading ? { kind, month: reading.month || month, hash: job.hash, ...(data ? { data } : {}), ...(check ? { check } : {}), ...(training ? { training: { ...training, people: training.people.map(({ name: person, contractor, code }) => ({ name: person, contractor, code })) } } : {}), ...(lesson ? { trainingId: lesson } : {}), ...(job.photos.length ? { photos: job.photos } : {}), print: await cellPrint(bytes) } : { ...entry! };
+        scan.read[name] = reading ? { kind, month: reading.month || month, hash: job.hash, ...(data ? { data } : {}), ...(check ? { check } : {}), ...(inspection ? { inspection } : {}), ...(training ? { training: { ...training, people: training.people.map(({ name: person, contractor, code }) => ({ name: person, contractor, code })) } } : {}), ...(lesson ? { trainingId: lesson } : {}), ...(job.photos.length ? { photos: job.photos } : {}), print: await cellPrint(bytes) } : { ...entry! };
       }
-    } catch (error) { if (writable) scan.issues.push({ name, text: message(error) }); else { broken.add(name); scan.archived = scan.archived.filter((hash) => hash !== job.hash); scan.notes.push(`${name}: ${message(error)}`); } }
+    } catch (error) { if (writable) scan.issues.push({ name, text: message(error) }); else { broken.add(name); scan.archived = scan.archived.filter((hash) => !hash.endsWith(job.hash)); scan.notes.push(`${name}: ${message(error)}`); } }
   }
   scan.tidy = [...hashes].filter(([name]) => !broken.has(name)).map(([name, hash]) => ({ name, hash, done: !waitMonth.has(name) }));
   return scan;
@@ -347,7 +399,7 @@ async function writeSet(handle: folder.FolderHandle, m: MonthlyState, scan: Sync
   const now = m.setNow();
   const files = await m.monthFiles(false);
   const manifest = await readManifest(handle);
-  const next: Manifest = { version: 1, files: {}, read: { ...scan.read }, parts: { ...scan.chosen }, done: [...new Set([...manifest.done ?? [], ...scan.archived])] };
+  const next: Manifest = { version: 1, files: {}, read: { ...scan.read }, parts: { ...scan.chosen }, done: [...new Set([...manifest.done ?? [], ...scan.archived])].filter((hash) => !scan.undone.includes(hash)), inspections: true };
   const count = new Map<SetKind, number>();
   type Item = { name: string; bytes: Uint8Array; entry: Omit<SetEntry, "hash" | "print" | "photos">; photos?: ReadonlyMap<string, LoadedImage> | undefined };
   /** Bản nhớ chỉ ghi ảnh đã thật sự nằm trong file (ảnh không tải được thì bỏ). */
@@ -361,6 +413,7 @@ async function writeSet(handle: folder.FolderHandle, m: MonthlyState, scan: Sync
     return { name: numbered(kind, index), bytes, photos, entry: {
       kind, month: kind === "manpowerNext" ? m.N : m.month, ...(data ? { data } : {}),
       ...(kind === "tools" ? { check: file.check ? loaded(checkOf(file.check), photos) : { date: "", checkedBy: "", rows: [] } } : {}),
+      ...(kind === "inspection" ? { inspection: file.inspection ? loaded(inspectionOf(file.inspection), photos) : EMPTY_INSPECTION } : {}),
       // Ngày sinh không ghi vào bản nhớ
       ...(kind === "training" ? (file.training ? { trainingId: file.training.id, training: loaded(trainingOf({ ...file.training, people: file.training.people.map(({ name, contractor, code }) => ({ name, contractor, code })) }), photos) } : { training: EMPTY_TRAINING }) : {}),
     } };
@@ -416,7 +469,8 @@ async function writeSet(handle: folder.FolderHandle, m: MonthlyState, scan: Sync
     moved += 1;
     delete next.read![name];
     for (const [key, part] of Object.entries(next.parts!)) { delete part.hashes[name]; if (part.use === name || !Object.keys(part.hashes).length) delete next.parts![key]; }
-    if (finished) next.done!.push(hash);
+    // Phiếu BGĐ đã có dấu riêng (seenKey)
+    if (finished && scan.known.find((item) => item.name === name)?.label !== KIND_LABEL.inspection) next.done!.push(hash);
   }
   await folder.writeOwnFile(handle, MANIFEST, new TextEncoder().encode(JSON.stringify(next)));
   if (failed.length) throw new Error(`Đã ghi ${done} file. Chưa ghi được: ${failed.join(", ")}. Đóng các file này trong Excel, PowerPoint rồi bấm Cập nhật folder lần nữa.`);
@@ -427,7 +481,7 @@ type SyncProps = { handle: folder.FolderHandle; latest: () => MonthlyState; setB
 
 /** Các mục chọn "theo file" → dữ liệu lưu lên web. */
 function takeOf(scan: SyncScan, byFile: (group: Group, line: SyncLine) => boolean): SetTake {
-  const take: SetTake = { data: {}, sections: [], checks: [], trainings: [], images: scan.images };
+  const take: SetTake = { data: {}, sections: [], checks: [], trainings: [], inspection: null, images: scan.images };
   for (const group of scan.groups) {
     const picked = new Set(group.lines.filter((line) => byFile(group, line)).map((line) => line.key));
     if (!picked.size) continue;
@@ -435,6 +489,7 @@ function takeOf(scan: SyncScan, byFile: (group: Group, line: SyncLine) => boolea
     const { target } = group;
     if (target.type === "set") { Object.assign(take.data, fromCells(target.section, cells)); take.sections.push(target.section); }
     else if (target.type === "check") take.checks.push(checkFrom(target.date, cells));
+    else if (target.type === "inspection") take.inspection = inspectionFrom(cells);
     else take.trainings.push({ id: target.id, training: trainingFrom(cells) });
   }
   return take;
@@ -476,8 +531,11 @@ export function SyncDialog(props: SyncProps & { scan: SyncScan; running: string;
   const [remote, setRemote] = useState<Record<string, string>>({});
   useEffect(() => {
     let active = true;
-    const list = scan.groups.filter((group) => group.target.type === "check").flatMap((group) => group.lines.flatMap((line) => [...line.file?.photos ?? [], ...line.web?.photos ?? []])).filter((token) => !token.startsWith("new:"));
-    if (list.length) void m().toolUrls(list).then((found) => { if (active) setRemote(found); });
+    const listOf = (type: Target["type"]) => scan.groups.filter((group) => group.target.type === type).flatMap((group) => group.lines.flatMap((line) => [...line.file?.photos ?? [], ...line.web?.photos ?? []])).filter((token) => !token.startsWith("new:"));
+    const show = (found: Record<string, string>) => { if (active) setRemote((map) => ({ ...map, ...found })); };
+    const tools = listOf("check"), site = listOf("inspection");
+    if (tools.length) void m().toolUrls(tools).then(show);
+    if (site.length) void m().siteUrls(site).then(show);
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ xin link một lần cho mỗi lần quét
   }, [scan]);
@@ -512,7 +570,7 @@ export function SyncDialog(props: SyncProps & { scan: SyncScan; running: string;
             <legend>Chọn file muốn dùng</legend>
             {scan.parts.map((part) => <label key={part.key}><span>{part.label}</span><select aria-label={`File dùng cho ${part.label}`} value={part.use ?? ""} onChange={(event) => props.onChoose({ ...scan.choices, [part.key]: event.target.value })}>
               {!part.use && <option value="">Chọn file…</option>}
-              {part.files.map((file) => <option key={file.name} value={file.name}>{file.name === NO_FILE ? "Không lấy" : part.files.some((item) => item.name === NO_FILE) && !file.own ? `Lấy vào tháng ${monthLabel(scan.month)}: ${file.name}` : `${file.name}${file.own ? " (file của bộ)" : ""}`}</option>)}
+              {part.files.map((file) => <option key={file.name} value={file.name}>{file.name === NO_FILE ? "Không lấy" : part.files.some((item) => item.name === NO_FILE) && (!file.own || file.info) ? `Lấy vào tháng ${monthLabel(scan.month)}: ${file.name}${file.info ? ` (${file.info})` : ""}` : `${file.name}${file.own ? " (file của bộ)" : ""}${file.info ? ` (${file.info})` : ""}`}</option>)}
             </select></label>)}
           </fieldset>}
           {lines.length > 0 ? <p>Folder và web khác nhau <b>{lines.length} chỗ</b>. Chọn bên muốn giữ ở từng dòng{lines.length > 3 && <>, hoặc chọn hết: <button type="button" className="button small" disabled={Boolean(running)} onClick={() => pickAll("file")}>Theo folder</button> <button type="button" className="button small" disabled={Boolean(running)} onClick={() => pickAll("web")}>Theo web</button></>}</p> : scan.from === scan.month && !scan.issues.length && !waiting.length && !scan.elsewhere && <p>Folder và web đang giống nhau, không có chỗ nào khác.</p>}

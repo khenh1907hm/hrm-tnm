@@ -1,7 +1,7 @@
 /**
  * Báo cáo họp tháng (mẫu "Báo cáo họp tháng Thiên Nhật Minh (T..)" gửi nhà thầu chính, xuất PowerPoint).
- * Tháng báo cáo M: kế hoạch nhân sự, xe nâng / giàn giáo, kế hoạch thi công, IWP là của tháng M và tháng M+1;
- * đo thiết bị điện, Ban Giám đốc kiểm tra, huấn luyện (và tiến độ, nếu đưa vào file) là việc đã làm trong tháng M-1.
+ * Mọi số liệu là của đúng tháng báo cáo M. Riêng kế hoạch (nhân sự, xe nâng / giàn giáo, thi công) có thêm tháng M+1 khi người lập
+ * đã nhập; không tự chép số tháng này sang tháng sau.
  */
 import { addMonths } from "../../lib/dates";
 import { countOn, monthDays, type ManpowerChart } from "./manpowerChart";
@@ -20,7 +20,7 @@ export type MonthlyProfile = {
 
 export type EquipmentKind = "scissorlift" | "mobile" | "scaffold" | "other";
 export type EquipmentRow = { id: string; kind: EquipmentKind; label: string; count: number; days: Record<string, number>; remark: string;
-  /** Số lượng dự kiến tháng sau (M+1); null = như tháng này. */
+  /** Số lượng dự kiến tháng sau (M+1); null = chưa nhập. */
   nextCount: number | null };
 /** percent: tỷ lệ pin (%) người lập gõ, không tự tính từ số máy; null = chưa nhập. */
 export type BatteryRow = { id: string; name: string; electric: number; battery: number; percent: number | null };
@@ -52,8 +52,6 @@ export type MonthlyReport = {
   month: string;
   equipment: EquipmentRow[];
   battery: BatteryRow[];
-  /** Tỷ lệ pin chung (%) người lập gõ, không tự tính; null = chưa nhập. */
-  batteryPercent: number | null;
   trainings: Training[];
   progress: ProgressItem[];
   plan: PlanItem[];
@@ -102,7 +100,6 @@ export function emptyReport(month: string, newId: () => string): MonthlyReport {
     month,
     equipment: (["scissorlift", "mobile", "scaffold"] as const).map((kind) => ({ id: newId(), kind, label: EQUIPMENT_LABEL[kind], count: 0, days: {}, remark: "", nextCount: null })),
     battery: DEFAULT_BATTERY.map((name) => ({ id: newId(), name, electric: 0, battery: 0, percent: null })),
-    batteryPercent: null,
     trainings: [], progress: [], plan: [], planNext: [], includeProgress: false, iwp: { needed: false, note: "", photos: [] },
     notes: { equipment: "", newEquipment: "", measureNext: "", trainingNext: "", inspectionNext: "" },
     confirmed: null,
@@ -120,7 +117,6 @@ export function reportFromPrevious(month: string, previous: MonthlyReport, newId
     ...base,
     equipment: previous.equipment.map((row) => ({ ...row, id: newId(), count: row.nextCount ?? row.count, nextCount: null, days: {} })),
     battery: previous.battery.map((row) => ({ ...row, id: newId() })),
-    batteryPercent: previous.batteryPercent,
     includeProgress: previous.includeProgress,
     plan: (blank(previous.planNext) ? previous.plan : previous.planNext).map((item) => ({ ...item, id: newId() })),
     iwp: { ...previous.iwp, photos: [...previous.iwp.photos] },
@@ -160,9 +156,8 @@ export function parseReport(value: unknown, month: string, newId: () => string):
       days: Object.fromEntries(Object.entries((row.days ?? {}) as Record<string, unknown>).filter(([day]) => Number.isInteger(Number(day)) && Number(day) >= 1 && Number(day) <= last).map(([day, count]) => [day, whole(count)])),
     })) : base.equipment,
     battery: Array.isArray(raw.battery) ? list(raw.battery).map((row) => ({ id: text(row.id, 60) || newId(), name: text(row.name, 200), electric: whole(row.electric), battery: whole(row.battery), percent: percentOf(row.percent) })) : base.battery,
-    batteryPercent: percentOf(raw.batteryPercent),
     trainings: list(raw.trainings).map((row) => ({ id: text(row.id, 60) || newId(), date: text(row.date, 10), topic: text(row.topic, 500), attendees: whole(row.attendees), photos: photos(row.photos, MAX_TRAINING_PHOTOS),
-      presenter: text(row.presenter, 200), timeFrom: text(row.timeFrom, 5), timeTo: text(row.timeTo, 5), agenda: text(row.agenda),
+      presenter: text(row.presenter, 200), timeFrom: clockText(text(row.timeFrom, 8)), timeTo: clockText(text(row.timeTo, 8)), agenda: text(row.agenda),
       subjects: [0, 1, 2].map((index) => text(Array.isArray(row.subjects) ? row.subjects[index] : "", 200)),
       captions: Object.fromEntries(Object.entries((row.captions && typeof row.captions === "object" ? row.captions : {}) as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string").map(([path, value]) => [path, value.slice(0, 300)])),
       people: list(row.people).map((person) => ({ employeeId: text(person.employeeId, 60) || null, code: text(person.code, 40), name: text(person.name, 120), dob: text(person.dob, 10), contractor: text(person.contractor, 120) })).slice(0, 70),
@@ -175,6 +170,14 @@ export function parseReport(value: unknown, month: string, newId: () => string):
     notes: { equipment: text(notes.equipment), newEquipment: text(notes.newEquipment), measureNext: text(notes.measureNext), trainingNext: text(notes.trainingNext), inspectionNext: text(notes.inspectionNext) },
     confirmed: confirmedOf(raw.confirmed),
   };
+}
+
+/** "8:00", "8h30", "8:00:00" → "08:00", "08:30": ô giờ trên web chỉ hiện đúng dạng này. Không phải giờ thì giữ nguyên chữ. */
+export function clockText(value: string): string {
+  const found = /^\s*(\d{1,2})\s*[:hg.]\s*(\d{2})?(?::\d{2})?\s*([ap]m)?\s*$/i.exec(value);
+  if (!found || Number(found[1]) > 23 || Number(found[2] ?? 0) > 59) return value.trim();
+  const half = found[3]?.toLowerCase(), hour = Number(found[1]);
+  return `${String(half === "pm" && hour < 12 ? hour + 12 : half === "am" && hour === 12 ? 0 : hour).padStart(2, "0")}:${found[2] ?? "00"}`;
 }
 
 const planOf = (value: unknown, newId: () => string): PlanItem[] => list(value).map((row) => ({ id: text(row.id, 60) || newId(), area: text(row.area, 200), workers: whole(row.workers), text: text(row.text), photos: photos(row.photos) }));
@@ -193,7 +196,7 @@ export function partsDone(report: MonthlyReport | null, profile: MonthlyProfile 
   return {
     profile: Boolean(profile && profileSaved && profile.scope.length),
     equipment: Boolean(report?.equipment.some((row) => row.count > 0 || Object.values(row.days).some((n) => n > 0))),
-    battery: Boolean(report && (report.batteryPercent !== null || report.battery.some((row) => row.percent !== null || row.electric + row.battery > 0))),
+    battery: Boolean(report?.battery.some((row) => row.percent !== null || row.electric + row.battery > 0)),
     training: Boolean(report?.trainings.length),
     progress: Boolean(report?.progress.some((item) => item.text.trim())),
     plan: Boolean(report?.plan.some((item) => item.text.trim() || item.area.trim())),
@@ -201,6 +204,18 @@ export function partsDone(report: MonthlyReport | null, profile: MonthlyProfile 
 }
 
 const lacking = <T,>(items: readonly T[], unit: string, what: string, bad: (item: T) => boolean) => { const n = items.filter(bad).length; return n ? [`${n} ${unit} chưa có ${what}`] : []; };
+/**
+ * Ảnh của một công việc V.1: chưa có bản vẽ thì dùng ảnh đã thêm cho cùng khu vực ở tab Tiến độ (khi phần Tiến độ không có trang riêng
+ * trong file), để ảnh đã tải lên không bị bỏ sót.
+ */
+export function planPhotos(report: Pick<MonthlyReport, "progress" | "includeProgress">, item: PlanItem): string[] {
+  if (item.photos.length || report.includeProgress || !item.area.trim()) return item.photos;
+  const name = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
+  return report.progress.find((row) => name(row.area) === name(item.area))?.photos ?? [];
+}
+/** Kế hoạch tháng này, kèm ảnh sẽ đưa vào file. */
+export const planShown = (report: MonthlyReport): PlanItem[] => report.plan.map((item) => ({ ...item, photos: planPhotos(report, item) }));
+
 /** Chỗ còn trống trong các công việc kế hoạch. */
 export const planMissing = (items: readonly PlanItem[]) => [
   ...lacking(items, "công việc", "tên khu vực", (item) => !item.area.trim()), ...lacking(items, "công việc", "nội dung", (item) => !item.text.trim()),
@@ -218,7 +233,7 @@ export function partsMissing(report: MonthlyReport | null, profile: MonthlyProfi
     ] : [],
     equipment: [],
     battery: report ? [
-      ...lacking(report.battery, "thiết bị", "tỷ lệ pin", (row) => row.electric + row.battery > 0 && row.percent === null), ...(report.batteryPercent === null ? ["chưa nhập tỷ lệ Tổng"] : []),
+      ...lacking(report.battery, "thiết bị", "tỷ lệ pin", (row) => row.electric + row.battery > 0 && row.percent === null),
     ] : [],
     training: [
       ...lacking(trainings, "buổi", "chủ đề", (item) => !item.topic.trim()), ...lacking(trainings, "buổi", "người hướng dẫn", (item) => !item.presenter.trim()),
@@ -229,7 +244,7 @@ export function partsMissing(report: MonthlyReport | null, profile: MonthlyProfi
       ...lacking(progress, "khu vực", "tên", (item) => !item.area.trim()), ...lacking(progress, "khu vực", "nội dung", (item) => !item.text.trim()), ...lacking(progress, "khu vực", "ảnh", (item) => !item.photos.length),
     ],
     plan: report ? [
-      ...month(report.month, planMissing(report.plan)),
+      ...month(report.month, planMissing(planShown(report))),
       ...month(nextMonth(report.month), report.planNext.length ? planMissing(report.planNext) : ["chưa có kế hoạch"]), ...iwpMissing(report.iwp),
     ] : [],
   };
@@ -238,11 +253,14 @@ export function partsMissing(report: MonthlyReport | null, profile: MonthlyProfi
 /** Số lượng ngày `day` (sửa riêng từng ngày, không thì số mặc định). */
 export const equipmentOn = (row: EquipmentRow, day: number) => row.days[String(day)] ?? row.count;
 
-/** Số lượng ngày `day` của `month`: tháng báo cáo theo bảng ngày, tháng sau theo số dự kiến. */
-export const equipmentIn = (row: EquipmentRow, reportMonth: string, month: string, day: number) => (month === reportMonth ? equipmentOn(row, day) : row.nextCount ?? row.count);
+/** Số lượng ngày `day` của `month`: tháng báo cáo theo bảng ngày, tháng sau theo số dự kiến (null = chưa nhập). */
+export const equipmentIn = (row: EquipmentRow, reportMonth: string, month: string, day: number): number | null => (month === reportMonth ? equipmentOn(row, day) : row.nextCount);
 
-/** Tỷ lệ chung đưa vào báo cáo: số người lập gõ ở ô Tổng, không tự tính; null = chưa nhập. */
-export const overallRatio = (report: { batteryPercent: number | null }) => report.batteryPercent;
+/** Tỷ lệ chung: trung bình các tỷ lệ đã nhập ở từng thiết bị (dòng chưa nhập không tính); null = chưa nhập dòng nào. */
+export function overallRatio(report: { battery: readonly { percent: number | null }[] }): number | null {
+  const typed = report.battery.flatMap((row) => row.percent ?? []);
+  return typed.length ? Math.round(typed.reduce((sum, value) => sum + value, 0) / typed.length * 100) / 100 : null;
+}
 export const percentText = (value: number | null) => (value === null ? "—" : `${value.toFixed(2).replace(/\.?0+$/, "")}%`);
 
 /** Kế hoạch thi công tháng M từ Manpower Chart tháng M: mỗi khu vực một mục, số người đông nhất trong tháng, các công việc thành gạch đầu dòng. */
@@ -256,7 +274,7 @@ export function planFromManpower(chart: ManpowerChart, newId: () => string): Pla
   }));
 }
 
-/** Tiến độ tháng M-1 gợi ý từ Manpower Chart tháng đó: mỗi khu vực một mục, các công việc thành "- Đã …". */
+/** Tiến độ gợi ý từ Manpower Chart của tháng báo cáo: mỗi khu vực một mục, các công việc thành "- Đã …". */
 export function progressFromManpower(chart: ManpowerChart, newId: () => string): ProgressItem[] {
   return chart.areas.filter((area) => area.name.trim()).map((area) => ({
     id: newId(), area: area.name.trim(),
@@ -265,18 +283,13 @@ export function progressFromManpower(chart: ManpowerChart, newId: () => string):
   }));
 }
 
-/** Manpower Chart làm nguồn cho Tiến độ: tháng trước; chưa lập thì lấy tháng báo cáo. */
-export const progressSource = (previous: ManpowerChart | null, current: ManpowerChart | null): ManpowerChart | null =>
-  previous?.areas.some((area) => area.name.trim()) ? previous : current;
-
-const blank = (items: readonly { area: string; text: string; photos: string[] }[]) => !items.some((item) => item.area.trim() || item.text.trim() || item.photos.length);
+export const blank = (items: readonly { area: string; text: string; photos: string[] }[]) => !items.some((item) => item.area.trim() || item.text.trim() || item.photos.length);
 /**
  * Tự điền Tiến độ, Kế hoạch (tháng này và tháng sau) từ Manpower Chart khi mục còn trống (chưa có chữ, chưa có ảnh); mục đã nhập thì giữ nguyên.
  * filled = có điền thêm (cần lưu).
  */
-export function fillFromManpower(report: MonthlyReport, previous: ManpowerChart | null, current: ManpowerChart | null, newId: () => string, next: ManpowerChart | null = null): { report: MonthlyReport; filled: boolean } {
-  const source = progressSource(previous, current);
-  const progress = blank(report.progress) && source ? progressFromManpower(source, newId) : [];
+export function fillFromManpower(report: MonthlyReport, current: ManpowerChart | null, newId: () => string, next: ManpowerChart | null = null): { report: MonthlyReport; filled: boolean } {
+  const progress = blank(report.progress) && current ? progressFromManpower(current, newId) : [];
   const plan = blank(report.plan) && current ? planFromManpower(current, newId) : [];
   const planNext = blank(report.planNext) && next ? planFromManpower(next, newId) : [];
   if (!progress.length && !plan.length && !planNext.length) return { report, filled: false };
@@ -284,13 +297,12 @@ export function fillFromManpower(report: MonthlyReport, previous: ManpowerChart 
 }
 
 /**
- * Báo cáo của tháng chưa lập, lấy lại từ bản gần nhất; chỗ còn trống điền từ Manpower Chart đã lưu, rồi kế hoạch tháng sau như tháng này.
+ * Báo cáo của tháng chưa lập, lấy lại từ bản gần nhất; chỗ còn trống điền từ Manpower Chart đã lưu. Kế hoạch tháng sau để trống cho tới khi có người nhập.
  * carried: Manpower Chart của tháng này chép từ tháng trước (chưa lưu), chỉ dùng khi chưa có kế hoạch nào.
  */
-export function carryReport(month: string, previous: MonthlyReport, charts: { previous: ManpowerChart | null; current: ManpowerChart | null; next: ManpowerChart | null; carried: ManpowerChart | null }, newId: () => string): MonthlyReport {
-  let { report } = fillFromManpower(reportFromPrevious(month, previous, newId), charts.previous, charts.current, newId, charts.next);
+export function carryReport(month: string, previous: MonthlyReport, charts: { current: ManpowerChart | null; next: ManpowerChart | null; carried: ManpowerChart | null }, newId: () => string): MonthlyReport {
+  let { report } = fillFromManpower(reportFromPrevious(month, previous, newId), charts.current, newId, charts.next);
   if (blank(report.plan) && charts.carried) report = { ...report, plan: planFromManpower(charts.carried, newId) };
-  if (blank(report.planNext)) report = { ...report, planNext: report.plan.map((item) => ({ ...item, id: newId() })) };
   return report;
 }
 
@@ -310,10 +322,10 @@ export function reportWarnings(report: MonthlyReport, profile: MonthlyProfile): 
   const out: string[] = [];
   if (!profile.scope.length) out.push("Tổng quan dự án: chưa có phạm vi công việc");
   if (!profile.sitePlan) out.push("Tổng quan dự án: chưa có ảnh mặt bằng");
-  if (overallRatio(report) === null) out.push("Chưa nhập tỷ lệ chung thiết bị cầm tay dùng pin");
-  if (report.includeProgress && !report.progress.length) out.push(`Chưa có tiến độ tháng ${monthNo(previousMonth(report.month))}`);
+  if (overallRatio(report) === null) out.push("Chưa nhập tỷ lệ pin của thiết bị cầm tay nào");
+  if (report.includeProgress && !report.progress.length) out.push(`Chưa có tiến độ tháng ${monthNo(report.month)}`);
   if (!report.plan.length) out.push(`Chưa có kế hoạch thi công tháng ${monthNo(report.month)}`);
-  if (!report.planNext.length) out.push(`Chưa có kế hoạch thi công tháng ${monthNo(nextMonth(report.month))}`);
-  if ([...report.plan, ...report.planNext].some((item) => !item.photos.length)) out.push("Có công việc kế hoạch chưa có ảnh bản vẽ");
+  if (!report.planNext.length) out.push(`Chưa có kế hoạch thi công tháng ${monthNo(nextMonth(report.month))}, file sẽ không có trang này`);
+  if ([...planShown(report), ...report.planNext].some((item) => !item.photos.length)) out.push("Có công việc kế hoạch chưa có ảnh bản vẽ");
   return out;
 }

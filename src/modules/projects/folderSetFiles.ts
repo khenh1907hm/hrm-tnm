@@ -1,8 +1,8 @@
 import ExcelJS from "exceljs";
-import { commonOf, lines, oneLine, OTHER_FIELDS, same, type SetArea, type SetBattery, type SetData, type SetEquipment, type SetKind, type SetCheck, type SetOther, type SetPlan, type SetProgress, type SetTraining, trainingOf } from "./folderSet";
+import { commonOf, lines, oneLine, OTHER_FIELDS, same, type SetArea, type SetBattery, type SetData, type SetEquipment, type SetKind, type SetCheck, type SetInspection, type SetOther, type SetPlan, type SetProgress, type SetTraining, trainingOf } from "./folderSet";
 import { loadCells, parseChartSheet, parseManpowerFile } from "./manpowerImport";
 import { monthDays } from "./manpowerChart";
-import { MAX_IWP_PHOTOS, MAX_PHOTOS, nextMonth } from "./monthlyReport";
+import { MAX_IWP_PHOTOS, MAX_PHOTOS, clockText, nextMonth } from "./monthlyReport";
 import { ITEM_KEYS, parseToolCheckWorkbook, type ImportedPhoto, type LoadedImage } from "./toolCheck";
 import { FIRST_PERSON, FRAMES } from "./trainingWorkbook";
 
@@ -48,10 +48,10 @@ async function readEquipment(bytes: ArrayBuffer, month: string): Promise<SetEqui
   const sheet = (value: string) => wb.getWorksheet(`T${Number(value.slice(5, 7))}-${value.slice(0, 4)}`);
   const read = (ws: ExcelJS.Worksheet, value: string) => {
     const days = monthDays(value).length;
-    const out: { label: string; counts: number[]; remark: string }[] = [];
+    const out: { label: string; counts: (number | null)[]; remark: string }[] = [];
     for (let row = 1; row <= ws.rowCount; row += 1) {
       const label = EQUIPMENT_TITLE.exec(oneLine(textAt(ws, row, 1)))?.[1];
-      if (label) out.push({ label, counts: Array.from({ length: days }, (_, index) => whole(ws, row + 4, index + 2) ?? 0), remark: oneLine(textAt(ws, row + 4, days + 2)) });
+      if (label) out.push({ label, counts: Array.from({ length: days }, (_, index) => whole(ws, row + 4, index + 2)), remark: oneLine(textAt(ws, row + 4, days + 2)) });
     }
     return out;
   };
@@ -62,7 +62,7 @@ async function readEquipment(bytes: ArrayBuffer, month: string): Promise<SetEqui
   const later = next ? read(next, nextMonth(month)) : [];
   const rows = read(now, month);
   if (!rows.length) throw new Error('Không thấy bảng "Danh sách sử dụng …".');
-  return rows.map((row) => { const at = later.findIndex((item) => same(item.label) === same(row.label)); const found = at >= 0 ? later.splice(at, 1)[0]! : null; const common = commonOf(row.counts); return { label: row.label, ...common, next: found ? commonOf(found.counts).count : common.count, remark: row.remark }; });
+  return rows.map((row) => { const at = later.findIndex((item) => same(item.label) === same(row.label)); const found = at >= 0 ? later.splice(at, 1)[0]! : null; const next = found?.counts.filter((value) => value !== null) ?? []; return { label: row.label, ...commonOf(row.counts.map((value) => value ?? 0)), next: next.length ? commonOf(next).count : null, remark: row.remark }; });
 }
 
 async function readBattery(bytes: ArrayBuffer): Promise<SetBattery> {
@@ -86,16 +86,12 @@ async function readBattery(bytes: ArrayBuffer): Promise<SetBattery> {
     const round = (value: number | null) => (value === null ? null : Math.round(value * 100) / 100);
     const rows: SetBattery["rows"] = [];
     for (let row = head + 1; row <= ws.rowCount; row += 1) {
-      if (/^tổng/i.test(textAt(ws, row, 1))) {
-        const total = percent(row), typed = rows.flatMap((item) => item.percent ?? []);
-        // Web bản cũ ghi trung bình các dòng vào ô Tổng (số lẻ dài): không phải số người lập nhập.
-        const average = total !== null && typed.length > 0 && Math.abs(total - round(total)!) > 1e-6 && Math.abs(total - typed.reduce((sum, value) => sum + value, 0) / typed.length) < 1e-6;
-        return { rows, percent: average ? null : round(total) };
-      }
+      // Ô Tổng không đọc: web tự lấy trung bình các dòng
+      if (/^tổng/i.test(textAt(ws, row, 1))) return { rows };
       const name = oneLine(textAt(ws, row, 2));
       if (name) rows.push({ name, electric: whole(ws, row, 3) ?? 0, battery: whole(ws, row, 4) ?? 0, percent: round(percent(row)) });
     }
-    return { rows, percent: null };
+    return { rows };
   }
   throw new Error('Không thấy bảng có cột "STT", "Tên thiết bị".');
 }
@@ -243,6 +239,8 @@ export async function readCheckFile(bytes: ArrayBuffer, token: PhotoToken): Prom
 const isoOf = (value: ExcelJS.CellValue): string => {
   const raw = plain(value);
   if (raw instanceof Date) return raw.toISOString().slice(0, 10);
+  // Ngày nằm trong ô chưa định dạng ngày: Excel lưu thành số ngày kể từ 30/12/1899
+  if (typeof raw === "number" && raw > 36526 && raw < 73050) return new Date(Date.UTC(1899, 11, 30) + Math.floor(raw) * 86400000).toISOString().slice(0, 10);
   const found = /(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/.exec(String(raw ?? ""));
   return found ? `${found[3]}-${found[2]!.padStart(2, "0")}-${found[1]!.padStart(2, "0")}` : "";
 };
@@ -278,6 +276,66 @@ export async function readTrainingFile(bytes: ArrayBuffer, token: PhotoToken): P
     date: isoOf(time?.[3] ?? ""), topic, presenter: real(at("C9").replace(/^.*?Người hướng dẫn\s*:/i, "")), timeFrom: real(time?.[1] ?? ""), timeTo: real(time?.[2] ?? ""), agenda: real(at("C17")),
     subjects: [subject("A21", 1), subject("A40", 2), subject("A58", 3)], photos, captions: FRAMES.map((frame) => at(frame.note)), people,
   }) };
+}
+
+/**
+ * Báo cáo Ban Giám đốc kiểm tra (QHSE PHOTO REPORT). Tìm theo nhãn (Location, Problem, Comment…) nên đọc được cả file web xuất lẫn file
+ * công ty tự làm có dòng, cột lệch nhau. project: tên dự án ghi trong file.
+ */
+export async function readInspectionFile(bytes: ArrayBuffer, token: PhotoToken): Promise<{ inspection: SetInspection; project: string; notes: string[] }> {
+  const wb = await open(bytes), notes: string[] = [];
+  const RIGHT = 17, isTitle = (ws: ExcelJS.Worksheet) => { for (let row = 1; row <= 6; row += 1) for (let col = 1; col <= 12; col += 1) if (/^qhse photo report$/i.test(oneLine(textAt(ws, row, col)))) return true; return false; };
+  const ws = wb.worksheets.find((item) => item.state === "visible" && isTitle(item));
+  if (!ws) throw new Error('Không thấy tiêu đề "QHSE PHOTO REPORT".');
+  const main = (row: number, col: number) => { const cell = ws.getCell(row, col); return !cell.isMerged || cell.master.address === cell.address; };
+  const at = (row: number, col: number) => (main(row, col) ? textAt(ws, row, col) : "");
+  /** Cột có nhãn trong khoảng [from, to]; 0 = không có. */
+  const label = (row: number, from: number, to: number, test: RegExp) => { for (let col = from; col <= to; col += 1) if (test.test(at(row, col))) return col; return 0; };
+  /** Ô có giá trị đầu tiên bên phải nhãn. */
+  const valueCell = (row: number, from: number, to: number) => { for (let col = from; col <= to; col += 1) if (main(row, col) && plain(ws.getCell(row, col).value) !== null && String(plain(ws.getCell(row, col).value)).trim()) return ws.getCell(row, col); return null; };
+  const textOf = (cell: ExcelJS.Cell | null) => (cell ? textAt(ws, Number(cell.row), Number(cell.col)) : "");
+  const clock = (cell: ExcelJS.Cell | null) => { const raw = cell && plain(cell.value); return raw instanceof Date ? raw.toISOString().slice(11, 16) : typeof raw === "number" && raw < 1 ? new Date(Math.round(raw * 1440) * 60000).toISOString().slice(11, 16) : clockText(oneLine(textOf(cell))); };
+  const last = ws.rowCount;
+  const head = (test: RegExp) => { for (let row = 1; row <= Math.min(last, 13); row += 1) for (const [from, to] of [[1, RIGHT - 2], [RIGHT - 1, 31]] as const) { const col = label(row, from, to, test); if (col) return valueCell(row, col + 1, to); } return null; };
+  const starts: number[] = [];
+  for (let row = 14; row <= last; row += 1) if (label(row, 1, 6, /^location\s*:?/i)) starts.push(row);
+  if (!starts.length) throw new Error('Không thấy dòng "Location:" của phiếu kiểm tra.');
+  const images = await imagesOf(wb, ws, token, notes);
+  let above = 14, extra = 0;
+  const items = starts.map((row, index): SetInspection["items"][number] => {
+    const end = Math.min(last, (starts[index + 1] ?? last + 1) - 1, row + 14);
+    /** Chữ từ sau nhãn `from` tới trước nhãn `to` ở một bên của phiếu. */
+    const block = (first: number, final: number, from: RegExp, to: RegExp) => {
+      const out: string[] = [];
+      let on = false;
+      for (let line = row; line <= end; line += 1) for (let col = first; col <= final; col += 1) {
+        const text = at(line, col);
+        if (!text) continue;
+        if (on && to.test(text)) return lines(out.join("\n"));
+        if (!on && from.test(text)) { on = true; const rest = text.replace(from, "").trim(); if (rest) out.push(rest); } else if (on) out.push(text);
+      }
+      return lines(out.join("\n"));
+    };
+    const dateAt = (test: RegExp, first: number, final: number) => { for (let line = row; line <= end; line += 1) { const col = label(line, first, final, test); if (col) { above = line; const cell = valueCell(line, col + 1, final); return cell ? isoOf(cell.value) : ""; } } return ""; };
+    const place = label(row, 1, 6, /^location\s*:?/i), hour = label(row, 7, RIGHT - 2, /^time\s*:?/i);
+    const inside = images.filter((image) => image.row > above && image.row < row);
+    const side = (after: boolean) => { const list = inside.filter((image) => (image.col >= RIGHT - 1) === after); extra += Math.max(0, list.length - 1); return list[0]?.token ?? ""; };
+    const photos = { before: side(false), after: side(true) };
+    let person = "";
+    for (let col = RIGHT - 1; col <= 31 && !person; col += 1) person = /person in charge[^:]*:\s*(.*)$/i.exec(oneLine(at(row, col)))?.[1] ?? "";
+    return {
+      location: oneLine(textOf(valueCell(row, place + 1, (hour || RIGHT - 1) - 1))), time: hour ? clock(valueCell(row, hour + 1, RIGHT - 2)) : "",
+      problem: block(1, RIGHT - 2, /^problem\s*:?/i, /^countermeasure\s*:?/i), countermeasure: block(1, RIGHT - 2, /^countermeasure\s*:?/i, /^target time\s*:?/i),
+      comment: block(RIGHT - 1, 31, /^comment\s*:?/i, /^finish time\s*:?/i), person,
+      finish: dateAt(/^finish time\s*:?/i, RIGHT - 1, 31), target: dateAt(/^target time\s*:?/i, 1, RIGHT - 2), photos,
+    };
+  });
+  if (extra) notes.push(`Mỗi khung Before, After chỉ lấy một ảnh; bỏ qua ${extra} ảnh.`);
+  const attention = oneLine(textOf(head(/^attention to\s*:?/i))), dateCell = head(/^check date\s*:?/i);
+  return { notes, project: oneLine(textOf(head(/^project/i))), inspection: {
+    date: dateCell ? isoOf(dateCell.value) : "", reporter: oneLine(textOf(head(/^reported by\s*:?/i))), attention, cc: oneLine(textOf(head(/^cc\s*:?$/i))),
+    items: items.map((item) => ({ ...item, person: same(item.person) === same(attention) ? "" : item.person })).filter((item) => [item.location, item.problem, item.countermeasure, item.comment, item.photos.before, item.photos.after].some(Boolean)),
+  } };
 }
 
 // ---------- Nhận loại file theo cấu trúc ----------

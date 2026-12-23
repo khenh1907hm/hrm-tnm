@@ -8,7 +8,7 @@ const box = { top: thin, left: thin, bottom: thin, right: thin };
 const center = { horizontal: "center" as const, vertical: "middle" as const, wrapText: true };
 const fill = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
 
-/** Bảng xe nâng / giàn giáo theo ngày: mỗi tháng (M và M+1) một sheet, mỗi loại một bảng. */
+/** Bảng xe nâng / giàn giáo theo ngày: mỗi tháng (M và M+1) một sheet, mỗi loại một bảng. Tháng sau chưa nhập thì để ô trống. */
 export async function buildEquipmentWorkbook(report: MonthlyReport): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
   for (const month of [report.month, nextMonth(report.month)]) {
@@ -45,7 +45,7 @@ export async function buildEquipmentWorkbook(report: MonthlyReport): Promise<Uin
   return new Uint8Array(await wb.xlsx.writeBuffer());
 }
 
-/** Bảng "Thống kê tỷ lệ dùng thiết bị pin cầm tay". Tổng số máy là công thức; tỷ lệ là số người lập gõ, chưa gõ thì để trống. */
+/** Bảng "Thống kê tỷ lệ dùng thiết bị pin cầm tay". Tổng số máy là công thức; tỷ lệ từng dòng là số người lập gõ, ô Tổng là trung bình các dòng đã nhập. */
 export async function buildBatteryWorkbook(report: MonthlyReport, project: { name: string; pmName: string }, today: string): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("TNM", { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
@@ -69,7 +69,7 @@ export async function buildBatteryWorkbook(report: MonthlyReport, project: { nam
   ws.getCell(total, 4).value = { formula: `SUM(D${head + 1}:D${last})`, result: sum("battery") };
   ws.getCell(total, 5).value = { formula: `C${total}+D${total}`, result: sum("electric") + sum("battery") };
   const ratio = overallRatio(report);
-  ws.getCell(total, 6).value = ratio === null ? null : ratio / 100;
+  ws.getCell(total, 6).value = { formula: `IF(COUNT(F${head + 1}:F${last})=0,"",AVERAGE(F${head + 1}:F${last}))`, result: ratio === null ? "" : ratio / 100 };
   for (let row = head; row <= total; row += 1) for (let col = 1; col <= 6; col += 1) {
     const cell = ws.getCell(row, col);
     cell.border = box;

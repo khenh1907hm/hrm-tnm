@@ -1,5 +1,6 @@
 "use client";
 import { getSupabaseClient } from "../../../lib/supabase/client";
+import type { SetInspection } from "../../../modules/projects/folderSet";
 import { parseMarks, type Inspection, type InspectionItem, type InspectionProject, type InspectionStatus, type PhotoMark } from "../../../modules/inspections/types";
 
 /** Gọi Supabase cho Báo cáo công trình (bảng site_inspections, site_inspection_items, kho ảnh site-inspection-photos). */
@@ -105,6 +106,44 @@ export async function deleteItem(itemId: string) { const { error } = await clien
 export async function submitInspection(id: string) { const { error } = await client().rpc("site_inspection_submit", { p_id: id }); fail(error); }
 export async function markFixed(id: string) { const { error } = await client().rpc("site_inspection_mark_fixed", { p_id: id }); fail(error); }
 export async function closeInspection(id: string, reopen = false) { const { error } = await client().rpc("site_inspection_close", { p_id: id, p_reopen: reopen }); fail(error); }
+
+const denied = "Chỉ người lập phiếu hoặc Admin sửa được báo cáo công trình tháng này. Chọn giữ theo web ở phần Ban Giám đốc kiểm tra rồi cập nhật lại.";
+/**
+ * Lưu phiếu lấy từ file Excel: chưa có phiếu thì tạo phiếu nháp (không gửi thông báo), có rồi thì sửa phiếu đó, lỗi thứ mấy theo thứ tự.
+ * send: tải ảnh mới lên kho của phiếu, trả về dữ liệu đã thay mã ảnh.
+ */
+export async function saveFromFile(projectId: string, old: Inspection | null, wanted: SetInspection, send: (value: SetInspection, inspectionId: string) => Promise<SetInspection>): Promise<void> {
+  if (old?.status === "closed") throw new Error("Báo cáo công trình tháng này đã đóng. Mở lại ở tab Báo cáo công trình rồi cập nhật.");
+  let id = old?.id ?? "";
+  const head = { check_date: wanted.date, attention_name: wanted.attention, cc: wanted.cc };
+  if (!old) {
+    const project = (await inspectionProjects()).find((item) => item.projectId === projectId);
+    const { data: auth } = await client().auth.getUser();
+    const { data, error } = await client().from("site_inspections").insert({ ...head, project_id: projectId, reporter_id: auth.user?.id, reporter_name: wanted.reporter, number: "", attention_employee_id: project?.assigneeEmployeeId ?? null, attention_name: wanted.attention || project?.assigneeName || "" }).select("id").single();
+    if (error?.message.includes("row-level security")) throw new Error("Bạn không có quyền lập báo cáo công trình cho dự án này.");
+    fail(error);
+    id = str((data as Row).id);
+  } else {
+    const { data, error } = await client().from("site_inspections").update({ ...head, ...(wanted.reporter ? { reporter_name: wanted.reporter } : {}) }).eq("id", id).select("id");
+    fail(error);
+    if (!data?.length) throw new Error(denied);
+  }
+  const value = await send(wanted, id);
+  for (const [index, item] of value.items.entries()) {
+    const own = old?.items[index];
+    const after = item.photos.after || null, before = item.photos.before || null;
+    const row = {
+      inspection_id: id, seq: index + 1, location: item.location.slice(0, 200), found_time: item.time.slice(0, 20), problem: item.problem.slice(0, 2000), countermeasure: item.countermeasure.slice(0, 2000), target_date: item.target || null,
+      before_photo: before, after_photo: after, comment: item.comment.slice(0, 2000), finish_date: item.finish || null, fixed_by_name: item.person,
+      // Đổi ảnh thì nét khoanh cũ không còn đúng chỗ
+      ...(own?.beforePhoto === before ? {} : { before_marks: [] }), ...(own?.afterPhoto === after ? {} : { after_marks: [] }), ...(after && !own?.fixedAt ? { fixed_at: new Date().toISOString() } : {}),
+    };
+    const { data, error } = own ? await client().from("site_inspection_items").update(row).eq("id", own.id).select("id") : await client().from("site_inspection_items").insert(row).select("id");
+    fail(error);
+    if (!data?.length) throw new Error(denied);
+  }
+  for (const item of old?.items.slice(value.items.length) ?? []) await deleteItem(item.id);
+}
 
 /** Thu nhỏ ảnh (cạnh dài 1600 px, JPEG) rồi tải lên <phiếu>/<người tải>/…; trả về đường dẫn trong kho. */
 export async function uploadPhoto(inspectionId: string, file: Blob): Promise<string> {
