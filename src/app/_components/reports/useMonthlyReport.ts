@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { applySet, mergeTools, setFrom, type SetData, type SetKind, type SetSection } from "../../../modules/projects/folderSet";
+import { applyCheck, applySet, applyTraining, mapPhotos, setFrom, type SetCheck, type SetData, type SetKind, type SetSection, type SetTraining } from "../../../modules/projects/folderSet";
 import { applyDetails } from "../../../modules/projects/manpowerDetail";
 import { DEFAULT_SUBCONTRACTOR, chartFromPrevious, newArea, type ManpowerChart, type ManpowerSetup } from "../../../modules/projects/manpowerChart";
 import { monthFileName } from "../../../modules/projects/monthlyFolder";
@@ -12,7 +12,7 @@ import type { Inspection } from "../../../modules/inspections/types";
 import type { OrgChart } from "../../../modules/projects/orgChart";
 import type { ProjectStore } from "../../../modules/projects/store";
 import type { Project } from "../../../modules/projects/types";
-import { ITEM_KEYS, type ImportedCheck, type LoadedImage, type ToolCheck, type ToolCheckRow } from "../../../modules/projects/toolCheck";
+import { ITEM_KEYS, type ImportedPhoto, type LoadedImage, type ToolCheck } from "../../../modules/projects/toolCheck";
 import { orgChartPdfBytes, signatureOf } from "../projects/OrgChartTab";
 import type { EmployeeSource } from "../projects/projectShared";
 import { downloadBytes } from "../purchases/FormExport";
@@ -36,7 +36,9 @@ const message = (error: unknown, fallback: string) => (error instanceof Error &&
 /** Một file đã dựng xong, chờ tải về hoặc ghi vào folder. */
 export type OutFile = { name: string; type: string; bytes: Uint8Array };
 /** File của báo cáo tháng: loại (để đặt tên cố định trong folder dùng chung), phiếu Tool check nếu có. */
-export type MonthFile = OutFile & { kind: SetKind; check?: ToolCheck };
+export type MonthFile = OutFile & { kind: SetKind; check?: ToolCheck; training?: Training; photos?: ReadonlyMap<string, LoadedImage> };
+/** Chỗ sửa lấy từ bộ file trong folder. images: ảnh mới theo mã "new:…". */
+export type SetTake = { data: Partial<SetData>; sections: SetSection[]; checks: SetCheck[]; trainings: { id?: string | undefined; training: SetTraining }[]; images: ReadonlyMap<string, ImportedPhoto> };
 function uniqueNames(files: MonthFile[]): MonthFile[] {
   const used = new Set<string>();
   return files.map((file) => {
@@ -234,36 +236,47 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
   /** Phiếu Tool check cùng ngày, không có thì cùng tháng (mỗi tháng một phiếu). */
   const checkOf = (date: string): ToolCheck | null => ready?.toolChecks.find((check) => check.date === date) ?? ready?.toolChecks.find((check) => check.date.slice(0, 7) === date.slice(0, 7)) ?? null;
   /** Đưa chỗ sửa trong folder vào tháng đang mở và lưu (kèm phần đang sửa trên web); chỉ ghi dữ liệu của tháng này. false: không có gì để lưu. */
-  const takeSet = async (data: Partial<SetData>, sections: readonly SetSection[], tools: readonly (ImportedCheck & { date: string })[]): Promise<boolean> => {
+  const takeSet = async (take: SetTake): Promise<boolean> => {
     setNow();
     if (!project || !ready || !profile) return false;
+    const { sections, checks, trainings } = take;
     const pendingWeb = Boolean(report) && (isDirty || autoFilled);
-    if (!sections.length && !tools.length && !pendingWeb) return false;
+    if (!sections.length && !checks.length && !trainings.length && !pendingWeb) return false;
     setBusy("save");
     try {
+      // Tải hết ảnh mới lên kho trước, lỗi thì dừng khi chưa lưu gì
+      const uploaded = async <T,>(value: T, send: (photo: ImportedPhoto) => Promise<string>): Promise<T> => {
+        const tokens = new Set<string>();
+        mapPhotos(value, (token) => { if (token.startsWith("new:")) tokens.add(token); return token; });
+        const paths = new Map<string, string>();
+        for (const token of tokens) { const photo = take.images.get(token); if (photo) paths.set(token, await send(photo)); }
+        return mapPhotos(value, (token) => (token.startsWith("new:") ? paths.get(token) ?? "" : token));
+      };
+      const own = (photo: ImportedPhoto) => api.uploadPhoto(projectId, new Blob([photo.buffer], { type: `image/${photo.extension === "jpg" ? "jpeg" : photo.extension}` }));
+      const data = await uploaded(take.data, own), lessons = await uploaded(trainings, own);
+      const phieu = await uploaded(checks, (photo) => api.uploadToolPhoto(projectId, photo));
+
       if (dirty.profile) await api.saveProfile(projectId, profile);
-      if (sections.length || pendingWeb) {
+      if (sections.length || lessons.length || pendingWeb) {
         const chart = ready.chart ?? { month, issuedOn: today(), rev: "00", areas: [] };
         const now = { report: report ?? emptyReport(month, uid), chart, shown: ready.manpower ?? chart };
         const next = sections.length ? applySet(data, sections, now, uid) : now;
         if (sections.includes("people") || (ready.chart && !ready.chartSaved)) await mp.saveChart(projectId, next.chart);
-        await api.saveReport(projectId, next.report);
+        await api.saveReport(projectId, lessons.reduce((value, item) => applyTraining(value, item.id, item.training, uid), next.report));
       }
-      for (const file of tools) {
-        const own = checkOf(file.date);
-        const rows: ToolCheckRow[] = [];
-        for (const { row, images } of mergeTools(own, file)) {
-          const photos = { ...row.photos };
-          for (const key of ITEM_KEYS) if (images[key]) photos[key] = await api.uploadToolPhoto(projectId, images[key]);
-          rows.push({ ...row, photos });
-        }
-        await api.saveToolCheck(projectId, own?.id ?? null, { date: file.date, checkedBy: file.checkedBy || own?.checkedBy || "", rows });
+      for (const check of phieu) {
+        const old = checkOf(check.date);
+        await api.saveToolCheck(projectId, old?.id ?? null, { date: check.date, checkedBy: check.checkedBy, rows: applyCheck(old, check) });
       }
       await load(project, month);
       setRevision((value) => value + 1);
     } finally { setBusy(""); }
     return true;
   };
+  /** Ảnh báo cáo tháng để chèn vào file Excel. */
+  const loadPhotos = async (list: readonly string[]) => toBuffers(await api.loadImages(list.map((path) => ({ bucket: api.PHOTO_BUCKET, path })), 1200, (done, total) => setBusy(`Đang tải ảnh ${done}/${total}…`)).finally(() => setBusy("")));
+  /** Link xem ảnh Tool check (popup so sánh). */
+  const toolUrls = (list: readonly string[]) => api.signedUrls(api.TOOL_BUCKET, list);
 
   /** Dựng file PowerPoint. blank: file mẫu trống (không lấy dữ liệu, ảnh của dự án). */
   const makeDeck = async (blank = false): Promise<OutFile> => {
@@ -313,7 +326,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
   };
 
   /** Báo cáo huấn luyện BC-04-F07; item = null: file mẫu trống. Ngày sinh lấy từ hồ sơ nhân sự lúc xuất, theo quyền người xuất. */
-  const makeTraining = async (item: Training | null): Promise<OutFile> => {
+  const makeTraining = async (item: Training | null): Promise<OutFile & Pick<MonthFile, "photos">> => {
     if (!project) throw new Error("Chưa chọn dự án.");
     const { buildTrainingWorkbook, TRAINING_TEMPLATE } = await import("../../../modules/projects/trainingWorkbook");
     const response = await fetch(TRAINING_TEMPLATE, { cache: "no-cache" });
@@ -325,7 +338,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       return { ...person, dob: found?.dob ?? "" };
     })) : [];
     const bytes = await buildTrainingWorkbook(await response.arrayBuffer(), { project: { code: project.code, name: project.name }, training: item ? { ...item, people } : null, photos });
-    return { name: monthFileName(item?.date.slice(0, 7) || P, project.code, item ? `BC-04-F07 Báo cáo huấn luyện ${item.date.split("-").reverse().join("-")}` : "BC-04-F07 Báo cáo huấn luyện", "xlsx"), type: XLSX, bytes };
+    return { name: monthFileName(item?.date.slice(0, 7) || P, project.code, item ? `BC-04-F07 Báo cáo huấn luyện ${item.date.split("-").reverse().join("-")}` : "BC-04-F07 Báo cáo huấn luyện", "xlsx"), type: XLSX, bytes, photos };
   };
 
   /** Mọi file của folder báo cáo tháng: PowerPoint và từng file Excel phụ lục. Phần chưa có dữ liệu (hoặc blank) là biểu mẫu trống. */
@@ -357,11 +370,11 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       for (const check of checks.length ? checks : [blankCheck]) {
         const wanted = check.rows.flatMap((row) => row.items.flatMap((key) => row.photos[key] ? [{ bucket: api.TOOL_BUCKET, path: row.photos[key]! }] : []));
         const images = await toBuffers(await api.loadImages(wanted, 1000, (done, total) => setBusy(`Đang tải ảnh Tool check ${done}/${total}…`)));
-        out.push({ ...file("tools", check.date.slice(0, 7) || P, `Tool check${check.date ? ` ${check.date.split("-").reverse().join("-")}` : ""}`, await buildToolCheckWorkbook(check, own, images)), ...(check.date ? { check } : {}) });
+        out.push({ ...file("tools", check.date.slice(0, 7) || P, `Tool check${check.date ? ` ${check.date.split("-").reverse().join("-")}` : ""}`, await buildToolCheckWorkbook(check, own, images)), photos: images, ...(check.date ? { check } : {}) });
       }
 
       const trainings = blank ? [] : data.trainings;
-      for (const item of trainings.length ? trainings : [null]) out.push({ ...await makeTraining(item), kind: "training" });
+      for (const item of trainings.length ? trainings : [null]) out.push({ ...await makeTraining(item), kind: "training", ...(item ? { training: item } : {}) });
 
       const [leftLogo, certLogo] = await Promise.all([logoImage("/org-chart/taikisha.png").catch(() => undefined), logoImage("/report-logos/iso-certified.png").catch(() => undefined)]);
       const blankItem: Inspection["items"][number] = { id: "b", seq: 1, location: "", foundTime: "", problem: "", countermeasure: "", targetDate: null, beforePhoto: null, beforeMarks: [], afterPhoto: null, afterMarks: [], comment: "", finishDate: null, fixedByName: "", fixedAt: null };
@@ -410,7 +423,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
 
   return {
     projects, project, projectId, month, P, mNo: monthNo(month), pNo: monthNo(P), ready, canEdit, profile, report, isDirty, busy, urls, N, nNo: monthNo(N),
-    prevChecks, freshTools, done, saved, autoFilled, carriedFrom, warnings, revision, setManpowerDirty, setNow, checkOf, takeSet,
+    prevChecks, freshTools, done, saved, autoFilled, carriedFrom, warnings, revision, setManpowerDirty, setNow, checkOf, takeSet, loadPhotos, toolUrls,
     pickProject, pickMonth, editProfile, edit, upload, start, save, confirm, unconfirm, exportDeck, exportTraining, monthFiles, members, refresh,
   };
 }

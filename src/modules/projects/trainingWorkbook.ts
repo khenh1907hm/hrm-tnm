@@ -10,7 +10,7 @@ export const TRAINING_TEMPLATE = "/templates/bao-cao-thang/BC-04-F07.xlsx";
 export type TrainingPhoto = { buffer: ArrayBuffer; width: number; height: number };
 
 /** Khung ảnh của mẫu: ô đầu ảnh (dòng, cột 1-based), số dòng, ô chú giải. */
-const FRAMES = [
+export const FRAMES = [
   { row: 24, col: 2, rows: 12, note: "B36" }, { row: 24, col: 27, rows: 12, note: "AA36" },
   { row: 43, col: 2, rows: 12, note: "B55" }, { row: 43, col: 27, rows: 12, note: "AA55" },
   { row: 61, col: 2, rows: 14, note: "B75" }, { row: 61, col: 27, rows: 14, note: "AA75" },
@@ -19,7 +19,7 @@ const FRAMES = [
 const SUBJECT_CELL = ["A21", "A40", "A58"] as const;
 const FRAME_COLS = 22;
 const ROW_PX = 15; // 11,25 pt
-const FIRST_PERSON = 112;
+export const FIRST_PERSON = 112;
 const TEMPLATE_PEOPLE = 25;
 const LIST_TITLE = 105; // dòng "DANH SÁCH NGƯỜI ĐƯỢC HUẤN LUYỆN"
 const PERSON_COLS = ["A", "D", "S", "Z", "AN"] as const;

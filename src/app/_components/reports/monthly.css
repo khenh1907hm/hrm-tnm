@@ -74,6 +74,27 @@
 .mf-diff td { white-space: pre-line; vertical-align: top; color: var(--muted); }
 .mf-diff td:first-child { color: var(--ink); }
 .mf-diff td.is-picked { color: var(--ok); background: var(--ok-bg); }
+.mf-diff td label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.mf-diff td label > span { min-width: 0; overflow-wrap: anywhere; }
+.mf-diff td small, .mf-cells { display: block; font-weight: 400; }
+.mf-dialog { max-width: 980px; max-height: 90vh; display: flex; flex-direction: column; }
+.mf-dialog-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 14px; align-content: start; padding: 16px 20px; }
+.mf-dialog-body p { margin: 0; }
+.mf-dialog-body .pj-table { table-layout: fixed; min-width: 560px; }
+.mf-dialog footer { flex-wrap: wrap; }
+.mf-sum { margin-right: auto; color: var(--muted); }
+.mf-note { color: var(--warn); }
+.mf-photos { display: flex; flex-wrap: wrap; gap: 6px; }
+.mf-photos img { width: 96px; height: 72px; object-fit: contain; border-radius: 4px; background: var(--surface); }
+.mf-backdrop { z-index: 60; }
+@media (max-width: 640px) {
+  .mf-dialog-body { padding: 12px; }
+  .mf-dialog-body .pj-table { min-width: 0; }
+  .mf-dialog-body .pj-table th, .mf-dialog-body .pj-table td { padding: 8px 4px; overflow-wrap: anywhere; }
+  .mf-dialog-body .pj-table .pill { white-space: normal; }
+  .mf-diff td label { gap: 4px; }
+  .mf-photos img { width: 64px; height: 48px; }
+}
 .mf-linked .button { color: var(--ink); }
 .mf-bottom { justify-content: flex-end; }
 .mf-table td:nth-child(2) { overflow-wrap: anywhere; min-width: 220px; }

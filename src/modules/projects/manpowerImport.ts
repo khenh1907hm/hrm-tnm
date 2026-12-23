@@ -8,7 +8,8 @@ import { sameName, type ManpowerDetail } from "./manpowerDetail";
  *  - Mẫu tháng (sheet có "Date No." và các khu vực đánh số La Mã).
  *  - Mẫu chi tiết (sheet có "SUBCON", "DETAIL OF WORKS", tháng / ngày / thứ theo cột).
  */
-export type ParsedTask = { name: string; from: number | null; to: number | null };
+/** skipped: ngày bỏ trống ở giữa (trừ Chủ nhật, ngày nghỉ), chỉ ghi khi đọc file do web xuất. */
+export type ParsedTask = { name: string; from: number | null; to: number | null; skipped?: number[] };
 export type ParsedChart = {
   kind: "chart"; sheet: string; month: string; mainContractor: string; projectTitle: string; workItem: string; subcontractor: string; issuedOn: string; rev: string;
   areas: { name: string; counts: Record<number, number>; tasks: ParsedTask[] }[]; notes: string[];
@@ -55,22 +56,28 @@ function rightOf(ws: ExcelJS.Worksheet, at: { row: number; col: number }, span =
 }
 const isoDate = (value: unknown) => (value instanceof Date ? value.toISOString().slice(0, 10) : "");
 
-/** Ô được tô màu thật (không phải trắng, xám Chủ nhật). Mẫu tô ở hàng công việc hoặc hàng kẻ mỏng ngay trên. */
-function painted(ws: ExcelJS.Worksheet, row: number, col: number): boolean {
+/**
+ * Ô được tô màu thật (không phải trắng, xám Chủ nhật). Mẫu tô ở hàng công việc hoặc hàng kẻ mỏng ngay trên.
+ * own: file do web xuất rồi người dùng sửa: nền của mẫu đã biết trước nên nhận cả màu nhạt, đen.
+ */
+function painted(ws: ExcelJS.Worksheet, row: number, col: number, own = false): boolean {
   const fill = ws.getCell(row, col).fill as ExcelJS.FillPattern | undefined;
   if (fill?.type !== "pattern" || fill.pattern !== "solid") return false;
-  const color = fill.fgColor as { argb?: string; theme?: number } | undefined;
+  const color = fill.fgColor as { argb?: string; theme?: number; indexed?: number } | undefined;
   // Cột ngày nghỉ của file web xuất (manpowerWorkbook HOLIDAY) không phải ngày làm
   if (color?.argb?.toUpperCase() === "FFF8CBAD") return false;
   if (color?.argb) {
     const [r, g, b] = [2, 4, 6].map((at) => parseInt(color.argb!.slice(at, at + 2), 16)) as [number, number, number];
+    if (own) return !["FFE7E6E6", "FFEBF1DE"].includes(color.argb.toUpperCase()) && (Math.max(r, g, b) - Math.min(r, g, b) > 12 || Math.max(r, g, b) < 150);
     return Math.max(r, g, b) - Math.min(r, g, b) > 60;
   }
+  if (own && color?.indexed !== undefined) return ![1, 9, 22, 64, 65].includes(color.indexed);
+  if (own && (color?.theme === 1 || color?.theme === 3)) return true;
   return color?.theme !== undefined && color.theme >= 4;
 }
 
 /** Mẫu tháng (file 1). */
-export function parseChartSheet(ws: ExcelJS.Worksheet): ParsedChart | null {
+export function parseChartSheet(ws: ExcelJS.Worksheet, own = false): ParsedChart | null {
   const dateNo = find(ws, (value) => /^date\s*no\.?$/i.test(value));
   if (!dateNo) return null;
   const days: { col: number; day: number }[] = [];
@@ -111,9 +118,10 @@ export function parseChartSheet(ws: ExcelJS.Worksheet): ParsedChart | null {
       for (const { col, day } of days) { const value = numberAt(ws, row, col); if (day <= last && value !== null && value >= 0) counts[day] = Math.trunc(value); }
       areas.push({ name, counts, tasks: [] });
     } else if (/^\d+$/.test(mark) && areas.length) {
-      const on = days.filter(({ col, day }) => day <= last && (painted(ws, row, col) || (!text(ws, row - 1, noAt.col) && painted(ws, row - 1, col)))).map((item) => item.day);
+      const on = days.filter(({ col, day }) => day <= last && (painted(ws, row, col, own) || (!text(ws, row - 1, noAt.col) && painted(ws, row - 1, col, own)))).map((item) => item.day);
       if (!on.length) undated += 1;
-      areas.at(-1)!.tasks.push({ name: name.replace(/^công việc\s*\d*\s*:\s*/i, "").trim(), from: on[0] ?? null, to: on.at(-1) ?? null });
+      const skipped = own ? days.filter(({ col, day }) => day > on[0]! && day < on.at(-1)! && !on.includes(day) && !ws.getCell(row, col).isMerged && new Date(`${month}-${pad(day)}T00:00:00Z`).getUTCDay() !== 0).map((item) => item.day) : [];
+      areas.at(-1)!.tasks.push({ name: name.replace(/^công việc\s*\d*\s*:\s*/i, "").trim(), from: on[0] ?? null, to: on.at(-1) ?? null, ...(skipped.length ? { skipped } : {}) });
     }
   }
   if (!areas.length) return null;
@@ -210,7 +218,8 @@ function zoned(raws: readonly { zoneLabel: string; name: string; days: Record<st
 }
 
 /** Mở file .xlsx (bỏ hình, biểu đồ để đọc được mọi file) và nhận ra mẫu. */
-export async function parseManpowerFile(bytes: ArrayBuffer | Uint8Array): Promise<ParsedFile> {
+/** Mở file Excel chỉ lấy ô và màu (bỏ biểu đồ, ảnh, định dạng phụ mà ExcelJS không đọc được). */
+export async function loadCells(bytes: ArrayBuffer | Uint8Array): Promise<ExcelJS.Workbook> {
   const zip = await JSZip.loadAsync(bytes).catch(() => { throw new Error("Không mở được file. Hãy lưu lại dạng Excel (.xlsx) rồi thử lại."); });
   for (const path of Object.keys(zip.files)) {
     if (/^xl\/(drawings|charts|media|comments|externalLinks|printerSettings)/.test(path) || /^xl\/worksheets\/_rels\//.test(path)) zip.remove(path);
@@ -221,8 +230,12 @@ export async function parseManpowerFile(bytes: ArrayBuffer | Uint8Array): Promis
   }
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await zip.generateAsync({ type: "arraybuffer" }));
+  return wb;
+}
+export async function parseManpowerFile(bytes: ArrayBuffer | Uint8Array, own = false): Promise<ParsedFile> {
+  const wb = await loadCells(bytes);
   const sheets = wb.worksheets.filter((ws) => ws.state === "visible");
-  for (const ws of sheets) { const found = parseChartSheet(ws) ?? parseDetailSheet(ws); if (found) return found; }
+  for (const ws of sheets) { const found = parseChartSheet(ws, own) ?? parseDetailSheet(ws); if (found) return found; }
   throw new Error("Không nhận ra mẫu. Cần file Manpower Chart tháng (có dòng “Date No.”) hoặc file chi tiết (có cột “DETAIL OF WORKS”).");
 }
 

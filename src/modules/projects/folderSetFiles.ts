@@ -1,8 +1,10 @@
 import ExcelJS from "exceljs";
-import { commonOf, lines, oneLine, OTHER_FIELDS, same, type SetArea, type SetBattery, type SetData, type SetEquipment, type SetKind, type SetOther, type SetPlan } from "./folderSet";
-import { parseManpowerFile } from "./manpowerImport";
+import { commonOf, lines, oneLine, OTHER_FIELDS, same, type SetArea, type SetBattery, type SetData, type SetEquipment, type SetKind, type SetCheck, type SetOther, type SetPlan, type SetProgress, type SetTraining, trainingOf } from "./folderSet";
+import { loadCells, parseManpowerFile } from "./manpowerImport";
 import { monthDays } from "./manpowerChart";
-import { batteryRatio, nextMonth } from "./monthlyReport";
+import { batteryRatio, MAX_IWP_PHOTOS, MAX_PHOTOS, nextMonth } from "./monthlyReport";
+import { ITEM_KEYS, parseToolCheckWorkbook, type ImportedPhoto, type LoadedImage } from "./toolCheck";
+import { FIRST_PERSON, FRAMES } from "./trainingWorkbook";
 
 /** Đọc lại các file Excel của bộ dùng chung (đúng mẫu web đã xuất), và file "Ke hoach, IWP, ghi chu". */
 function plain(value: ExcelJS.CellValue): string | number | Date | boolean | null {
@@ -29,10 +31,11 @@ async function open(bytes: ArrayBuffer) {
   return wb;
 }
 
-async function readPeople(bytes: ArrayBuffer): Promise<{ month: string; people: SetArea[] }> {
-  const parsed = await parseManpowerFile(bytes);
+async function readPeople(bytes: ArrayBuffer, notes: string[]): Promise<{ month: string; people: SetArea[] }> {
+  const parsed = await parseManpowerFile(bytes, true);
   if (parsed.kind !== "chart") throw new Error("Không phải mẫu Manpower Chart tháng.");
   const days = monthDays(parsed.month);
+  for (const area of parsed.areas) for (const task of area.tasks) if (task.skipped) notes.push(`${oneLine(area.name)} · ${oneLine(task.name)}: ngày ${task.skipped.join(", ")} không tô màu, nhưng web chỉ ghi được một khoảng liền nên tính từ ngày ${task.from} đến ngày ${task.to}.`);
   return { month: parsed.month, people: parsed.areas.map((area) => ({
     name: oneLine(area.name), ...commonOf(days.map((day) => area.counts[day.day] ?? 0)),
     tasks: area.tasks.filter((task) => task.name.trim()).map((task) => ({ name: oneLine(task.name), from: task.from, to: task.to === days.length ? "end" as const : task.to })),
@@ -40,7 +43,7 @@ async function readPeople(bytes: ArrayBuffer): Promise<{ month: string; people: 
 }
 
 async function readEquipment(bytes: ArrayBuffer, month: string): Promise<SetEquipment[]> {
-  const wb = await open(bytes);
+  const wb = await loadCells(bytes);
   const sheet = (value: string) => wb.getWorksheet(`T${Number(value.slice(5, 7))}-${value.slice(0, 4)}`);
   const read = (ws: ExcelJS.Worksheet, value: string) => {
     const days = monthDays(value).length;
@@ -60,7 +63,7 @@ async function readEquipment(bytes: ArrayBuffer, month: string): Promise<SetEqui
 }
 
 async function readBattery(bytes: ArrayBuffer): Promise<SetBattery> {
-  const wb = await open(bytes);
+  const wb = await loadCells(bytes);
   for (const ws of wb.worksheets) {
     let head = 0;
     for (let row = 1; row <= Math.min(ws.rowCount, 30) && !head; row += 1) if (/^stt$/i.test(textAt(ws, row, 1)) && /tên thiết bị/i.test(textAt(ws, row, 2))) head = row;
@@ -81,52 +84,207 @@ async function readBattery(bytes: ArrayBuffer): Promise<SetBattery> {
   throw new Error('Không thấy bảng có cột "STT", "Tên thiết bị".');
 }
 
-// ---------- Ke hoach, IWP, ghi chu ----------
-const PLAN = "Ke hoach", OTHER = "IWP, ghi chu", FIRST = 4;
-const PLAN_COLUMNS: readonly [string, number][] = [["Khu vực", 30], ["Số người tháng này", 14], ["Công việc tháng này", 60], ["Số người tháng sau", 14], ["Công việc tháng sau", 60]];
-const thin = { style: "thin" as const, color: { argb: "FFBFBFBF" } };
-const box = { top: thin, left: thin, bottom: thin, right: thin };
-export async function buildContentWorkbook(data: Pick<SetData, "plan" | "other">): Promise<Uint8Array> {
-  const wb = new ExcelJS.Workbook();
-  const sheet = (name: string, title: string, hint: string, columns: readonly [string, number][], rows: (string | number | null)[][]) => {
-    const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: FIRST - 1 }], pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-    Object.assign(ws.getCell(1, 1), { value: title, font: { bold: true, size: 13 } });
-    Object.assign(ws.getCell(2, 1), { value: hint, font: { italic: true, color: { argb: "FF666666" } } });
-    columns.forEach(([text, width], index) => { ws.getColumn(index + 1).width = width; Object.assign(ws.getCell(FIRST - 1, index + 1), { value: text, font: { bold: true }, border: box, fill: { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCE6F1" } }, alignment: { vertical: "middle", horizontal: "center", wrapText: true } }); });
-    rows.forEach((cells, at) => cells.forEach((value, index) => Object.assign(ws.getCell(FIRST + at, index + 1), { value, border: box, font: { bold: index === 0 }, alignment: { vertical: "top", wrapText: true, horizontal: typeof value === "number" ? "center" : "left" } })));
-  };
-  sheet(PLAN, "Kế hoạch thi công", "Mỗi khu vực một dòng. Hai cột tháng sau để trống nếu tháng sau không làm. Xuống dòng trong ô: Alt + Enter.", PLAN_COLUMNS, data.plan.map((row) => [row.area || null, row.workers, row.text || null, row.nextWorkers, row.nextText || null]));
-  sheet(OTHER, "IWP, ghi chú", "Chỉ sửa cột Nội dung.", [["Mục", 44], ["Nội dung", 90]], OTHER_FIELDS.map(({ key, label }) => { const value = data.other[key]; return [label, typeof value === "boolean" ? (value ? "Có" : "Không") : value || null]; }));
-  return new Uint8Array(await wb.xlsx.writeBuffer());
-}
-async function readContent(bytes: ArrayBuffer): Promise<Partial<SetData>> {
-  const wb = await open(bytes);
-  const plan = wb.getWorksheet(PLAN), other = wb.getWorksheet(OTHER);
-  if (!plan && !other) throw new Error(`Thiếu sheet "${PLAN}" và "${OTHER}".`);
-  const out: Partial<SetData> = {};
-  if (plan) {
-    PLAN_COLUMNS.forEach(([text], index) => { if (same(textAt(plan, FIRST - 1, index + 1)) !== same(text)) throw new Error(`Sheet ${PLAN}: dòng ${FIRST - 1}, cột ${index + 1} phải là "${text}".`); });
-    out.plan = [];
-    for (let row = FIRST; row <= plan.rowCount; row += 1) {
-      const item: SetPlan = { area: oneLine(textAt(plan, row, 1)), workers: whole(plan, row, 2), text: textAt(plan, row, 3), nextWorkers: whole(plan, row, 4), nextText: textAt(plan, row, 5) };
-      if (!item.area && !item.text && !item.nextText) continue;
-      if (item.text || item.nextWorkers === null && !item.nextText) item.workers ??= 0;
-      if (item.nextText) item.nextWorkers ??= 0;
-      out.plan.push(item);
-    }
-  }
-  if (other) {
-    const value = (key: keyof SetOther) => { const label = OTHER_FIELDS.find((field) => field.key === key)!.label; for (let row = FIRST; row <= other.rowCount; row += 1) if (same(textAt(other, row, 1)) === same(label)) return textAt(other, row, 2); return ""; };
-    out.other = { iwpNeeded: /^(có|co|yes|x)$/i.test(value("iwpNeeded")), iwpNote: value("iwpNote"), equipment: value("equipment"), newEquipment: value("newEquipment"), measureNext: value("measureNext"), trainingNext: value("trainingNext"), inspectionNext: value("inspectionNext") };
+// ---------- Ảnh trong file ----------
+/** Đổi ảnh nằm trong file thành mã ảnh: đường dẫn trong kho nếu là ảnh web đã ghi, "new:…" nếu là ảnh mới. */
+export type PhotoToken = (photo: ImportedPhoto) => Promise<string>;
+const READABLE = /^(png|jpe?g|gif|bmp|webp)$/i;
+/** Ảnh trên sheet theo vị trí góc trên trái (cộng một chút cho ảnh đặt hơi lệch lên ô trước), từ trái sang, trên xuống. */
+async function imagesOf(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, token: PhotoToken, notes: string[]) {
+  const out: { row: number; col: number; token: string }[] = [];
+  const placed = ws.getImages().map((image) => ({ image, at: (image.range as { tl: ExcelJS.Anchor }).tl })).sort((a, b) => Math.floor(a.at.row + 0.2) - Math.floor(b.at.row + 0.2) || a.at.col - b.at.col);
+  for (const { image, at } of placed) {
+    const media = wb.getImage(Number(image.imageId));
+    if (!media?.buffer || !READABLE.test(String(media.extension))) { notes.push(`Sheet ${ws.name}: có ảnh loại ${media?.extension ?? "lạ"} không đọc được, dùng ảnh JPG hoặc PNG.`); continue; }
+    out.push({ row: Math.floor(at.row + 0.2) + 1, col: Math.floor(at.col + 0.05) + 1, token: await token({ buffer: (media.buffer as unknown as Uint8Array).slice().buffer as ArrayBuffer, extension: media.extension }) });
   }
   return out;
 }
 
-/** month: tháng của bộ file (theo bản nhớ). Manpower Chart tự ghi tháng của nó. */
-export async function readSetFile(kind: SetKind, bytes: ArrayBuffer, month: string): Promise<{ month: string; data: Partial<SetData> }> {
-  if (kind === "manpower" || kind === "manpowerNext") { const { month: own, people } = await readPeople(bytes); return { month: own, data: { people } }; }
-  if (kind === "equipment") return { month, data: { equipment: await readEquipment(bytes, month) } };
-  if (kind === "battery") return { month, data: { battery: await readBattery(bytes) } };
-  if (kind === "content") return { month, data: await readContent(bytes) };
+// ---------- Ke hoach, IWP, ghi chu ----------
+const PLAN = "Ke hoach", PROGRESS = "Tien do", OTHER = "IWP, ghi chu", FIRST = 4;
+const PHOTO_WIDTH = 62, THUMB = 104;
+const PLAN_COLUMNS: readonly [string, number][] = [["Khu vực", 30], ["Số người tháng này", 14], ["Công việc tháng này", 60], ["Số người tháng sau", 14], ["Công việc tháng sau", 60], ["Ảnh tháng này", PHOTO_WIDTH], ["Ảnh tháng sau", PHOTO_WIDTH]];
+const PROGRESS_COLUMNS: readonly [string, number][] = [["Khu vực", 30], ["Công việc đã làm", 60], ["Ảnh", PHOTO_WIDTH]];
+const IWP_PHOTOS = "Ảnh IWP";
+const HINT = "Thêm ảnh: Insert > Pictures, chọn Place over Cells, đặt góc trên bên trái của ảnh vào ô Ảnh.";
+const thin = { style: "thin" as const, color: { argb: "FFBFBFBF" } };
+const box = { top: thin, left: thin, bottom: thin, right: thin };
+type Value = string | number | null | { photos: readonly string[] };
+export async function buildContentWorkbook(data: Pick<SetData, "plan" | "other" | "progress">, images: ReadonlyMap<string, LoadedImage> = new Map()): Promise<Uint8Array> {
+  const wb = new ExcelJS.Workbook();
+  const sheet = (name: string, title: string, hint: string, columns: readonly [string, number][], rows: Value[][]) => {
+    const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: FIRST - 1 }], pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    Object.assign(ws.getCell(1, 1), { value: title, font: { bold: true, size: 13 } });
+    Object.assign(ws.getCell(2, 1), { value: hint, font: { italic: true, color: { argb: "FF666666" } } });
+    columns.forEach(([text, width], index) => { ws.getColumn(index + 1).width = width; Object.assign(ws.getCell(FIRST - 1, index + 1), { value: text, font: { bold: true }, border: box, fill: { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCE6F1" } }, alignment: { vertical: "middle", horizontal: "center", wrapText: true } }); });
+    rows.forEach((cells, at) => {
+      const row = FIRST + at;
+      const textLines = Math.max(1, ...cells.map((value) => (typeof value === "string" ? value.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 58)), 0) : 1)));
+      if (cells.some((value) => value && typeof value === "object" && value.photos.some((path) => images.has(path)))) ws.getRow(row).height = Math.max(84, textLines * 15 + 4);
+      const height = (ws.getRow(row).height ?? 15) * 4 / 3;
+      cells.forEach((value, index) => {
+        const photos = value && typeof value === "object" ? value.photos : null;
+        Object.assign(ws.getCell(row, index + 1), { value: photos ? null : value, border: box, font: { bold: index === 0 }, alignment: { vertical: "top", wrapText: true, horizontal: typeof value === "number" ? "center" : "left" } });
+        const width = columns[index]![1] * 7 + 5;
+        (photos ?? []).flatMap((path) => images.get(path) ?? []).forEach((image, order) => {
+          const scale = Math.min((THUMB - 6) / image.width, (THUMB - 6) / image.height);
+          const id = wb.addImage({ buffer: image.buffer as ExcelJS.Buffer, extension: "jpeg" });
+          ws.addImage(id, { tl: { col: index + (4 + order * THUMB) / width, row: row - 1 + 4 / height } as ExcelJS.Anchor, ext: { width: Math.round(image.width * scale), height: Math.round(image.height * scale) }, editAs: "oneCell" });
+        });
+      });
+    });
+  };
+  sheet(PLAN, "Kế hoạch thi công", `Mỗi khu vực một dòng. Hai cột tháng sau để trống nếu tháng sau không làm. Xuống dòng trong ô: Alt + Enter. ${HINT}`, PLAN_COLUMNS, data.plan.map((row) => [row.area || null, row.workers, row.text || null, row.nextWorkers, row.nextText || null, { photos: row.photos ?? [] }, { photos: row.nextPhotos ?? [] }]));
+  sheet(PROGRESS, "Tiến độ đã làm", `Mỗi khu vực một dòng. ${HINT}`, PROGRESS_COLUMNS, (data.progress ?? []).map((row) => [row.area || null, row.text || null, { photos: row.photos ?? [] }]));
+  sheet(OTHER, "IWP, ghi chú", `Chỉ sửa cột Nội dung. ${HINT}`, [["Mục", 44], ["Nội dung", 95]], [
+    ...OTHER_FIELDS.map(({ key, label }) => { const value = data.other[key]; return [label, typeof value === "boolean" ? (value ? "Có" : "Không") : value || null]; }),
+    [IWP_PHOTOS, { photos: data.other.iwpPhotos ?? [] }],
+  ]);
+  return new Uint8Array(await wb.xlsx.writeBuffer());
+}
+async function readContent(bytes: ArrayBuffer, token: PhotoToken, notes: string[]): Promise<Partial<SetData>> {
+  const wb = await open(bytes);
+  const plan = wb.getWorksheet(PLAN), progress = wb.getWorksheet(PROGRESS), other = wb.getWorksheet(OTHER);
+  if (!plan && !other && !progress) throw new Error(`Thiếu sheet "${PLAN}" và "${OTHER}".`);
+  /** Số cột ảnh có trong sheet (bản cũ không có cột ảnh). */
+  const check = (ws: ExcelJS.Worksheet, columns: readonly [string, number][], need: number) => columns.filter(([text], index) => {
+    const ok = same(textAt(ws, FIRST - 1, index + 1)) === same(text);
+    if (!ok && index < need) throw new Error(`Sheet ${ws.name}: dòng ${FIRST - 1}, cột ${index + 1} phải là "${text}".`);
+    return ok;
+  }).length;
+  const photosAt = (ws: ExcelJS.Worksheet, images: { row: number; col: number; token: string }[], row: number, col: number, max: number) => {
+    const found = images.filter((image) => image.row === row && image.col === col);
+    if (found.length > max) notes.push(`Sheet ${ws.name}, dòng ${row}: chỉ lấy ${max} ảnh đầu.`);
+    return found.slice(0, max).map((image) => image.token);
+  };
+  const strays = (ws: ExcelJS.Worksheet, images: { row: number; col: number }[], ok: (row: number, col: number) => boolean) => { const lost = images.filter((image) => !ok(image.row, image.col)); if (lost.length) notes.push(`Sheet ${ws.name}: ${lost.length} ảnh nằm ngoài ô Ảnh nên không lấy (${lost.map((image) => ws.getCell(image.row, image.col).address).join(", ")}).`); };
+  const out: Partial<SetData> = {};
+  if (plan) {
+    const withPhotos = check(plan, PLAN_COLUMNS, 5) === 7;
+    const images = await imagesOf(wb, plan, token, notes);
+    const rows = new Set<number>();
+    out.plan = [];
+    for (let row = FIRST; row <= Math.max(plan.rowCount, ...images.map((image) => image.row)); row += 1) {
+      const photos = photosAt(plan, images, row, 6, MAX_PHOTOS), nextPhotos = photosAt(plan, images, row, 7, MAX_PHOTOS);
+      const item: SetPlan = { area: oneLine(textAt(plan, row, 1)), workers: whole(plan, row, 2), text: textAt(plan, row, 3), nextWorkers: whole(plan, row, 4), nextText: textAt(plan, row, 5), ...(withPhotos ? { photos, nextPhotos } : {}) };
+      if (!item.area && !item.text && !item.nextText) continue;
+      if (item.text || photos.length || item.nextWorkers === null && !item.nextText) item.workers ??= 0;
+      if (item.nextText || nextPhotos.length) item.nextWorkers ??= 0;
+      rows.add(row);
+      out.plan.push(item);
+    }
+    strays(plan, images, (row, col) => withPhotos && rows.has(row) && (col === 6 || col === 7));
+  }
+  if (progress) {
+    check(progress, PROGRESS_COLUMNS, 3);
+    const images = await imagesOf(wb, progress, token, notes);
+    const rows = new Set<number>();
+    out.progress = [];
+    for (let row = FIRST; row <= progress.rowCount; row += 1) {
+      const item: SetProgress = { area: oneLine(textAt(progress, row, 1)), text: textAt(progress, row, 2), photos: photosAt(progress, images, row, 3, MAX_PHOTOS) };
+      if (!item.area && !item.text) continue;
+      rows.add(row);
+      out.progress.push(item);
+    }
+    strays(progress, images, (row, col) => rows.has(row) && col === 3);
+  }
+  if (other) {
+    const rowOf = (label: string) => { for (let row = FIRST; row <= other.rowCount; row += 1) if (same(textAt(other, row, 1)) === same(label)) return row; return 0; };
+    const value = (key: keyof SetOther) => { const row = rowOf(OTHER_FIELDS.find((field) => field.key === key)!.label); return row ? textAt(other, row, 2) : ""; };
+    const at = rowOf(IWP_PHOTOS);
+    const images = await imagesOf(wb, other, token, notes);
+    strays(other, images, (row, col) => row === at && col === 2);
+    out.other = { iwpNeeded: /^(có|co|yes|x)$/i.test(value("iwpNeeded")), iwpNote: value("iwpNote"), equipment: value("equipment"), newEquipment: value("newEquipment"), measureNext: value("measureNext"), trainingNext: value("trainingNext"), inspectionNext: value("inspectionNext"), ...(at ? { iwpPhotos: photosAt(other, images, at, 2, MAX_IWP_PHOTOS) } : {}) };
+  }
+  return out;
+}
+
+/** month: tháng của bộ file (theo bản nhớ). Manpower Chart tự ghi tháng của nó. notes: chỗ không lấy được, để báo người dùng. */
+export async function readSetFile(kind: SetKind, bytes: ArrayBuffer, month: string, token: PhotoToken): Promise<{ month: string; data: Partial<SetData>; notes: string[] }> {
+  const notes: string[] = [];
+  if (kind === "manpower" || kind === "manpowerNext") { const { month: own, people } = await readPeople(bytes, notes); return { month: own, data: { people }, notes }; }
+  if (kind === "equipment") return { month, data: { equipment: await readEquipment(bytes, month) }, notes };
+  if (kind === "battery") return { month, data: { battery: await readBattery(bytes) }, notes };
+  if (kind === "content") return { month, data: await readContent(bytes, token, notes), notes };
   throw new Error("Web không đọc ngược được loại file này.");
+}
+
+export async function readCheckFile(bytes: ArrayBuffer, token: PhotoToken): Promise<SetCheck> {
+  const file = await parseToolCheckWorkbook(bytes);
+  const rows: SetCheck["rows"] = [];
+  for (const { images, ...row } of file.rows) {
+    const photos: SetCheck["rows"][number]["photos"] = {};
+    for (const key of ITEM_KEYS) if (images[key]) photos[key] = await token(images[key]);
+    rows.push({ serial: oneLine(row.serial), subcon: oneLine(row.subcon), result: row.result, note: oneLine(row.note), items: row.items, photos });
+  }
+  return { date: file.date ?? "", checkedBy: oneLine(file.checkedBy), rows };
+}
+
+const isoOf = (value: ExcelJS.CellValue): string => {
+  const raw = plain(value);
+  if (raw instanceof Date) return raw.toISOString().slice(0, 10);
+  const found = /(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/.exec(String(raw ?? ""));
+  return found ? `${found[3]}-${found[2]!.padStart(2, "0")}-${found[1]!.padStart(2, "0")}` : "";
+};
+/** Báo cáo huấn luyện BC-04-F07 (đúng vị trí trainingWorkbook.ts đã điền). */
+export async function readTrainingFile(bytes: ArrayBuffer, token: PhotoToken): Promise<{ training: SetTraining; notes: string[] }> {
+  const wb = await open(bytes);
+  const ws = wb.getWorksheet("Training report"), list = wb.getWorksheet("Attendance list");
+  if (!ws) throw new Error('Thiếu sheet "Training report".');
+  const notes: string[] = [];
+  const at = (address: string) => { const cell = ws.getCell(address); return textAt(ws, Number(cell.row), Number(cell.col)); };
+  // Dòng chấm, câu hướng dẫn in sẵn của mẫu thì coi như chưa điền
+  const real = (value: string) => (/^[.…_\s-]*$|^\s*\[Full name|^\s*\(Ghi nội dung/i.test(value) ? "" : value.trim());
+  const time = /From\/Từ(.*?)To\/Đến(.*?)Date\/Ngày\s*:?(.*)$/i.exec(oneLine(at("C11")));
+  const topic = at("M107");
+  const images = (await imagesOf(wb, ws, token, notes)).filter((image) => image.row >= 20);
+  const frameOf = (image: { row: number; col: number }) => FRAMES.findIndex((frame) => image.row >= frame.row - 1 && image.row < frame.row + frame.rows + 1 && (frame.col === 2 ? image.col < 26 : image.col >= 26));
+  const placed = FRAMES.map((_, index) => images.find((image) => frameOf(image) === index));
+  // Mẫu ẩn các khung chưa dùng nên ảnh thêm thường nằm lệch khung hoặc chồng khung: xếp vào khung trống kế tiếp
+  for (const image of images) if (!placed.includes(image)) { const free = placed.indexOf(undefined); if (free < 0) { notes.push(`Chỉ lấy ${FRAMES.length} ảnh đầu.`); break; } placed[free] = image; }
+  const photos = placed.map((image) => image?.token ?? "");
+  const people: SetTraining["people"] = [];
+  for (let row = FIRST_PERSON; row <= ws.rowCount; row += 2) {
+    const name = oneLine(at(`D${row}`));
+    if (!name || !/^\d+$/.test(at(`A${row}`))) continue;
+    let code = "";
+    if (list) for (let line = 4; line <= list.rowCount && !code; line += 1) if (same(textAt(list, line, 3)) === same(name)) code = oneLine(textAt(list, line, 2));
+    people.push({ name, code, contractor: oneLine(at(`Z${row}`)), dob: isoOf(ws.getCell(`S${row}`).value) });
+  }
+  const subject = (address: string, index: number) => { const value = at(address).replace(/^\s*\d+\s*\.\s*/, "").trim(); return same(value) === same(`Subject ${index}/Đề mục ${index}`) ? "" : real(value); };
+  return { notes, training: trainingOf({
+    date: isoOf(time?.[3] ?? ""), topic, presenter: real(at("C9").replace(/^.*?Người hướng dẫn\s*:/i, "")), timeFrom: real(time?.[1] ?? ""), timeTo: real(time?.[2] ?? ""), agenda: real(at("C17")),
+    subjects: [subject("A21", 1), subject("A40", 2), subject("A58", 3)], photos, captions: FRAMES.map((frame) => at(frame.note)), people,
+  }) };
+}
+
+// ---------- Dấu của từng ô ----------
+const short = (value: string) => { let hash = 2166136261; for (let index = 0; index < value.length; index += 1) hash = Math.imul(hash ^ value.charCodeAt(index), 16777619); return (hash >>> 0).toString(36); };
+/** Chữ, số và màu nền của mọi ô (rút gọn), để biết người dùng đã sửa ô nào. Công thức không tính. */
+export async function cellPrint(bytes: ArrayBuffer | Uint8Array): Promise<Record<string, string>> {
+  const wb = await loadCells(bytes);
+  const out: Record<string, string> = {};
+  for (const ws of wb.worksheets) ws.eachRow({ includeEmpty: true }, (row) => row.eachCell({ includeEmpty: true }, (cell) => {
+    if (cell.isMerged && cell.master.address !== cell.address) return;
+    const value = isFormula(cell) ? null : plain(cell.value);
+    const text = value === null ? "" : value instanceof Date ? value.toISOString() : oneLine(String(value));
+    const fill = cell.fill as ExcelJS.FillPattern | undefined;
+    const color = fill?.type === "pattern" && fill.pattern === "solid" ? fill.fgColor as { argb?: string; theme?: number; indexed?: number } | undefined : undefined;
+    const paint = color?.argb ? (/^..FFFFFF$/i.test(color.argb) ? "" : color.argb.toUpperCase().slice(2)) : color?.theme !== undefined ? (color.theme ? `t${color.theme}` : "") : color?.indexed !== undefined ? `i${color.indexed}` : "";
+    if (text || paint) out[`${wb.worksheets.length > 1 ? `${ws.name}!` : ""}${cell.address}`] = short(`${text}|${paint}`);
+  }));
+  return out;
+}
+/** Các ô khác nhau, gộp ô liền nhau trên một dòng: ["J16:Z16", "C20"]. */
+export function changedCells(before: Record<string, string>, after: Record<string, string>): string[] {
+  const parsed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => before[key] !== after[key]).map((key) => {
+    const [, sheet, letters, row] = /^(.*!)?([A-Z]+)(\d+)$/.exec(key)!;
+    return { sheet: sheet ?? "", letters: letters!, row: Number(row), col: [...letters!].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) };
+  }).sort((a, b) => a.sheet.localeCompare(b.sheet) || a.row - b.row || a.col - b.col);
+  const out: { start: (typeof parsed)[number]; end: (typeof parsed)[number] }[] = [];
+  for (const cell of parsed) {
+    const last = out.at(-1);
+    if (last && last.end.sheet === cell.sheet && last.end.row === cell.row && last.end.col === cell.col - 1) last.end = cell; else out.push({ start: cell, end: cell });
+  }
+  return out.map(({ start, end }) => `${start.sheet}${start.letters}${start.row}${end === start ? "" : `:${end.letters}${end.row}`}`);
 }

@@ -1,6 +1,6 @@
 import { monthDays, countOn, withHolidays, taskCovers, type ManpowerArea, type ManpowerChart } from "./manpowerChart";
-import { EQUIPMENT_LABEL, equipmentOn, type EquipmentKind, type MonthlyReport, type PlanItem } from "./monthlyReport";
-import type { ImportedCheck, ToolCheck, ToolCheckRow } from "./toolCheck";
+import { EQUIPMENT_LABEL, MAX_IWP_PHOTOS, MAX_PHOTOS, MAX_TRAINING_PHOTOS, equipmentOn, newTraining, subjectOf, type EquipmentKind, type MonthlyReport, type PlanItem, type Training } from "./monthlyReport";
+import { ITEM_KEYS, ITEM_LABEL, type ItemKey, type ToolCheck, type ToolCheckRow } from "./toolCheck";
 
 /**
  * Folder đã liên kết chứa MỘT bộ file dùng cho mọi tháng. Người dùng sửa thẳng trong các file đó; web so file với bản đã ghi lần trước
@@ -21,17 +21,24 @@ export type SetTask = { name: string; from: number | null; to: number | "end" | 
 export type SetArea = { name: string; count: number; days?: Record<string, number>; tasks: SetTask[]; auto?: boolean };
 export type SetEquipment = { label: string; count: number; days?: Record<string, number>; next: number; remark: string };
 export type SetBattery = { rows: { name: string; electric: number; battery: number; percent: number | null }[]; percent: number | null };
+/** Ảnh ghi bằng đường dẫn trong kho; ảnh chỉ có trong file là "new:<mã>" cho tới khi tải lên. Không có trường ảnh = file không ghi ảnh. */
 /** workers = null: tháng đó không có mục này. */
-export type SetPlan = { area: string; workers: number | null; text: string; nextWorkers: number | null; nextText: string };
-export type SetOther = { iwpNeeded: boolean; iwpNote: string; equipment: string; newEquipment: string; measureNext: string; trainingNext: string; inspectionNext: string };
-export type SetData = { people: SetArea[]; equipment: SetEquipment[]; battery: SetBattery; plan: SetPlan[]; other: SetOther };
+export type SetPlan = { area: string; workers: number | null; text: string; photos?: string[]; nextWorkers: number | null; nextText: string; nextPhotos?: string[] };
+export type SetProgress = { area: string; text: string; photos?: string[] };
+export type SetOther = { iwpNeeded: boolean; iwpNote: string; equipment: string; newEquipment: string; measureNext: string; trainingNext: string; inspectionNext: string; iwpPhotos?: string[] };
+export type SetData = { people: SetArea[]; equipment: SetEquipment[]; battery: SetBattery; plan: SetPlan[]; progress?: SetProgress[]; other: SetOther };
 export type SetSection = keyof SetData;
-export type SetTools = { date: string; checkedBy: string; rows: { serial: string; subcon: string; result: "OK" | "NG"; note: string; photos: number }[] };
-export const SECTION_LABEL: Record<SetSection, string> = { people: "Nhân lực", equipment: "Xe nâng, giàn giáo", battery: "Thiết bị pin", plan: "Kế hoạch thi công", other: "IWP, ghi chú" };
-export const FILE_SECTIONS: Partial<Record<SetKind, readonly SetSection[]>> = { manpower: ["people"], manpowerNext: ["people"], equipment: ["equipment"], battery: ["battery"], content: ["plan", "other"] };
+export type SetCheck = { date: string; checkedBy: string; rows: { serial: string; subcon: string; result: "OK" | "NG"; note: string; items?: ItemKey[]; photos: Partial<Record<ItemKey, string>> }[] };
+/** photos, captions theo 8 khung ảnh của mẫu ("" = trống). */
+export type SetTraining = { date: string; topic: string; presenter: string; timeFrom: string; timeTo: string; agenda: string; subjects: string[]; photos: string[]; captions: string[]; people: { name: string; contractor: string; code: string; dob?: string }[] };
+export const SECTION_LABEL: Record<SetSection, string> = { people: "Nhân lực", equipment: "Xe nâng, giàn giáo", battery: "Thiết bị pin", plan: "Kế hoạch thi công", progress: "Tiến độ đã làm", other: "IWP, ghi chú" };
+export const FILE_SECTIONS: Partial<Record<SetKind, readonly SetSection[]>> = { manpower: ["people"], manpowerNext: ["people"], equipment: ["equipment"], battery: ["battery"], content: ["plan", "progress", "other"] };
 
 /** Bản nhớ của lần ghi trước: dấu nhận dạng (hash), tháng và dữ liệu của từng file. */
-export type SetEntry = { kind: SetKind; month: string; hash: string; data?: Partial<SetData>; tools?: SetTools };
+export type SetEntry = { kind: SetKind; month: string; hash: string; data?: Partial<SetData>; check?: SetCheck; training?: SetTraining; trainingId?: string;
+  /** Ảnh đã ghi vào file (để nhận ra ảnh mới, ảnh thay) và dấu của từng ô (để biết ô nào đã sửa). */
+  photos?: KnownPhoto[]; print?: Record<string, string> };
+export type KnownPhoto = { path: string; hash: string; look: string };
 export type Manifest = { version: 1; files: Record<string, SetEntry> };
 export function parseManifest(json: string | null): Manifest {
   try {
@@ -77,22 +84,37 @@ export function setFrom(report: MonthlyReport, chart: ManpowerChart | null): Set
   const plan: SetPlan[] = report.plan.map((item) => {
     const at = left.findIndex((other) => same(other.area) === same(item.area));
     const next = at >= 0 ? left.splice(at, 1)[0]! : null;
-    return { area: oneLine(item.area), workers: item.workers, text: lines(item.text), nextWorkers: next?.workers ?? null, nextText: lines(next?.text ?? "") };
+    return { area: oneLine(item.area), workers: item.workers, text: lines(item.text), photos: item.photos, nextWorkers: next?.workers ?? null, nextText: lines(next?.text ?? ""), nextPhotos: next?.photos ?? [] };
   });
-  for (const item of left) plan.push({ area: oneLine(item.area), workers: null, text: "", nextWorkers: item.workers, nextText: lines(item.text) });
+  for (const item of left) plan.push({ area: oneLine(item.area), workers: null, text: "", photos: [], nextWorkers: item.workers, nextText: lines(item.text), nextPhotos: item.photos });
   const { notes } = report;
   return {
     people: peopleOf(chart),
     equipment: report.equipment.filter((row) => row.label.trim()).map((row) => ({ label: oneLine(row.label), ...commonOf(days.map((day) => equipmentOn(row, day.day))), next: row.nextCount ?? row.count, remark: oneLine(row.remark) })),
     battery: { rows: report.battery.filter((row) => row.name.trim()).map((row) => ({ name: oneLine(row.name), electric: row.electric, battery: row.battery, percent: row.percent })), percent: report.batteryPercent },
-    plan: plan.filter((row) => row.area || row.text || row.nextText),
-    other: { iwpNeeded: report.iwp.needed, iwpNote: lines(report.iwp.note), equipment: lines(notes.equipment), newEquipment: lines(notes.newEquipment), measureNext: lines(notes.measureNext), trainingNext: lines(notes.trainingNext), inspectionNext: lines(notes.inspectionNext) },
+    plan: plan.filter((row) => row.area || row.text || row.nextText || row.photos?.length || row.nextPhotos?.length),
+    progress: report.progress.filter((item) => item.area.trim() || item.text.trim() || item.photos.length).map((item) => ({ area: oneLine(item.area), text: lines(item.text), photos: item.photos })),
+    other: { iwpNeeded: report.iwp.needed, iwpNote: lines(report.iwp.note), equipment: lines(notes.equipment), newEquipment: lines(notes.newEquipment), measureNext: lines(notes.measureNext), trainingNext: lines(notes.trainingNext), inspectionNext: lines(notes.inspectionNext), iwpPhotos: report.iwp.photos },
   };
 }
 /** Tên dụng cụ trùng nhau được đánh số như khi đọc file. */
-export function toolsOf(check: Pick<ToolCheck, "date" | "checkedBy" | "rows">): SetTools {
+export function checkOf(check: Pick<ToolCheck, "date" | "checkedBy" | "rows">): SetCheck {
   const names = uniqueSerials(check.rows);
-  return { date: check.date, checkedBy: oneLine(check.checkedBy), rows: check.rows.map((row, index) => ({ serial: names[index]!, subcon: oneLine(row.subcon), result: row.result, note: oneLine(row.note), photos: row.items.filter((key) => row.photos[key]).length })).filter((row) => row.serial) };
+  return { date: check.date, checkedBy: oneLine(check.checkedBy), rows: check.rows.map((row, index) => ({ serial: names[index]!, subcon: oneLine(row.subcon), result: row.result, note: oneLine(row.note), items: row.items, photos: Object.fromEntries(row.items.flatMap((key) => (row.photos[key] ? [[key, row.photos[key]!]] : []))) })).filter((row) => row.serial) };
+}
+export const DEFAULT_TRAINEE = "THIÊN NHẬT MINH";
+/** Câu file tự điền khi web để trống (nội dung, đề mục 1, chú giải = chủ đề) thì coi như trống. */
+export function trainingOf(item: Omit<SetTraining, "photos" | "captions"> & { photos: string[]; captions: string[] | Record<string, string> }): SetTraining {
+  const topic = lines(item.topic);
+  const other = (value: string, ...fallback: string[]) => (fallback.some((text) => text && same(text) === same(value)) ? "" : lines(value));
+  const subjects = [0, 1, 2].map((index) => other(item.subjects[index] ?? "", index ? "" : topic));
+  const photos = Array.from({ length: MAX_TRAINING_PHOTOS }, (_, index) => item.photos[index] ?? "");
+  const { captions } = item;
+  return {
+    date: item.date, topic, presenter: oneLine(item.presenter), timeFrom: oneLine(item.timeFrom), timeTo: oneLine(item.timeTo), agenda: other(item.agenda, topic), subjects, photos,
+    captions: photos.map((path, index) => (path ? other((Array.isArray(captions) ? captions[index] : captions[path]) ?? "", subjects[subjectOf(index)] || topic, topic) : "")),
+    people: item.people.map((person) => ({ name: oneLine(person.name), contractor: oneLine(person.contractor) || DEFAULT_TRAINEE, code: oneLine(person.code), ...(person.dob !== undefined ? { dob: person.dob } : {}) })).filter((person) => person.name),
+  };
 }
 function uniqueSerials(rows: readonly { serial: string }[]): string[] {
   const seen = new Map<string, number>();
@@ -116,20 +138,24 @@ export function moveTo<T extends Partial<SetData>>(data: T, base: Partial<SetDat
     return { label: row.label, count: now, next: now, remark: row.remark };
   });
   if (data.plan) {
-    const now = (rows: readonly SetPlan[]) => rows.filter((row) => row.workers !== null || row.text).map((row) => ({ area: row.area, workers: row.workers ?? 0, text: row.text }));
-    const next = (rows: readonly SetPlan[]) => rows.filter((row) => row.nextWorkers !== null || row.nextText).map((row) => ({ area: row.area, workers: row.nextWorkers ?? 0, text: row.nextText }));
+    const now = (rows: readonly SetPlan[]) => rows.filter((row) => row.workers !== null || row.text).map((row) => ({ area: row.area, workers: row.workers ?? 0, text: row.text, ...(row.photos ? { photos: row.photos } : {}) }));
+    const next = (rows: readonly SetPlan[]) => rows.filter((row) => row.nextWorkers !== null || row.nextText).map((row) => ({ area: row.area, workers: row.nextWorkers ?? 0, text: row.nextText, ...(row.nextPhotos ? { photos: row.nextPhotos } : {}) }));
     const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
     const onlyNow = base?.plan && !equal(now(base.plan), now(data.plan)) && equal(next(base.plan), next(data.plan));
     const rows = later && !onlyNow && next(data.plan).length ? next(data.plan) : now(data.plan);
-    out.plan = rows.map((row) => ({ ...row, nextWorkers: row.workers, nextText: row.text }));
+    out.plan = rows.map((row) => ({ ...row, nextWorkers: row.workers, nextText: row.text, ...(row.photos ? { nextPhotos: row.photos } : {}) }));
   }
+  // Tiến độ là việc đã làm của riêng tháng đó
+  delete out.progress;
   return out as T;
 }
 
-// ---------- So sánh ----------
-export type SetLine = { what: string; web: string; file: string };
-/** both: web cũng đã đổi từ lần ghi trước (hoặc không biết); file: chỉ file đổi. */
-export type SetDiff = { section: SetSection; lines: SetLine[]; changed: "file" | "both" };
+// ---------- So sánh từng mục ----------
+/** Một mục nhỏ nhất chọn được (số người, ngày của một công việc, một ảnh…). cmp: giá trị để so; raw: dữ liệu để ghép lại. */
+export type Cell = { key: string; group: string; part: string; what: string; text: string; cmp: string; raw: unknown; photos?: string[] };
+export type Side = { text: string; photos?: string[] };
+/** by: sửa ở file, ở web, hay cả hai (hoặc không biết). locked: web tính từ nơi khác, không lấy theo file được. */
+export type SyncLine = { key: string; what: string; file: Side | null; web: Side | null; by: "file" | "web" | "both"; locked?: string };
 
 const range = (task: SetTask) => (task.from === null ? "chưa có ngày" : `ngày ${task.from}–${task.to === "end" ? "cuối tháng" : task.to}`);
 const byDay = (days: Record<string, number>) => {
@@ -137,53 +163,146 @@ const byDay = (days: Record<string, number>) => {
   for (const [day, count] of Object.entries(days)) groups.set(count, [...(groups.get(count) ?? []), day]);
   return [...groups].map(([count, list]) => `ngày ${list.join(", ")}: ${count}`).join("; ");
 };
-function flatten(section: SetSection, data: Partial<SetData>): Map<string, string> {
-  const out = new Map<string, string>();
-  const names = new Map<string, number>();
-  const unique = (name: string) => { const count = (names.get(same(name)) ?? 0) + 1; names.set(same(name), count); return count > 1 ? `${name} (${count})` : name; };
-  if (section === "people") for (const area of data.people ?? []) {
-    const name = unique(area.name);
-    out.set(`${name} · số người`, String(area.count));
-    if (area.days && Object.keys(area.days).length) out.set(`${name} · ngày khác`, byDay(area.days));
-    for (const task of area.tasks) out.set(unique(`${name} · ${task.name}`), range(task));
-  }
-  if (section === "equipment") for (const row of data.equipment ?? []) {
-    const name = unique(row.label);
-    out.set(`${name} · số lượng`, String(row.count));
-    if (row.days && Object.keys(row.days).length) out.set(`${name} · ngày khác`, byDay(row.days));
-    out.set(`${name} · tháng sau`, String(row.next));
-    if (row.remark) out.set(`${name} · ghi chú`, row.remark);
-  }
-  if (section === "battery" && data.battery) {
-    for (const row of data.battery.rows) out.set(unique(row.name), `điện ${row.electric}, pin ${row.battery}${row.percent === null ? "" : `, ${row.percent}%`}`);
-    if (data.battery.percent !== null) out.set("Tỷ lệ chung", `${data.battery.percent}%`);
-  }
-  if (section === "plan") for (const row of data.plan ?? []) {
-    const name = unique(row.area || "(chưa có khu vực)");
-    if (row.workers !== null || row.text) { out.set(`${name} · tháng này, số người`, String(row.workers ?? 0)); if (row.text) out.set(`${name} · tháng này, công việc`, row.text); }
-    if (row.nextWorkers !== null || row.nextText) { out.set(`${name} · tháng sau, số người`, String(row.nextWorkers ?? 0)); if (row.nextText) out.set(`${name} · tháng sau, công việc`, row.nextText); }
-  }
-  if (section === "other" && data.other) for (const { key, label } of OTHER_FIELDS) {
-    const value = data.other[key];
-    const text = typeof value === "boolean" ? (value ? "Có" : "Không") : value;
-    if (text) out.set(label, text);
-  }
-  return out;
-}
-export const OTHER_FIELDS: readonly { key: keyof SetOther; label: string }[] = [
+export const OTHER_FIELDS: readonly { key: Exclude<keyof SetOther, "iwpPhotos">; label: string }[] = [
   { key: "iwpNeeded", label: "Cần làm IWP (Có / Không)" }, { key: "iwpNote", label: "Ghi chú IWP" }, { key: "equipment", label: "Ghi chú xe nâng, giàn giáo" },
   { key: "newEquipment", label: "Thiết bị mới nhập" }, { key: "measureNext", label: "Đo thiết bị điện: hành động tiếp theo" },
   { key: "trainingNext", label: "Huấn luyện: hành động tiếp theo" }, { key: "inspectionNext", label: "Ban Giám đốc kiểm tra: hành động tiếp theo" },
 ];
-function compare(web: Map<string, string>, file: Map<string, string>): SetLine[] {
-  const keys = new Map<string, string>();
-  for (const key of [...file.keys(), ...web.keys()]) if (!keys.has(same(key))) keys.set(same(key), key);
-  const pick = (map: Map<string, string>) => new Map([...map].map(([key, value]) => [same(key), value]));
-  const a = pick(web), b = pick(file);
-  return [...keys].map(([key, what]) => ({ what, web: a.get(key) ?? "", file: b.get(key) ?? "" })).filter((line) => line.web !== line.file);
+const EMPTY_OTHER: SetOther = { iwpNeeded: false, iwpNote: "", equipment: "", newEquipment: "", measureNext: "", trainingNext: "", inspectionNext: "" };
+
+function collector() {
+  const cells: Cell[] = [];
+  const used = new Map<string, number>();
+  /** Tên trùng thì đánh số để không đè lên nhau. */
+  const unique = (name: string, scope = "") => { const key = `${scope}|${same(name)}`; const count = (used.get(key) ?? 0) + 1; used.set(key, count); return count > 1 ? `${name} (${count})` : name; };
+  const add = (group: string, part: string, what: string, text: string, raw: unknown, photos?: string[]) => { cells.push({ key: `${same(group)}|${same(part)}`, group, part, what, text, cmp: photos ? photos.join("|") : text, raw, ...(photos ? { photos } : {}) }); };
+  const photos = (group: string, part: string, what: string, list: string[] | undefined) => { if (list?.length) add(group, part, what, `${list.length} ảnh`, list, list); };
+  return { cells, unique, add, photos };
 }
-/** Số lấy từ detail và số riêng từng ngày không có trong file thì theo web, không tính là khác. */
-function align(data: Partial<SetData>, web: SetData): Partial<SetData> {
+export function cellsOf(section: SetSection, data: Partial<SetData>): Cell[] {
+  const { cells, unique, add, photos } = collector();
+  if (section === "people") for (const area of data.people ?? []) {
+    const name = unique(area.name);
+    add(name, "count", `${name} · số người`, String(area.count), { name: area.name, count: area.count });
+    if (area.days && Object.keys(area.days).length) add(name, "days", `${name} · số người ngày khác`, byDay(area.days), area.days);
+    for (const task of area.tasks) { const own = unique(task.name, name); add(name, `task ${own}`, `${name} · ${own}`, range(task), task); }
+  }
+  if (section === "equipment") for (const row of data.equipment ?? []) {
+    const name = unique(row.label);
+    add(name, "count", `${name} · số lượng`, String(row.count), { label: row.label, count: row.count });
+    if (row.days && Object.keys(row.days).length) add(name, "days", `${name} · số lượng ngày khác`, byDay(row.days), row.days);
+    add(name, "next", `${name} · tháng sau`, String(row.next), row.next);
+    if (row.remark) add(name, "remark", `${name} · ghi chú`, row.remark, row.remark);
+  }
+  if (section === "battery" && data.battery) {
+    for (const row of data.battery.rows) { const name = unique(row.name); add(name, "row", name, `điện ${row.electric}, pin ${row.battery}${row.percent === null ? "" : `, ${row.percent}%`}`, row); }
+    if (data.battery.percent !== null) add("", "percent", "Tỷ lệ chung", `${data.battery.percent}%`, data.battery.percent);
+  }
+  if (section === "plan") for (const row of data.plan ?? []) {
+    const name = unique(row.area || "(chưa có khu vực)");
+    const side = (part: string, label: string, workers: number | null, text: string, list: string[] | undefined) => {
+      if (workers === null && !text && !list?.length) return;
+      add(name, `${part}workers`, `${name} · ${label}, số người`, String(workers ?? 0), { area: row.area, workers: workers ?? 0 });
+      if (text) add(name, `${part}text`, `${name} · ${label}, công việc`, text, text);
+      photos(name, `${part}photos`, `${name} · ${label}, ảnh`, list);
+    };
+    side("", "tháng này", row.workers, row.text, row.photos);
+    side("next", "tháng sau", row.nextWorkers, row.nextText, row.nextPhotos);
+  }
+  if (section === "progress") for (const row of data.progress ?? []) {
+    const name = unique(row.area || "(chưa có khu vực)");
+    add(name, "text", `${name} · đã làm`, row.text || "(chưa ghi)", { area: row.area, text: row.text });
+    photos(name, "photos", `${name} · ảnh đã làm`, row.photos);
+  }
+  if (section === "other" && data.other) {
+    for (const { key, label } of OTHER_FIELDS) {
+      const value = data.other[key];
+      const text = typeof value === "boolean" ? (value ? "Có" : "Không") : value;
+      if (text) add("", key, label, text, value);
+    }
+    photos("", "iwpPhotos", "Ảnh IWP", data.other.iwpPhotos);
+  }
+  return cells;
+}
+/** Ghép các mục đã chọn thành dữ liệu của phần đó. */
+export function fromCells(section: SetSection, cells: readonly Cell[]): Partial<SetData> {
+  const groups = new Map<string, Map<string, Cell>>();
+  for (const cell of cells) { const key = same(cell.group); if (!groups.has(key)) groups.set(key, new Map()); groups.get(key)!.set(cell.part, cell); }
+  const all = [...groups.values()];
+  const get = <T,>(group: Map<string, Cell>, part: string, none: T): T => (group.has(part) ? group.get(part)!.raw as T : none);
+  if (section === "people") return { people: all.filter((group) => group.has("count")).map((group) => ({ ...get(group, "count", { name: "", count: 0 }), days: get(group, "days", {}), tasks: [...group.values()].filter((cell) => cell.part.startsWith("task ")).map((cell) => cell.raw as SetTask) })) };
+  if (section === "equipment") return { equipment: all.filter((group) => group.has("count")).map((group) => { const head = get(group, "count", { label: "", count: 0 }); return { ...head, days: get(group, "days", {}), next: get(group, "next", head.count), remark: get(group, "remark", "") }; }) };
+  if (section === "battery") return { battery: { rows: all.flatMap((group) => (group.has("row") ? [group.get("row")!.raw as SetBattery["rows"][number]] : [])), percent: all.map((group) => get<number | null>(group, "percent", null)).find((value) => value !== null) ?? null } };
+  if (section === "plan") return { plan: all.map((group): SetPlan => {
+    const head = group.get("workers") ?? group.get("nextworkers");
+    const side = (part: string) => { const has = group.has(`${part}workers`); return { has, workers: has ? get(group, `${part}workers`, { workers: 0 }).workers : null, text: has ? get(group, `${part}text`, "") : "", photos: has ? get<string[]>(group, `${part}photos`, []) : [] }; };
+    const now = side(""), next = side("next");
+    return { area: (head?.raw as { area: string } | undefined)?.area ?? "", workers: now.workers, text: now.text, photos: now.photos, nextWorkers: next.workers, nextText: next.text, nextPhotos: next.photos };
+  }).filter((row) => row.workers !== null || row.nextWorkers !== null) };
+  if (section === "progress") return { progress: all.filter((group) => group.has("text")).map((group) => ({ ...get(group, "text", { area: "", text: "" }), photos: get<string[]>(group, "photos", []) })) };
+  const other: SetOther = { ...EMPTY_OTHER, iwpPhotos: [] };
+  for (const cell of cells) Object.assign(other, { [cell.part]: cell.raw });
+  return { other };
+}
+
+/** Tool check: mỗi dụng cụ một mục, mỗi ảnh một mục. */
+export function checkCells(check: SetCheck | null | undefined): Cell[] {
+  const { cells, add } = collector();
+  if (!check) return cells;
+  if (check.checkedBy) add("", "by", "Người kiểm tra", check.checkedBy, check.checkedBy);
+  for (const { photos, ...row } of check.rows) {
+    add(row.serial, "row", row.serial, [row.result, row.subcon, row.note].filter(Boolean).join(", "), row);
+    for (const key of ITEM_KEYS) if (photos[key]) add(row.serial, key, `${row.serial} · ảnh ${ITEM_LABEL[key].vi}`, "1 ảnh", photos[key], [photos[key]!]);
+  }
+  return cells;
+}
+export function checkFrom(date: string, cells: readonly Cell[]): SetCheck {
+  const rows = cells.filter((cell) => cell.part === "row").map((cell) => ({ ...(cell.raw as Omit<SetCheck["rows"][number], "photos">), photos: Object.fromEntries(cells.filter((item) => item.photos && same(item.group) === same(cell.group)).map((item) => [item.part, item.raw as string])) as SetCheck["rows"][number]["photos"] }));
+  return { date, checkedBy: String(cells.find((cell) => cell.part === "by")?.raw ?? ""), rows };
+}
+
+const dmy = (iso: string) => iso.split("-").reverse().join("/");
+export function trainingCells(item: SetTraining | null | undefined): Cell[] {
+  const { cells, add } = collector();
+  if (!item) return cells;
+  const text = (part: string, what: string, value: string) => { if (value) add("", part, what, value, value); };
+  if (item.date) add("", "date", "Ngày huấn luyện", dmy(item.date), item.date);
+  text("topic", "Chủ đề", item.topic); text("presenter", "Người hướng dẫn", item.presenter);
+  text("timeFrom", "Từ giờ", item.timeFrom); text("timeTo", "Đến giờ", item.timeTo); text("agenda", "Nội dung", item.agenda);
+  item.subjects.forEach((value, index) => text(`subject ${index}`, `Đề mục ${index + 1}`, value));
+  item.photos.forEach((value, index) => { if (value) add("", `photo ${index}`, `Ảnh ${index + 1}`, "1 ảnh", value, [value]); });
+  item.captions.forEach((value, index) => text(`caption ${index}`, `Chú giải ảnh ${index + 1}`, value));
+  if (item.people.length) add("", "people", "Người dự", `${item.people.length} người: ${item.people.map((person) => person.name).join(", ")}`, item.people);
+  if (cells.length) { const last = cells.at(-1)!; if (last.part === "people") last.cmp = item.people.map((person) => `${same(person.name)}/${same(person.contractor)}/${same(person.code)}`).join("|"); }
+  return cells;
+}
+export function trainingFrom(cells: readonly Cell[]): SetTraining {
+  const get = (part: string) => String(cells.find((cell) => cell.part === part)?.raw ?? "");
+  const list = (part: string, count: number) => Array.from({ length: count }, (_, index) => get(`${part} ${index}`));
+  return { date: get("date"), topic: get("topic"), presenter: get("presenter"), timeFrom: get("timeFrom"), timeTo: get("timeTo"), agenda: get("agenda"), subjects: list("subject", 3), photos: list("photo", MAX_TRAINING_PHOTOS), captions: list("caption", MAX_TRAINING_PHOTOS), people: (cells.find((cell) => cell.part === "people")?.raw ?? []) as SetTraining["people"] };
+}
+
+/** Mọi chỗ khác nhau. base: bản web ghi vào file lần trước; webLines = false: không nêu chỗ chỉ web đổi (file của tháng khác). */
+export function linesOf(web: readonly Cell[], file: readonly Cell[], base: readonly Cell[] | undefined, webLines = true): SyncLine[] {
+  const map = (cells: readonly Cell[]) => new Map(cells.map((cell) => [cell.key, cell]));
+  const a = map(web), b = map(file), c = base && map(base);
+  const side = (cell: Cell | undefined): Side | null => (cell ? { text: cell.text, ...(cell.photos ? { photos: cell.photos } : {}) } : null);
+  return [...new Set([...b.keys(), ...a.keys()])].flatMap((key): SyncLine[] => {
+    const mine = a.get(key), theirs = b.get(key);
+    if ((mine?.cmp ?? "") === (theirs?.cmp ?? "")) return [];
+    const old = c?.get(key)?.cmp ?? "";
+    const fileChanged = !c || (theirs?.cmp ?? "") !== old, webChanged = !c || (mine?.cmp ?? "") !== old;
+    if (!fileChanged && !webLines) return [];
+    return [{ key, what: (theirs ?? mine)!.what, file: side(theirs), web: side(mine), by: !fileChanged ? "web" : webChanged ? "both" : "file" }];
+  });
+}
+/** Dữ liệu sau khi chọn: các mục trong `picked` theo file, còn lại theo web. */
+export function pickCells(web: readonly Cell[], file: readonly Cell[], picked: ReadonlySet<string>): Cell[] {
+  const mine = new Map(web.map((cell) => [cell.key, cell])), theirs = new Map(file.map((cell) => [cell.key, cell]));
+  return [...new Set([...theirs.keys(), ...mine.keys()])].flatMap((key) => { const cell = picked.has(key) ? theirs.get(key) : mine.get(key); return cell ? [cell] : []; });
+}
+/** Phần file không ghi (số riêng từng ngày của tháng khác, cột ảnh của bản cũ) và số lấy từ bảng chi tiết thì theo web. */
+export function align(data: Partial<SetData>, web: SetData): Partial<SetData> {
   return {
     ...data,
     ...(data.people ? { people: data.people.map((area): SetArea => {
@@ -193,29 +312,21 @@ function align(data: Partial<SetData>, web: SetData): Partial<SetData> {
       return { ...area, ...(own.auto ? { count: own.count, auto: true } : {}), ...(days ? { days } : {}), tasks: area.tasks.map((task) => { const mine = own.tasks.find((item) => same(item.name) === same(task.name)); return mine?.auto ? { ...task, from: mine.from, to: mine.to, auto: true } : task; }) };
     }) } : {}),
     ...(data.equipment ? { equipment: data.equipment.map((row) => { const days = row.days ?? web.equipment.find((item) => same(item.label) === same(row.label))?.days; return { ...row, ...(days ? { days } : {}) }; }) } : {}),
+    ...(data.plan ? { plan: data.plan.map((row) => { const own = web.plan.find((item) => same(item.area) === same(row.area)); return { ...row, photos: row.photos ?? own?.photos ?? [], nextPhotos: row.nextPhotos ?? own?.nextPhotos ?? [] }; }) } : {}),
+    ...(data.progress ? { progress: data.progress.map((row) => ({ ...row, photos: row.photos ?? web.progress?.find((item) => same(item.area) === same(row.area))?.photos ?? [] })) } : {}),
+    ...(data.other ? { other: { ...data.other, iwpPhotos: data.other.iwpPhotos ?? web.other.iwpPhotos ?? [] } } : {}),
   };
 }
-/** File đọc lại giống hệt bản đã ghi (chỉ mở ra lưu lại). */
-export const equalSet = (a: Partial<SetData>, b: Partial<SetData>) => (Object.keys(SECTION_LABEL) as SetSection[]).every((section) => !compare(flatten(section, a), flatten(section, b)).length);
-/** Chỗ người dùng đã sửa trong file mà web chưa có. File không đổi so với bản ghi trước thì không có gì. */
-export function diffSet(web: SetData, file: Partial<SetData>, base: Partial<SetData> | undefined): SetDiff[] {
-  const now = align(file, web), old = base && align(base, web);
-  return (Object.keys(SECTION_LABEL) as SetSection[]).flatMap((section): SetDiff[] => {
-    if (!now[section]) return [];
-    const flat = flatten(section, now), mine = flatten(section, web);
-    if (old?.[section] && !compare(flatten(section, old), flat).length) return [];
-    const found = compare(mine, flat);
-    if (!found.length) return [];
-    return [{ section, lines: found, changed: old?.[section] && !compare(mine, flatten(section, old)).length ? "file" : "both" }];
+/** Số người, ngày mà web tính từ bảng chi tiết nhưng file đã sửa: chỉ báo cho biết. */
+export function lockedLines(web: SetData, file: Partial<SetData>, base: Partial<SetData> | undefined): SyncLine[] {
+  const plain = (data: Partial<SetData>) => new Map(cellsOf("people", data).map((cell) => [cell.key, cell]));
+  const old = plain(base ?? web), now = plain(file), mine = cellsOf("people", web);
+  const auto = (cell: Cell) => { const area = web.people.find((item) => same(item.name) === same(cell.group)); return cell.part.startsWith("task ") ? Boolean((cell.raw as SetTask).auto) : Boolean(area?.auto); };
+  return mine.flatMap((cell): SyncLine[] => {
+    const theirs = now.get(cell.key);
+    if (!auto(cell) || !theirs || theirs.cmp === cell.cmp || theirs.cmp === old.get(cell.key)?.cmp) return [];
+    return [{ key: `locked ${cell.key}`, what: cell.what, file: { text: theirs.text }, web: { text: cell.text }, by: "file", locked: "Web tính từ bảng chi tiết, sửa ở tab Manpower Chart" }];
   });
-}
-/** Tool check: so với phiếu cùng ngày trên web; web chỉ biết có thêm ảnh hay không. */
-export function diffTools(web: ToolCheck | null, file: SetTools, base: SetTools | undefined): { lines: SetLine[]; changed: "file" | "both" } | null {
-  const flat = (tools: SetTools | null) => new Map<string, string>(tools ? [...(tools.checkedBy ? [["Người kiểm tra", tools.checkedBy] as const] : []), ...tools.rows.map((row) => [row.serial, [row.result, row.subcon, row.note, `${row.photos} ảnh`].filter(Boolean).join(", ")] as const)] : []);
-  const mine = flat(web && toolsOf(web));
-  if (base && base.date === file.date && !compare(flat(base), flat(file)).length) return null;
-  const found = compare(mine, flat(file));
-  return found.length ? { lines: found, changed: base && !compare(mine, flat(base)).length ? "file" : "both" } : null;
 }
 
 // ---------- Đưa vào báo cáo ----------
@@ -265,27 +376,58 @@ export function applySet(data: Partial<SetData>, sections: readonly SetSection[]
     report = { ...report, battery: file.battery.rows.map((row, index) => ({ id: old[index]?.id ?? newId(), ...row })), batteryPercent: file.battery.percent };
   }
   if (wanted("plan") && file.plan) {
-    const build = (items: readonly PlanItem[], rows: { area: string; workers: number; text: string }[]) => {
+    const build = (items: readonly PlanItem[], rows: { area: string; workers: number; text: string; photos: string[] }[]) => {
       const old = pair(items, rows, (item) => item.area, (item) => item.area);
-      return rows.map((row, index): PlanItem => ({ id: old[index]?.id ?? newId(), ...row, photos: old[index]?.photos ?? [] }));
+      return rows.map((row, index): PlanItem => ({ id: old[index]?.id ?? newId(), ...row }));
     };
-    const plan = build(report.plan, file.plan.filter((row) => row.workers !== null || row.text).map((row) => ({ area: row.area, workers: row.workers ?? 0, text: row.text })));
-    const planNext = build(report.planNext, file.plan.filter((row) => row.nextWorkers !== null || row.nextText).map((row) => ({ area: row.area, workers: row.nextWorkers ?? 0, text: row.nextText })));
+    const plan = build(report.plan, file.plan.filter((row) => row.workers !== null || row.text).map((row) => ({ area: row.area, workers: row.workers ?? 0, text: row.text, photos: (row.photos ?? []).slice(0, MAX_PHOTOS) })));
+    const planNext = build(report.planNext, file.plan.filter((row) => row.nextWorkers !== null || row.nextText).map((row) => ({ area: row.area, workers: row.nextWorkers ?? 0, text: row.nextText, photos: (row.nextPhotos ?? []).slice(0, MAX_PHOTOS) })));
     report = { ...report, plan, planNext };
   }
+  if (wanted("progress") && file.progress) {
+    const old = pair(report.progress, file.progress, (item) => item.area, (item) => item.area);
+    report = { ...report, progress: file.progress.map((row, index) => ({ id: old[index]?.id ?? newId(), area: row.area, text: row.text, photos: (row.photos ?? []).slice(0, MAX_PHOTOS) })) };
+  }
   if (wanted("other") && file.other) {
-    const { iwpNeeded, iwpNote, ...notes } = file.other;
-    report = { ...report, iwp: { ...report.iwp, needed: iwpNeeded, note: iwpNote }, notes: { ...report.notes, ...notes } };
+    const { iwpNeeded, iwpNote, iwpPhotos, ...notes } = file.other;
+    report = { ...report, iwp: { needed: iwpNeeded, note: iwpNote, photos: (iwpPhotos ?? report.iwp.photos).slice(0, MAX_IWP_PHOTOS) }, notes: { ...report.notes, ...notes } };
   }
   return { report: { ...report, confirmed: null }, chart };
 }
-/** Dòng của file Tool check ghép với phiếu trên web: giữ loại dụng cụ và ảnh đã có; ảnh chỉ có trong file thì trả ở `images` để tải lên. */
-export function mergeTools(web: ToolCheck | null, file: ImportedCheck): { row: ToolCheckRow; images: ImportedCheck["rows"][number]["images"] }[] {
+/** Dòng Tool check đã chọn → dòng lưu trên web: giữ loại dụng cụ và các mục kiểm tra đã có. */
+export function applyCheck(web: ToolCheck | null, picked: SetCheck): ToolCheckRow[] {
   const names = uniqueSerials(web?.rows ?? []);
-  return file.rows.map(({ images, ...row }) => {
+  return picked.rows.map((row) => {
     const at = names.findIndex((name) => same(name) === same(row.serial));
     const old = at >= 0 ? web!.rows[at]! : null;
-    const photos = { ...old?.photos };
-    return { row: { ...row, serial: old?.serial ?? row.serial, typeName: row.typeName || old?.typeName || "", photos }, images: Object.fromEntries(Object.entries(images).filter(([key]) => !photos[key as keyof typeof photos])) };
+    const items = ITEM_KEYS.filter((key) => (old?.items ?? row.items ?? ["outlook"]).includes(key) || row.photos[key]);
+    return { serial: old?.serial ?? row.serial, subcon: row.subcon, typeName: old?.typeName ?? "", items, photos: row.photos, result: row.result, note: row.note };
   });
+}
+/** id: buổi đã có trên web; không có thì thêm buổi mới. Người đã có giữ mã nhân viên. */
+export function applyTraining(report: MonthlyReport, id: string | undefined, picked: SetTraining, newId: () => string): MonthlyReport {
+  const own = report.trainings.find((item) => item.id === id);
+  const old = own ?? newTraining(newId(), picked.date);
+  const left = [...old.people];
+  const people = picked.people.map((person) => {
+    const at = left.findIndex((item) => same(item.name) === same(person.name));
+    const known = at >= 0 ? left.splice(at, 1)[0]! : null;
+    const contractor = known && !known.contractor && person.contractor === DEFAULT_TRAINEE ? "" : person.contractor;
+    return known ? { ...known, contractor, code: person.code || known.code } : { employeeId: null, code: person.code, name: person.name, dob: person.dob ?? "", contractor };
+  });
+  const next: Training = {
+    ...old, date: picked.date || old.date, topic: picked.topic, presenter: picked.presenter, timeFrom: picked.timeFrom, timeTo: picked.timeTo, agenda: picked.agenda, subjects: picked.subjects, people,
+    photos: picked.photos.filter(Boolean), captions: Object.fromEntries(picked.photos.flatMap((path, index) => (path && picked.captions[index] ? [[path, picked.captions[index]!]] : []))),
+  };
+  return { ...report, confirmed: null, trainings: own ? report.trainings.map((item) => (item === own ? next : item)) : [...report.trainings, next] };
+}
+/** Thay mã ảnh (đường dẫn, "new:…") ở mọi chỗ trong dữ liệu; trả "" thì bỏ ảnh đó. */
+export function mapPhotos<T>(value: T, swap: (token: string) => string): T {
+  const walk = (item: unknown, inside: boolean): unknown => {
+    if (typeof item === "string") return inside && item ? swap(item) : item;
+    if (Array.isArray(item)) return item.map((entry) => walk(entry, inside));
+    if (item && typeof item === "object") return Object.fromEntries(Object.entries(item).map(([key, entry]) => [key, walk(entry, inside || /photos$/i.test(key))]));
+    return item;
+  };
+  return walk(value, false) as T;
 }
