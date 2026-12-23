@@ -60,6 +60,8 @@ function painted(ws: ExcelJS.Worksheet, row: number, col: number): boolean {
   const fill = ws.getCell(row, col).fill as ExcelJS.FillPattern | undefined;
   if (fill?.type !== "pattern" || fill.pattern !== "solid") return false;
   const color = fill.fgColor as { argb?: string; theme?: number } | undefined;
+  // Cột ngày nghỉ của file web xuất (manpowerWorkbook HOLIDAY) không phải ngày làm
+  if (color?.argb?.toUpperCase() === "FFF8CBAD") return false;
   if (color?.argb) {
     const [r, g, b] = [2, 4, 6].map((at) => parseInt(color.argb!.slice(at, at + 2), 16)) as [number, number, number];
     return Math.max(r, g, b) - Math.min(r, g, b) > 60;

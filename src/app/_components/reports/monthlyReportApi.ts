@@ -3,7 +3,7 @@ import { getSupabaseClient } from "../../../lib/supabase/client";
 import { loadPdfjs } from "../../../lib/pdfjs";
 import { parseProfile, parseReport, type MonthlyProfile, type MonthlyReport } from "../../../modules/projects/monthlyReport";
 import type { DeckImage } from "../../../modules/projects/monthlyDeck";
-import { parseToolCheck, type ToolCheck } from "../../../modules/projects/toolCheck";
+import { parseToolCheck, type ImportedPhoto, type ToolCheck } from "../../../modules/projects/toolCheck";
 
 /** Gọi Supabase cho Báo cáo họp tháng (bảng monthly_report_profiles, monthly_reports, kho ảnh monthly-report-photos). */
 export const PHOTO_BUCKET = "monthly-report-photos";
@@ -87,6 +87,20 @@ export async function toolChecks(projectId: string): Promise<ToolCheck[]> {
   const { data, error } = await client().from("tool_checks").select("id, check_date, checked_by, rows, updated_at").eq("project_id", projectId).order("check_date", { ascending: true }).limit(500);
   fail(error);
   return ((data ?? []) as Row[]).map((row) => parseToolCheck(row));
+}
+
+/** Ảnh trong file Tool check → kho ảnh. */
+export async function uploadToolPhoto(projectId: string, photo: ImportedPhoto): Promise<string> {
+  const { data: auth } = await client().auth.getUser();
+  if (!auth.user) throw new Error("Cần đăng nhập.");
+  const { uploadImported } = await import("../projects/ToolChecksTab");
+  return uploadImported(projectId, auth.user.id, photo);
+}
+export async function saveToolCheck(projectId: string, id: string | null, check: Pick<ToolCheck, "date" | "checkedBy" | "rows">): Promise<void> {
+  const record = { project_id: projectId, check_date: check.date, checked_by: check.checkedBy.trim(), rows: check.rows };
+  const table = client().from("tool_checks");
+  const { error } = id ? await table.update(record).eq("id", id).select("id").single() : await table.insert(record).select("id").single();
+  fail(error);
 }
 
 /** Ảnh trong kho → data URL thu nhỏ (cạnh dài `max` px) để chèn PowerPoint. Lỗi thì bỏ qua ảnh đó. */

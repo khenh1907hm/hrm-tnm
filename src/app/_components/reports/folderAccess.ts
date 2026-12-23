@@ -3,7 +3,7 @@ import type { FolderFile } from "../../../modules/projects/monthlyFolder";
 
 /**
  * Liên kết folder trên máy người dùng (Chrome / Edge: File System Access API). Chỉ đọc danh sách file và tạo folder con MỚI:
- * không xóa, đổi tên hay ghi đè file có sẵn; riêng file Excel dữ liệu dùng chung do app tạo thì được cập nhật (writeOwnFile). Trình duyệt khác: chọn folder qua ô chọn tệp, kết quả tải về dạng .zip.
+ * không xóa, đổi tên hay ghi đè file có sẵn; riêng bộ file dùng chung do app tạo (FolderSync.tsx) thì được ghi đè. Trình duyệt khác: chọn folder qua ô chọn tệp, kết quả tải về dạng .zip.
  */
 type FileHandle = { kind: "file"; name: string; getFile(): Promise<File>; createWritable(): Promise<WritableStream & { write(data: BlobPart): Promise<void>; close(): Promise<void> }> };
 type Permission = { mode: "read" | "readwrite" };
@@ -12,6 +12,7 @@ export type FolderHandle = {
   values(): AsyncIterableIterator<FileHandle | FolderHandle>;
   getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<FolderHandle>;
   getFileHandle(name: string, options?: { create?: boolean }): Promise<FileHandle>;
+  removeEntry(name: string): Promise<void>;
   queryPermission(options: Permission): Promise<PermissionState>;
   requestPermission(options: Permission): Promise<PermissionState>;
 };
@@ -83,7 +84,14 @@ export async function readOwnFile(root: FolderHandle, name: string): Promise<Arr
     throw error;
   }
 }
-/** Ghi file dữ liệu dùng chung (thay bản cũ). File đang mở trong Excel thì Windows không cho ghi. */
+/** Tên các file nằm ngay trong folder (không tính folder con). */
+export async function rootFiles(root: FolderHandle): Promise<string[]> {
+  const out: string[] = [];
+  for await (const item of root.values()) if (item.kind === "file") out.push(item.name);
+  return out;
+}
+export const removeOwnFile = (root: FolderHandle, name: string) => root.removeEntry(name);
+/** Ghi một file của bộ dùng chung (thay bản cũ). File đang mở trong Excel thì Windows không cho ghi. */
 export async function writeOwnFile(root: FolderHandle, name: string, bytes: Uint8Array): Promise<void> {
   try {
     const output = await (await root.getFileHandle(name, { create: true })).createWritable();

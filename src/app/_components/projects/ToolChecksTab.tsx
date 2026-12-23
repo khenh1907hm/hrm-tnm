@@ -32,7 +32,7 @@ async function fetchChecks(projectId: string): Promise<ToolCheck[]> {
 }
 
 /** Ảnh lấy từ Excel: thu nhỏ còn JPEG (kho ảnh chỉ nhận JPEG, tối đa 1 MB) rồi tải lên. */
-async function uploadImported(projectId: string, userId: string, photo: ImportedPhoto): Promise<string> {
+export async function uploadImported(projectId: string, userId: string, photo: ImportedPhoto): Promise<string> {
   const bitmap = await createImageBitmap(new Blob([photo.buffer], { type: `image/${photo.extension === "jpg" ? "jpeg" : photo.extension}` }));
   const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
