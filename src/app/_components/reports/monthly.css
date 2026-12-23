@@ -65,9 +65,11 @@
 .mrb-row .field input[type="time"] { width: 110px; }
 .mr-people .mr-table input:not([type]) { width: 100%; min-width: 180px; }
 .mf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.mf-link { max-width: 100%; }
-.mf-link span { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mf-name { overflow-wrap: anywhere; min-width: 0; }
+.mf-linked { justify-content: space-between; padding: 10px 14px; border: 1px solid var(--ok); border-radius: 8px; background: var(--ok-bg); color: var(--ok); }
+.mf-status { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.mf-status svg { flex: none; }
+.mf-linked .button { color: var(--ink); }
+.mf-bottom { justify-content: flex-end; }
 .mf-table td:nth-child(2) { overflow-wrap: anywhere; min-width: 220px; }
 .mf-table tr.is-other td { color: var(--muted); }
 

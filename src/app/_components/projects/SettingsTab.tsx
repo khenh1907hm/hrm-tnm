@@ -9,6 +9,7 @@ import type { TabProps } from "./ProjectDetail";
 import { EmployeePicker, formatDateVn } from "./ProjectsPage";
 import { assignKeyRole, errorMessage, type EmployeeOption, type EmployeeSource } from "./projectShared";
 import { confirmDialog } from "../dialogs";
+import { InspectorSettings } from "../reports/InspectorSettings";
 
 const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const active = (member: ProjectMember, today: string) => !member.leftOn || member.leftOn >= today;
@@ -158,6 +159,9 @@ export function SettingsTab(props: TabProps & { onEditInfo: () => void }) {
       </section>
 
       <PurchaseAccessPanel store={store} projectId={project.id} employees={props.employees} setNotice={setNotice} />
+
+      {/* showBudget: đúng Giám đốc hoặc Admin */}
+      {props.showBudget && <InspectorSettings employees={props.employees} setNotice={setNotice} />}
 
       <section className="panel pj-section" aria-labelledby="ps-info-title">
         <div className="pj-section-head">

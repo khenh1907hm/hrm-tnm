@@ -1,18 +1,16 @@
 "use client";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { BatteryCharging, CalendarRange, Check, FileText, Forklift, GraduationCap, HardHat, ListChecks, Presentation, Trash2, UserCheck, Users, Wrench } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { BatteryCharging, CalendarRange, Check, FileText, Forklift, GraduationCap, HardHat, ListChecks, Presentation, Users, Wrench } from "lucide-react";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import type { Actor } from "../../../modules/auth/permissions";
 import type { ProjectStore } from "../../../modules/projects/store";
-import { EmployeePicker } from "../projects/ProjectsPage";
 import type { EmployeeSource } from "../projects/projectShared";
 import { myAccount } from "../accountApi";
 import { projectPath, VIEW_PATHS } from "../routes";
 import { SkeletonTable } from "../Skeleton";
 import type { Notify } from "../Toast";
-import * as api from "./inspectionApi";
 import { ManpowerCharts } from "./ManpowerCharts";
-import { MonthlyFolder } from "./MonthlyFolder";
+import { MonthFolderDownload, MonthlyFolder } from "./MonthlyFolder";
 import { MonthlyPart, MonthlyPicker, MonthlySummary, STEPS } from "./MonthlyReportBuilder";
 import { useMonthlyReport, type Part } from "./useMonthlyReport";
 import { SiteInspections, type InspectionViewer } from "./SiteInspections";
@@ -80,30 +78,6 @@ function ToolReports(props: { setNotice: Notify }) {
   );
 }
 
-/** Người được lập Báo cáo công trình: Sếp (Giám đốc) hoặc Admin chỉ định. */
-function InspectorSettings(props: { employees: EmployeeSource; setNotice: Notify }) {
-  const [list, setList] = useState<{ employeeId: string; code: string; name: string }[] | null>(null);
-  const [pickerKey, setPickerKey] = useState(0);
-  const load = useCallback(() => api.listInspectors().then(setList, () => setList([])), []);
-  useEffect(() => {
-    let active = true;
-    void api.listInspectors().then((value) => { if (active) setList(value); }, () => { if (active) setList([]); });
-    return () => { active = false; };
-  }, []);
-  return (
-    <section className="panel pj-section">
-      <h2><UserCheck className="ico" size={18} aria-hidden="true" /> Người lập Báo cáo công trình</h2>
-      <p className="muted">Những người này (và Giám đốc, Admin) được đi công trường lập báo cáo lỗi. Chỉ Giám đốc hoặc Admin chỉnh được danh sách.</p>
-      {!list ? <SkeletonTable rows={2} /> : <ul className="file-chips">{list.map((item) => <li key={item.employeeId} className="file-chip">{item.name || item.employeeId}{item.code ? ` · ${item.code}` : ""} <button type="button" className="link-button" aria-label={`Bỏ ${item.name}`} onClick={() => void api.removeInspector(item.employeeId).then(load, (error: unknown) => props.setNotice(error instanceof Error ? error.message : "Không bỏ được.", "error"))}><Trash2 size={13} aria-hidden="true" /></button></li>)}
-        {!list.length && <li><small className="muted">Chưa có ai (chỉ Giám đốc, Admin lập được).</small></li>}</ul>}
-      <EmployeePicker key={pickerKey} label="Thêm người lập báo cáo" source={props.employees} exclude={new Set((list ?? []).map((item) => item.employeeId))} onPick={(option) => {
-        if (!option) return;
-        void api.addInspector(option.id).then(() => { setPickerKey((value) => value + 1); void load(); props.setNotice(`Đã thêm ${option.name}.`, "success"); }, (error: unknown) => props.setNotice(error instanceof Error ? error.message : "Không thêm được.", "error"));
-      }} />
-    </section>
-  );
-}
-
 /** Đường dẫn cũ /bao-cao-hang-thang (thông báo, dấu trang): mở đúng dự án của phiếu; không có phiếu thì về danh sách dự án. */
 function MonthlyRedirect() {
   useEffect(() => {
@@ -139,14 +113,11 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
   const [tab, setTab] = useState<Tab>(() => tabFromUrl() ?? props.initialTab ?? defaultTab());
   const [openId, setOpenId] = useState<string | null>(openFromUrl);
   const [viewer, setViewer] = useState<InspectionViewer | null>(null);
-  const [isDirector, setIsDirector] = useState(false);
-  const [settings, setSettings] = useState(false);
   useEffect(() => {
     let active = true;
     void Promise.all([myAccount(), props.projectStore.myEmployeeId().catch(() => null), getSupabaseClient()?.auth.getUser()]).then(([account, employeeId, auth]) => {
       if (!active) return;
       setViewer({ userId: auth?.data.user?.id ?? "", employeeId: employeeId ?? account?.employeeId ?? null, isAdmin: props.actor.role === "admin", name: account?.fullName || account?.loginEmail || "" });
-      setIsDirector(Boolean(account?.isDirector));
     });
     return () => { active = false; };
   }, [props.actor.role, props.projectStore]);
@@ -169,10 +140,7 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
   const open = (next: Tab) => { if (next !== tab) refresh(); go(next); };
   return (
     <section className="pj-page">
-      {!openId && live && <MonthlyFolder m={m} setNotice={setNotice}>
-        {(isDirector || props.actor.role === "admin") && <button type="button" className="button" onClick={() => setSettings((value) => !value)}><UserCheck className="ico" size={16} aria-hidden="true" /> Người lập báo cáo công trình</button>}
-      </MonthlyFolder>}
-      {settings && !openId && <InspectorSettings employees={props.employees} setNotice={setNotice} />}
+      {!openId && live && <MonthlyFolder m={m} setNotice={setNotice} />}
       {!openId && live && <MonthlyPicker m={m} showSave={INPUT_TABS.has(tab)} lockProject />}
       {!openId && <nav aria-label="Phần báo cáo"><ol className="op-track op-nav mr-nav">
         {STEPS.map(({ key, label, sub }, index) => {
@@ -194,6 +162,7 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
             : tab === "manpower" ? (m.projectId ? <ManpowerCharts projectStore={props.projectStore} setNotice={setNotice} selection={{ projectId: m.projectId, month: m.month, pickProject: m.pickProject, pickMonth: m.pickMonth, onSaved: refresh }} /> : <SkeletonTable rows={4} />)
               : tab === "monthly" ? <MonthlySummary m={m} viewerName={viewer?.name ?? ""} go={open} />
                 : <MonthlyPart m={m} part={tab} employees={props.employees} />}
+      {!openId && live && <MonthFolderDownload m={m} setNotice={setNotice} />}
     </section>
   );
 }
