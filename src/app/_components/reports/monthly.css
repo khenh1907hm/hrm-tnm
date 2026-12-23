@@ -76,6 +76,20 @@
 .mf-status { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .mf-status svg { flex: none; }
 .mf-status small { display: block; }
+.mf-pick { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+.mf-files { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.mf-files li + li { border-top: 1px solid var(--line); }
+.mf-file { width: 100%; border-radius: 8px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.mf-file:hover, .mf-files .is-open > .mf-file { background: var(--soft); }
+.mf-file > svg { flex: none; transition: transform .15s; }
+.mf-files .is-open > .mf-file > svg { transform: rotate(90deg); }
+.mf-file-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mf-file-name small { display: block; color: var(--muted); }
+.mf-file-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.mf-files .mf-diff { padding: 10px 12px 14px; }
+.mf-files .mf-diff h3 { margin: 10px 0 6px; font-size: 14px; }
+.mf-issue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.mf-issue span { flex: 1 1 260px; }
 .mf-diff { margin: 0; padding: 0; border: 0; min-width: 0; }
 .mf-diff legend { padding: 0 0 6px; font-weight: 600; }
 .mf-diff td { white-space: pre-line; vertical-align: top; color: var(--muted); }
@@ -103,6 +117,9 @@
 @media (max-width: 640px) {
   .mf-dialog-body { padding: 12px; }
   .mf-dialog-body .pj-table { min-width: 0; }
+  .mf-file { flex-wrap: wrap; }
+  .mf-file-tags { width: 100%; padding-left: 26px; justify-content: flex-start; }
+  .mf-file-name { flex-basis: 70%; }
   .mf-dialog-body .pj-table th, .mf-dialog-body .pj-table td { padding: 8px 4px; overflow-wrap: anywhere; }
   .mf-dialog-body .pj-table .pill { white-space: normal; }
   .mf-diff td label { gap: 4px; }

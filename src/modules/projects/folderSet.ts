@@ -23,7 +23,7 @@ export type SetArea = { name: string; count: number; days?: Record<string, numbe
 export type SetEquipment = { label: string; count: number; days?: Record<string, number>; /** null: chưa nhập số tháng sau. */ next: number | null; remark: string };
 export type SetBattery = { rows: { name: string; electric: number; battery: number; percent: number | null }[] };
 /** Ảnh ghi bằng đường dẫn trong kho; ảnh chỉ có trong file là "new:<mã>" cho tới khi tải lên. Không có trường ảnh = file không ghi ảnh. */
-/** workers = null: tháng đó không có mục này. */
+/** Kế hoạch tháng sau nằm ở next…; workers, text, photos (kế hoạch tháng này) chỉ còn trong bản nhớ cũ, web không dùng nữa. */
 export type SetPlan = { area: string; workers: number | null; text: string; photos?: string[]; nextWorkers: number | null; nextText: string; nextPhotos?: string[] };
 export type SetProgress = { area: string; text: string; photos?: string[] };
 export type SetOther = { iwpNeeded: boolean; iwpNote: string; equipment: string; newEquipment: string; measureNext: string; trainingNext: string; inspectionNext: string; iwpPhotos?: string[] };
@@ -35,7 +35,7 @@ export type SetTraining = { date: string; topic: string; presenter: string; time
 /** Phiếu Ban Giám đốc kiểm tra. person: người phụ trách khi khác "Gửi tới". */
 export type SetIssue = { location: string; time: string; problem: string; countermeasure: string; target: string; person: string; comment: string; finish: string; photos: { before: string; after: string } };
 export type SetInspection = { date: string; reporter: string; attention: string; cc: string; items: SetIssue[] };
-export const SECTION_LABEL: Record<SetSection, string> = { people: "Nhân lực", equipment: "Xe nâng, giàn giáo", battery: "Thiết bị pin", plan: "Kế hoạch thi công", progress: "Tiến độ đã làm", other: "IWP, ghi chú" };
+export const SECTION_LABEL: Record<SetSection, string> = { people: "Nhân lực", equipment: "Xe nâng, giàn giáo", battery: "Thiết bị pin", plan: "Kế hoạch tháng sau", progress: "Công việc đã thực hiện", other: "IWP, ghi chú" };
 export const FILE_SECTIONS: Partial<Record<SetKind, readonly SetSection[]>> = { manpower: ["people"], manpowerNext: ["people"], equipment: ["equipment"], battery: ["battery"], content: ["plan", "progress", "other"] };
 
 /** Các file cùng một phần: dùng file nào. ask: phải hỏi, web không tự đoán. */
@@ -104,19 +104,14 @@ export function peopleOf(chart: ManpowerChart | null): SetArea[] {
 /** Dữ liệu trên web của tháng đang chọn, cùng dạng với dữ liệu đọc từ file. */
 export function setFrom(report: MonthlyReport, chart: ManpowerChart | null): SetData {
   const days = monthDays(report.month);
-  const left = [...report.planNext];
-  const plan: SetPlan[] = report.plan.map((item) => {
-    const at = left.findIndex((other) => same(other.area) === same(item.area));
-    const next = at >= 0 ? left.splice(at, 1)[0]! : null;
-    return { area: oneLine(item.area), workers: item.workers, text: lines(item.text), photos: item.photos, nextWorkers: next?.workers ?? null, nextText: lines(next?.text ?? ""), nextPhotos: next?.photos ?? [] };
-  });
-  for (const item of left) plan.push({ area: oneLine(item.area), workers: null, text: "", photos: [], nextWorkers: item.workers, nextText: lines(item.text), nextPhotos: item.photos });
+  const plan: SetPlan[] = [];
+  for (const item of report.planNext) plan.push({ area: oneLine(item.area), workers: null, text: "", photos: [], nextWorkers: item.workers, nextText: lines(item.text), nextPhotos: item.photos });
   const { notes } = report;
   return {
     people: peopleOf(chart),
     equipment: report.equipment.filter((row) => row.label.trim()).map((row) => ({ label: oneLine(row.label), ...commonOf(days.map((day) => equipmentOn(row, day.day))), next: row.nextCount, remark: oneLine(row.remark) })),
     battery: { rows: report.battery.filter((row) => row.name.trim()).map((row) => ({ name: oneLine(row.name), electric: row.electric, battery: row.battery, percent: row.percent })) },
-    plan: plan.filter((row) => row.area || row.text || row.nextText || row.photos?.length || row.nextPhotos?.length),
+    plan: plan.filter((row) => row.area || row.nextText || row.nextPhotos?.length),
     progress: report.progress.filter((item) => item.area.trim() || item.text.trim() || item.photos.length).map((item) => ({ area: oneLine(item.area), text: lines(item.text), photos: item.photos })),
     other: { iwpNeeded: report.iwp.needed, iwpNote: lines(report.iwp.note), equipment: lines(notes.equipment), newEquipment: lines(notes.newEquipment), measureNext: lines(notes.measureNext), trainingNext: lines(notes.trainingNext), inspectionNext: lines(notes.inspectionNext), iwpPhotos: report.iwp.photos },
   };
@@ -173,12 +168,9 @@ export function moveTo<T extends Partial<SetData>>(data: T, base: Partial<SetDat
     return { label: row.label, count: now, next: null, remark: row.remark };
   });
   if (data.plan) {
-    const now = (rows: readonly SetPlan[]) => rows.filter((row) => row.workers !== null || row.text).map((row) => ({ area: row.area, workers: row.workers ?? 0, text: row.text, ...(row.photos ? { photos: row.photos } : {}) }));
-    const next = (rows: readonly SetPlan[]) => rows.filter((row) => row.nextWorkers !== null || row.nextText).map((row) => ({ area: row.area, workers: row.nextWorkers ?? 0, text: row.nextText, ...(row.nextPhotos ? { photos: row.nextPhotos } : {}) }));
-    const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-    const onlyNow = base?.plan && !equal(now(base.plan), now(data.plan)) && equal(next(base.plan), next(data.plan));
-    const rows = later && !onlyNow && next(data.plan).length ? next(data.plan) : now(data.plan);
-    out.plan = rows.map((row) => ({ ...row, nextWorkers: null, nextText: "", ...(row.photos ? { nextPhotos: [] } : {}) }));
+    // Kế hoạch của tháng kia thì để yên; đã sửa trong file thì là kế hoạch người dùng đưa cho tháng đang chọn
+    const next = (rows: readonly SetPlan[] | undefined) => JSON.stringify((rows ?? []).filter((row) => row.nextWorkers !== null || row.nextText).map((row) => [row.area, row.nextWorkers, row.nextText, row.nextPhotos]));
+    if (!base?.plan || next(base.plan) === next(data.plan)) delete out.plan;
   }
   // Tiến độ là việc đã làm của riêng tháng đó
   delete out.progress;
@@ -235,14 +227,10 @@ export function cellsOf(section: SetSection, data: Partial<SetData>): Cell[] {
   }
   if (section === "plan") for (const row of data.plan ?? []) {
     const name = unique(row.area || "(chưa có khu vực)");
-    const side = (part: string, label: string, workers: number | null, text: string, list: string[] | undefined) => {
-      if (workers === null && !text && !list?.length) return;
-      add(name, `${part}workers`, `${name} · ${label}, số người`, String(workers ?? 0), { area: row.area, workers: workers ?? 0 });
-      if (text) add(name, `${part}text`, `${name} · ${label}, công việc`, text, text);
-      photos(name, `${part}photos`, `${name} · ${label}, ảnh`, list);
-    };
-    side("", "tháng này", row.workers, row.text, row.photos);
-    side("next", "tháng sau", row.nextWorkers, row.nextText, row.nextPhotos);
+    if (row.nextWorkers === null && !row.nextText && !row.nextPhotos?.length) continue;
+    add(name, "nextworkers", `${name} · số người`, String(row.nextWorkers ?? 0), { area: row.area, workers: row.nextWorkers ?? 0 });
+    if (row.nextText) add(name, "nexttext", `${name} · công việc`, row.nextText, row.nextText);
+    photos(name, "nextphotos", `${name} · ảnh`, row.nextPhotos);
   }
   if (section === "progress") for (const row of data.progress ?? []) {
     const name = unique(row.area || "(chưa có khu vực)");
@@ -448,9 +436,8 @@ export function applySet(data: Partial<SetData>, sections: readonly SetSection[]
       const old = pair(items, rows, (item) => item.area, (item) => item.area);
       return rows.map((row, index): PlanItem => ({ id: old[index]?.id ?? newId(), ...row }));
     };
-    const plan = build(report.plan, file.plan.filter((row) => row.workers !== null || row.text).map((row) => ({ area: row.area, workers: row.workers ?? 0, text: row.text, photos: (row.photos ?? []).slice(0, MAX_PHOTOS) })));
     const planNext = build(report.planNext, file.plan.filter((row) => row.nextWorkers !== null || row.nextText).map((row) => ({ area: row.area, workers: row.nextWorkers ?? 0, text: row.nextText, photos: (row.nextPhotos ?? []).slice(0, MAX_PHOTOS) })));
-    report = { ...report, plan, planNext };
+    report = { ...report, planNext };
   }
   if (wanted("progress") && file.progress) {
     const old = pair(report.progress, file.progress, (item) => item.area, (item) => item.area);

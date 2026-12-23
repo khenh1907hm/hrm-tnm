@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { FolderSync as SyncIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronRight, FolderSync as SyncIcon } from "lucide-react";
 import {
   FILE_SECTIONS, MANIFEST, NO_FILE, SECTION_LABEL, SET_FILES, align, cellsOf, checkCells, choosePart, checkFrom, checkOf, fromCells, inspectionCells, inspectionFrom, inspectionOf, linesOf, lockedLines, mapPhotos, moveTo, parseManifest, peopleOf, pickCells, sameProject, trainingCells,
   trainingFrom, trainingOf, type Cell, type KnownPhoto, type Manifest, type SetCheck, type SetData, type SetEntry, type SetInspection, type SetKind, type SetSection, type SetTraining, type Side, type SyncLine,
@@ -526,8 +526,14 @@ export function SyncDialog(props: SyncProps & { scan: SyncScan; running: string;
   const sideOf = (group: Group, line: SyncLine) => (line.locked ? "web" : picks[idOf(group, line)] ?? (line.by === "web" || (group.careful && !line.file) ? "web" : "file"));
   const m = props.latest;
 
-  const local = useMemo(() => new Map([...scan.images].map(([token, photo]) => [token, URL.createObjectURL(new Blob([photo.buffer], { type: mime(photo.extension) }))])), [scan]);
-  useEffect(() => () => { for (const url of local.values()) URL.revokeObjectURL(url); }, [local]);
+  // Ảnh trong file: tạo và thu hồi địa chỉ trong cùng một effect, để không bao giờ dùng địa chỉ đã thu hồi
+  const [local, setLocal] = useState<ReadonlyMap<string, string>>(new Map());
+  useEffect(() => {
+    let active = true;
+    const made = new Map([...scan.images].map(([token, photo]) => [token, URL.createObjectURL(new Blob([photo.buffer], { type: mime(photo.extension) }))]));
+    queueMicrotask(() => { if (active) setLocal(made); });
+    return () => { active = false; for (const url of made.values()) URL.revokeObjectURL(url); };
+  }, [scan]);
   const [remote, setRemote] = useState<Record<string, string>>({});
   useEffect(() => {
     let active = true;
@@ -550,6 +556,15 @@ export function SyncDialog(props: SyncProps & { scan: SyncScan; running: string;
   const pickAll = (side: "file" | "web") => setPicks(Object.fromEntries(lines.map(({ group, line }) => [idOf(group, line), side])));
   const toWeb = lines.filter(({ group, line }) => sideOf(group, line) === "file").length;
   const toFile = lines.length - toWeb;
+  const [opened, setOpened] = useState("");
+  /** Mỗi file có thay đổi một dòng: tên, vài chữ về chỗ đổi; bấm vào mới hiện chi tiết. */
+  const changed = [...new Set([...scan.groups.map((group) => group.name), ...scan.issues.map((item) => item.name)])].map((name) => {
+    const groups = scan.groups.filter((group) => group.name === name), issue = scan.issues.find((item) => item.name === name);
+    const all = groups.flatMap((group) => group.lines.map((line) => ({ group, line })));
+    const up = all.filter(({ group, line }) => sideOf(group, line) === "file").length;
+    const text = [...(all.length > 2 ? groups.map((group) => (groups.length > 1 ? `${group.label} (${group.lines.length})` : group.label)) : all.map(({ line }) => line.what)), ...(issue ? ["Web không lấy được chỗ đã sửa"] : [])].join(" · ");
+    return { name, groups, issue, up, down: all.length - up, clash: all.filter(({ group, line }) => line.by === "both" && line.file && line.web && sideOf(group, line) === "file").length, text };
+  });
   const waiting = scan.parts.filter((part) => !part.use);
   const own = scan.known.filter((item) => !item.own || item.used === false);
   const keep = new Set(scan.issues.filter((item) => !overwrite.has(item.name)).map((item) => item.name));
@@ -573,29 +588,36 @@ export function SyncDialog(props: SyncProps & { scan: SyncScan; running: string;
               {part.files.map((file) => <option key={file.name} value={file.name}>{file.name === NO_FILE ? "Không lấy" : part.files.some((item) => item.name === NO_FILE) && (!file.own || file.info) ? `Lấy vào tháng ${monthLabel(scan.month)}: ${file.name}${file.info ? ` (${file.info})` : ""}` : `${file.name}${file.own ? " (file của bộ)" : ""}${file.info ? ` (${file.info})` : ""}`}</option>)}
             </select></label>)}
           </fieldset>}
-          {lines.length > 0 ? <p>Folder và web khác nhau <b>{lines.length} chỗ</b>. Chọn bên muốn giữ ở từng dòng{lines.length > 3 && <>, hoặc chọn hết: <button type="button" className="button small" disabled={Boolean(running)} onClick={() => pickAll("file")}>Theo folder</button> <button type="button" className="button small" disabled={Boolean(running)} onClick={() => pickAll("web")}>Theo web</button></>}</p> : scan.from === scan.month && !scan.issues.length && !waiting.length && !scan.elsewhere && <p>Folder và web đang giống nhau, không có chỗ nào khác.</p>}
-          {scan.groups.map((group) => (
-            <fieldset key={group.id} className="mf-diff" disabled={Boolean(running)}>
-              <legend>{group.name} <small className="muted">{group.label}</small>{scan.edited[group.name] && <small className="muted mf-cells">Ô đã sửa trong file: {scan.edited[group.name]}</small>}</legend>
-              <div className="table-scroll"><table className="pj-table">
-                <thead><tr><th>Mục</th><th>Trong folder</th><th>Trên web</th></tr></thead>
-                <tbody>{group.lines.map((line) => {
-                  const side = sideOf(group, line), id = idOf(group, line);
-                  const cell = (own: "file" | "web", data: Side | null) => <td className={side === own ? "is-picked" : ""}><label><input type="radio" name={id} aria-label={`${line.what}: lấy theo ${own === "file" ? "folder" : "web"}`} checked={side === own} disabled={Boolean(line.locked)} onChange={() => setPicks((current) => ({ ...current, [id]: own }))} /> <span>{value(data)}</span></label></td>;
-                  return <tr key={line.key}><td>{line.what} <span className={`pill ${BY[line.by][0]}`}>{line.by !== "both" ? BY[line.by][1] : !line.web ? "Chỉ có trong file" : !line.file ? "Chỉ có trên web" : BY.both[1]}</span>{line.locked && <small className="muted">{line.locked}</small>}</td>{cell("file", line.file)}{cell("web", line.web)}</tr>;
-                })}</tbody>
-              </table></div>
-            </fieldset>
-          ))}
-          {scan.issues.length > 0 && <fieldset className="mf-diff" disabled={Boolean(running)}>
-            <legend>File đã sửa nhưng web không lấy được</legend>
-            <div className="table-scroll"><table className="pj-table">
-              <thead><tr><th>File</th><th>Lý do</th><th>Xử lý</th></tr></thead>
-              <tbody>{scan.issues.map((item) => <tr key={item.name}><td>{item.name}</td><td>{item.text}</td><td><select aria-label={`Xử lý ${item.name}`} value={overwrite.has(item.name) ? "web" : "keep"} onChange={(event) => { const next = new Set(overwrite); if (event.target.value === "web") next.add(item.name); else next.delete(item.name); setOverwrite(next); }}><option value="keep">Giữ file bạn sửa</option><option value="web">Ghi đè bằng dữ liệu web</option></select></td></tr>)}</tbody>
-            </table></div>
-          </fieldset>}
+          {changed.length > 0 ? <>
+            <div className="mf-pick"><p><b>{changed.length} file thay đổi.</b> Bấm vào file để xem từng chỗ.</p>{lines.length > 0 && <span>Lấy hết theo <button type="button" className="button small" disabled={Boolean(running)} onClick={() => pickAll("file")}>Folder</button> <button type="button" className="button small" disabled={Boolean(running)} onClick={() => pickAll("web")}>Web</button></span>}</div>
+            <ul className="mf-files">{changed.map((file) => {
+              const shown = opened === file.name;
+              return <li key={file.name} className={shown ? "is-open" : ""}>
+                <button type="button" className="mf-file" aria-expanded={shown} onClick={() => setOpened(shown ? "" : file.name)}>
+                  <ChevronRight size={16} aria-hidden="true" />
+                  <span className="mf-file-name"><b>{file.name.split("/").at(-1)}</b><small>{file.text}</small></span>
+                  <span className="mf-file-tags">{file.up > 0 && <span className="pill info">{file.up} chỗ lên web</span>}{file.down > 0 && <span className="pill none">{file.down} chỗ ghi vào file</span>}{file.clash > 0 && <span className="pill warn">đè {file.clash} chỗ trên web</span>}{file.issue && <span className="pill warn">{overwrite.has(file.name) ? "Ghi đè" : "Giữ nguyên"}</span>}</span>
+                </button>
+                {shown && <fieldset className="mf-diff" disabled={Boolean(running)}>
+                  {file.issue && <label className="mf-issue"><span>{file.issue.text}</span><select aria-label={`Xử lý ${file.name}`} value={overwrite.has(file.name) ? "web" : "keep"} onChange={(event) => { const next = new Set(overwrite); if (event.target.value === "web") next.add(file.name); else next.delete(file.name); setOverwrite(next); }}><option value="keep">Giữ file bạn sửa</option><option value="web">Ghi đè bằng dữ liệu web</option></select></label>}
+                  {scan.edited[file.name] && <small className="muted mf-cells">Ô đã sửa trong file: {scan.edited[file.name]}</small>}
+                  {file.groups.map((group) => <div key={group.id}>
+                    {file.groups.length > 1 && <h3>{group.label}</h3>}
+                    <div className="table-scroll"><table className="pj-table">
+                      <thead><tr><th>Mục</th><th>Trong folder</th><th>Trên web</th></tr></thead>
+                      <tbody>{group.lines.map((line) => {
+                        const side = sideOf(group, line), id = idOf(group, line);
+                        const cell = (own: "file" | "web", data: Side | null) => <td className={side === own ? "is-picked" : ""}><label><input type="radio" name={id} aria-label={`${line.what}: lấy theo ${own === "file" ? "folder" : "web"}`} checked={side === own} disabled={Boolean(line.locked)} onChange={() => setPicks((current) => ({ ...current, [id]: own }))} /> <span>{value(data)}</span></label></td>;
+                        return <tr key={line.key}><td>{line.what} <span className={`pill ${BY[line.by][0]}`}>{line.by !== "both" ? BY[line.by][1] : !line.web ? "Chỉ có trong file" : !line.file ? "Chỉ có trên web" : BY.both[1]}</span>{line.locked && <small className="muted">{line.locked}</small>}</td>{cell("file", line.file)}{cell("web", line.web)}</tr>;
+                      })}</tbody>
+                    </table></div>
+                  </div>)}
+                </fieldset>}
+              </li>;
+            })}</ul>
+          </> : scan.from === scan.month && !waiting.length && !scan.elsewhere && <p>Folder và web đang giống nhau, không có chỗ nào khác.</p>}
           {scan.notes.map((text) => <p key={text} className="mf-note">{text}</p>)}
-          {scan.known.length > 0 && <details className="mf-known" open={own.length > 0}>
+          {scan.known.length > 0 && <details className="mf-known">
             <summary>File web đã nhận ra ({scan.known.length})</summary>
             <div className="table-scroll"><table className="pj-table">
               <thead><tr><th>File</th><th>Là phần</th><th>Cách dùng</th></tr></thead>

@@ -58,7 +58,6 @@ export type MonthlyReport = {
   /** Kế hoạch thi công tháng sau (M+1). */
   planNext: PlanItem[];
   /** Mẫu không có phần Tiến độ; bật thì thêm mục VII ở cuối file. */
-  includeProgress: boolean;
   iwp: { needed: boolean; note: string; photos: string[] };
   notes: MonthlyNotes;
   /** Người lập xác nhận báo cáo đã đủ, sẵn sàng xuất; sửa bất kỳ mục nào thì bỏ xác nhận. */
@@ -100,7 +99,7 @@ export function emptyReport(month: string, newId: () => string): MonthlyReport {
     month,
     equipment: (["scissorlift", "mobile", "scaffold"] as const).map((kind) => ({ id: newId(), kind, label: EQUIPMENT_LABEL[kind], count: 0, days: {}, remark: "", nextCount: null })),
     battery: DEFAULT_BATTERY.map((name) => ({ id: newId(), name, electric: 0, battery: 0, percent: null })),
-    trainings: [], progress: [], plan: [], planNext: [], includeProgress: false, iwp: { needed: false, note: "", photos: [] },
+    trainings: [], progress: [], plan: [], planNext: [], iwp: { needed: false, note: "", photos: [] },
     notes: { equipment: "", newEquipment: "", measureNext: "", trainingNext: "", inspectionNext: "" },
     confirmed: null,
   };
@@ -117,7 +116,6 @@ export function reportFromPrevious(month: string, previous: MonthlyReport, newId
     ...base,
     equipment: previous.equipment.map((row) => ({ ...row, id: newId(), count: row.nextCount ?? row.count, nextCount: null, days: {} })),
     battery: previous.battery.map((row) => ({ ...row, id: newId() })),
-    includeProgress: previous.includeProgress,
     plan: (blank(previous.planNext) ? previous.plan : previous.planNext).map((item) => ({ ...item, id: newId() })),
     iwp: { ...previous.iwp, photos: [...previous.iwp.photos] },
     notes: { ...previous.notes, newEquipment: "" },
@@ -165,7 +163,6 @@ export function parseReport(value: unknown, month: string, newId: () => string):
     progress: list(raw.progress).map((row) => ({ id: text(row.id, 60) || newId(), area: text(row.area, 200), text: text(row.text), photos: photos(row.photos) })),
     plan: planOf(raw.plan, newId),
     planNext: planOf(raw.planNext, newId),
-    includeProgress: raw.includeProgress === true,
     iwp: { needed: iwp.needed === true, note: text(iwp.note, 1000), photos: photos(iwp.photos, MAX_IWP_PHOTOS) },
     notes: { equipment: text(notes.equipment), newEquipment: text(notes.newEquipment), measureNext: text(notes.measureNext), trainingNext: text(notes.trainingNext), inspectionNext: text(notes.inspectionNext) },
     confirmed: confirmedOf(raw.confirmed),
@@ -199,23 +196,16 @@ export function partsDone(report: MonthlyReport | null, profile: MonthlyProfile 
     battery: Boolean(report?.battery.some((row) => row.percent !== null || row.electric + row.battery > 0)),
     training: Boolean(report?.trainings.length),
     progress: Boolean(report?.progress.some((item) => item.text.trim())),
-    plan: Boolean(report?.plan.some((item) => item.text.trim() || item.area.trim())),
+    plan: Boolean(report && (report.planNext.some((item) => item.text.trim() || item.area.trim()) || report.iwp.photos.length || report.iwp.note.trim())),
   };
 }
 
 const lacking = <T,>(items: readonly T[], unit: string, what: string, bad: (item: T) => boolean) => { const n = items.filter(bad).length; return n ? [`${n} ${unit} chưa có ${what}`] : []; };
-/**
- * Ảnh của một công việc V.1: chưa có bản vẽ thì dùng ảnh đã thêm cho cùng khu vực ở tab Tiến độ (khi phần Tiến độ không có trang riêng
- * trong file), để ảnh đã tải lên không bị bỏ sót.
- */
-export function planPhotos(report: Pick<MonthlyReport, "progress" | "includeProgress">, item: PlanItem): string[] {
-  if (item.photos.length || report.includeProgress || !item.area.trim()) return item.photos;
-  const name = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
-  return report.progress.find((row) => name(row.area) === name(item.area))?.photos ?? [];
-}
-/** Kế hoạch tháng này, kèm ảnh sẽ đưa vào file. */
-export const planShown = (report: MonthlyReport): PlanItem[] => report.plan.map((item) => ({ ...item, photos: planPhotos(report, item) }));
-
+/** Việc đã làm suy từ kế hoạch đã đặt cho chính tháng đó (khi chưa có Manpower Chart). */
+export const progressFromPlan = (items: readonly PlanItem[], newId: () => string): ProgressItem[] => items.filter((item) => item.area.trim()).map((item) => ({
+  id: newId(), area: item.area.trim(), photos: [],
+  text: item.text.split("\n").map((line) => line.replace(/^\s*-\s*/, "").trim()).filter(Boolean).map((line) => (/^đã /i.test(line) ? `- ${line}` : `- Đã ${line.charAt(0).toLowerCase()}${line.slice(1)}`)).join("\n"),
+}));
 /** Chỗ còn trống trong các công việc kế hoạch. */
 export const planMissing = (items: readonly PlanItem[]) => [
   ...lacking(items, "công việc", "tên khu vực", (item) => !item.area.trim()), ...lacking(items, "công việc", "nội dung", (item) => !item.text.trim()),
@@ -224,8 +214,7 @@ export const planMissing = (items: readonly PlanItem[]) => [
 export const iwpMissing = (iwp: MonthlyReport["iwp"]) => (iwp.needed && !iwp.photos.length ? ["IWP chưa có ảnh"] : []);
 /** Trường còn trống của từng phần đã nhập: tab hiện vàng và ghi rõ thiếu gì (chỉ nhắc, vẫn lưu và xuất được). */
 export function partsMissing(report: MonthlyReport | null, profile: MonthlyProfile | null): Record<InputPart, string[]> {
-  const trainings = report?.trainings ?? [], progress = report?.includeProgress ? report.progress : [];
-  const month = (value: string, list: string[]) => list.map((item) => `tháng ${monthNo(value)}: ${item}`);
+  const trainings = report?.trainings ?? [], progress = report?.progress ?? [];
   return {
     profile: profile ? [
       ...(profile.coverTitle.trim() ? [] : ["chưa có tiêu đề bìa"]), ...(profile.clientShort.trim() ? [] : ["chưa có tên viết tắt nhà thầu chính"]),
@@ -244,8 +233,7 @@ export function partsMissing(report: MonthlyReport | null, profile: MonthlyProfi
       ...lacking(progress, "khu vực", "tên", (item) => !item.area.trim()), ...lacking(progress, "khu vực", "nội dung", (item) => !item.text.trim()), ...lacking(progress, "khu vực", "ảnh", (item) => !item.photos.length),
     ],
     plan: report ? [
-      ...month(report.month, planMissing(planShown(report))),
-      ...month(nextMonth(report.month), report.planNext.length ? planMissing(report.planNext) : ["chưa có kế hoạch"]), ...iwpMissing(report.iwp),
+      ...(report.planNext.length ? planMissing(report.planNext) : [`chưa có kế hoạch tháng ${monthNo(nextMonth(report.month))}`]), ...iwpMissing(report.iwp),
     ] : [],
   };
 }
@@ -285,25 +273,21 @@ export function progressFromManpower(chart: ManpowerChart, newId: () => string):
 
 export const blank = (items: readonly { area: string; text: string; photos: string[] }[]) => !items.some((item) => item.area.trim() || item.text.trim() || item.photos.length);
 /**
- * Tự điền Tiến độ, Kế hoạch (tháng này và tháng sau) từ Manpower Chart khi mục còn trống (chưa có chữ, chưa có ảnh); mục đã nhập thì giữ nguyên.
+ * Tự điền việc đã làm (Manpower Chart tháng báo cáo) và kế hoạch tháng sau (Manpower Chart tháng sau) từ Manpower Chart khi mục còn trống (chưa có chữ, chưa có ảnh); mục đã nhập thì giữ nguyên.
  * filled = có điền thêm (cần lưu).
  */
 export function fillFromManpower(report: MonthlyReport, current: ManpowerChart | null, newId: () => string, next: ManpowerChart | null = null): { report: MonthlyReport; filled: boolean } {
   const progress = blank(report.progress) && current ? progressFromManpower(current, newId) : [];
-  const plan = blank(report.plan) && current ? planFromManpower(current, newId) : [];
   const planNext = blank(report.planNext) && next ? planFromManpower(next, newId) : [];
-  if (!progress.length && !plan.length && !planNext.length) return { report, filled: false };
-  return { report: { ...report, confirmed: null, ...(progress.length ? { progress } : {}), ...(plan.length ? { plan } : {}), ...(planNext.length ? { planNext } : {}) }, filled: true };
+  if (!progress.length && !planNext.length) return { report, filled: false };
+  return { report: { ...report, confirmed: null, ...(progress.length ? { progress } : {}), ...(planNext.length ? { planNext } : {}) }, filled: true };
 }
 
 /**
  * Báo cáo của tháng chưa lập, lấy lại từ bản gần nhất; chỗ còn trống điền từ Manpower Chart đã lưu. Kế hoạch tháng sau để trống cho tới khi có người nhập.
- * carried: Manpower Chart của tháng này chép từ tháng trước (chưa lưu), chỉ dùng khi chưa có kế hoạch nào.
  */
-export function carryReport(month: string, previous: MonthlyReport, charts: { current: ManpowerChart | null; next: ManpowerChart | null; carried: ManpowerChart | null }, newId: () => string): MonthlyReport {
-  let { report } = fillFromManpower(reportFromPrevious(month, previous, newId), charts.current, newId, charts.next);
-  if (blank(report.plan) && charts.carried) report = { ...report, plan: planFromManpower(charts.carried, newId) };
-  return report;
+export function carryReport(month: string, previous: MonthlyReport, charts: { current: ManpowerChart | null; next: ManpowerChart | null }, newId: () => string): MonthlyReport {
+  return fillFromManpower(reportFromPrevious(month, previous, newId), charts.current, newId, charts.next).report;
 }
 
 /** Thiết bị lần đầu có trong Báo cáo thiết bị trong tháng (theo tên / mã), so với các lần kiểm tra trước đó. */
@@ -323,9 +307,9 @@ export function reportWarnings(report: MonthlyReport, profile: MonthlyProfile): 
   if (!profile.scope.length) out.push("Tổng quan dự án: chưa có phạm vi công việc");
   if (!profile.sitePlan) out.push("Tổng quan dự án: chưa có ảnh mặt bằng");
   if (overallRatio(report) === null) out.push("Chưa nhập tỷ lệ pin của thiết bị cầm tay nào");
-  if (report.includeProgress && !report.progress.length) out.push(`Chưa có tiến độ tháng ${monthNo(report.month)}`);
-  if (!report.plan.length) out.push(`Chưa có kế hoạch thi công tháng ${monthNo(report.month)}`);
+  if (blank(report.progress)) out.push(`Chưa có công việc đã thực hiện tháng ${monthNo(report.month)}`);
+  else if (report.progress.some((item) => !item.photos.length)) out.push("Có công việc đã thực hiện chưa có ảnh");
   if (!report.planNext.length) out.push(`Chưa có kế hoạch thi công tháng ${monthNo(nextMonth(report.month))}, file sẽ không có trang này`);
-  if ([...planShown(report), ...report.planNext].some((item) => !item.photos.length)) out.push("Có công việc kế hoạch chưa có ảnh bản vẽ");
+  if (report.planNext.some((item) => !item.photos.length)) out.push("Có công việc kế hoạch chưa có ảnh bản vẽ");
   return out;
 }

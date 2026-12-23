@@ -25,7 +25,7 @@ const base = emptyReport("2026-12", id);
 const report: MonthlyReport = { ...base,
   equipment: base.equipment.map((row, index) => index ? row : { ...row, count: 2, nextCount: 4, days: { "3": 1 }, remark: "thuê" }),
   battery: base.battery.map((row, index) => index ? row : { ...row, electric: 2, battery: 9 }),
-  plan: [{ id: "p", area: "Tầng 1", workers: 5, text: "- Kéo cáp\n- Đấu tủ", photos: ["a.jpg", "b.jpg"] }], planNext: [{ id: "q", area: "Tầng 3", workers: 0, text: "", photos: ["c.jpg"] }],
+  plan: [{ id: "cu", area: "Kho", workers: 1, text: "- Kế hoạch tháng này", photos: [] }], planNext: [{ id: "p", area: "Tầng 1", workers: 5, text: "- Kéo cáp\n- Đấu tủ", photos: ["a.jpg", "b.jpg"] }, { id: "q", area: "Tầng 3", workers: 0, text: "", photos: ["c.jpg"] }],
   progress: [{ id: "g", area: "Tầng 1", text: "- Xong", photos: ["d.jpg"] }], iwp: { needed: true, note: "IWP", photos: ["e.jpg"] }, notes: { ...base.notes, measureNext: "Đo tiếp" } };
 const web = setFrom(report, chart);
 const now = { report, chart, shown: chart };
@@ -167,15 +167,15 @@ describe("bộ file dùng chung trong folder", () => {
     const bytes = await change(await build.content(), (wb) => {
       const ws = wb.getWorksheet("Ke hoach")!;
       ws.getCell("B4").value = "8";
-      ws.addImage(wb.addImage({ buffer: image(77).buffer as ExcelJS.Buffer, extension: "png" }), { tl: { nativeCol: 5, nativeColOff: 300 * 9525, nativeRow: 3, nativeRowOff: 4 * 9525 } as ExcelJS.Anchor, ext: { width: 900, height: 700 } });
+      ws.addImage(wb.addImage({ buffer: image(77).buffer as ExcelJS.Buffer, extension: "png" }), { tl: { nativeCol: 3, nativeColOff: 300 * 9525, nativeRow: 3, nativeRowOff: 4 * 9525 } as ExcelJS.Anchor, ext: { width: 900, height: 700 } });
       ws.addImage(wb.addImage({ buffer: image(77).buffer as ExcelJS.Buffer, extension: "png" }), { tl: { col: 2.5, row: 3.1 } as ExcelJS.Anchor, ext: { width: 90, height: 70 } });
     });
     const { data, notes } = await readSetFile("content", bytes, "2026-12", token);
     expect(notes).toEqual(["Sheet Ke hoach: 1 ảnh nằm ngoài ô Ảnh nên không lấy (C4)."]);
     const found = lines("plan", web, data, web);
-    expect(found.map((line) => line.what)).toEqual(["Tầng 1 · tháng này, số người", "Tầng 1 · tháng này, ảnh"]);
-    expect(applySet(take("plan", web, data, found.map((line) => line.key)), ["plan"], now, id).report).toMatchObject({ plan: [{ id: "p", workers: 8, photos: ["a.jpg", "b.jpg", "new:1"] }], planNext: [{ id: "q", photos: ["c.jpg"] }] });
-    expect(mapPhotos(data, (path) => (path === "new:1" ? "moi.jpg" : path)).plan![0]!.photos).toEqual(["a.jpg", "b.jpg", "moi.jpg"]);
+    expect(found.map((line) => line.what)).toEqual(["Tầng 1 · số người", "Tầng 1 · ảnh"]);
+    expect(applySet(take("plan", web, data, found.map((line) => line.key)), ["plan"], now, id).report).toMatchObject({ plan: [{ id: "cu" }], planNext: [{ id: "p", workers: 8, photos: ["a.jpg", "b.jpg", "new:1"] }, { id: "q", photos: ["c.jpg"] }] });
+    expect(mapPhotos(data, (path) => (path === "new:1" ? "moi.jpg" : path)).plan![0]!.nextPhotos).toEqual(["a.jpg", "b.jpg", "moi.jpg"]);
     const less = await read("content", buffer(await buildContentWorkbook({ ...web, progress: [], other: { ...web.other, iwpPhotos: [] } }, images)));
     expect(lines("progress", web, less, web).map((line) => line.file)).toEqual([null, null]);
     expect(lines("other", web, less, web)).toMatchObject([{ what: "Ảnh IWP", file: null, by: "file" }]);
@@ -183,9 +183,12 @@ describe("bộ file dùng chung trong folder", () => {
 
   it("chọn tháng sau khi folder còn là bộ tháng trước: không báo khác nhầm, chỗ sửa trong file vẫn dùng được", () => {
     const chart1 = chartFromPrevious("2027-01", { ...chart, holidays: [] }, "2027-01-02");
-    const web1 = setFrom(carryReport("2027-01", report, { current: null, next: null, carried: chart1 }, id), chart1);
+    const web1 = setFrom(carryReport("2027-01", report, { current: null, next: null }, id), chart1);
     const old = moveTo(web, web, "2026-12", "2027-01");
-    expect(old.progress).toBeUndefined();
+    expect([old.progress, old.plan]).toEqual([undefined, undefined]);
+    // Kế hoạch đã sửa trong file thì là kế hoạch của tháng đang chọn
+    const typed = moveTo({ plan: web.plan.map((row, index) => index ? row : { ...row, nextWorkers: 9 }) }, web, "2026-12", "2027-01");
+    expect(lines("plan", web1, typed, old, false)[0]).toMatchObject({ what: "Tầng 1 · số người", file: { text: "9" }, web: null });
     for (const section of ["people", "equipment", "plan"] as const) expect(lines(section, web1, old, old, false)).toEqual([]);
     const edited = moveTo({ equipment: web.equipment.map((row, index) => index ? row : { ...row, count: 7 }) }, web, "2026-12", "2027-01");
     expect(lines("equipment", web1, edited, old, false)[0]).toMatchObject({ what: "Xe nâng người (Scissorlift) · số lượng", web: { text: "4" }, file: { text: "7" } });
@@ -230,9 +233,19 @@ describe("bộ file dùng chung trong folder", () => {
     const start = await build.content();
     expect(changedCells(await cellPrint(start), await cellPrint(await change(start, () => {})))).toEqual([]);
   });
+  it("file kế hoạch của bản web trước: chỉ lấy cột tháng sau, báo rõ cột tháng này không lấy", async () => {
+    const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("Ke hoach");
+    ws.getRow(3).values = ["Khu vực", "Số người tháng này", "Công việc tháng này", "Số người tháng sau", "Công việc tháng sau", "Ảnh tháng này", "Ảnh tháng sau"];
+    ws.getRow(4).values = ["Tầng 1", 4, "- Cũ", 16, "- Treo ty"]; ws.getRow(5).values = ["Mái", 2, "- Chỉ tháng này"];
+    const bytes = buffer(new Uint8Array(await wb.xlsx.writeBuffer()));
+    expect(await detectFile(bytes)).toEqual({ kind: "content", month: "" });
+    const { data, notes } = await readSetFile("content", bytes, "2026-12", token);
+    expect(data.plan).toMatchObject([{ area: "Tầng 1", nextWorkers: 16, nextText: "- Treo ty" }]);
+    expect(notes).toEqual([expect.stringContaining('2 công việc ở cột "tháng này" không lấy')]);
+  });
   it("nhiều ảnh trong một ô nằm cạnh nhau, không đè lên nhau, đọc lại đúng thứ tự", async () => {
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buffer(await build.content()));
-    const at = wb.getWorksheet("Ke hoach")!.getImages().filter((item) => item.range.tl.nativeCol === 5).map((item) => item.range as unknown as { tl: ExcelJS.Anchor; ext: { width: number } });
+    const at = wb.getWorksheet("Ke hoach")!.getImages().filter((item) => item.range.tl.nativeCol === 3 && item.range.tl.nativeRow === 3).map((item) => item.range as unknown as { tl: ExcelJS.Anchor; ext: { width: number } });
     expect(at.length).toBe(2);
     expect(at[1]!.tl.nativeColOff).toBeGreaterThanOrEqual(at[0]!.tl.nativeColOff + at[0]!.ext.width * 9525);
   });

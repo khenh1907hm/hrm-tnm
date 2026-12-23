@@ -142,7 +142,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       setProfile(profileValue.profile);
       const current = savedChart ? manpower : null, next = manpowerNext;
       if (!saved && previous && canEditValue) {
-        setReport(carryReport(value, previous, { current, next, carried: carriedChart && manpower }, uid));
+        setReport(carryReport(value, previous, { current, next }, uid));
         setAutoFilled(true);
         setCarriedFrom(previous.month);
       } else {

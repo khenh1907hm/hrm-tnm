@@ -9,7 +9,7 @@ import PptxGenJS from "pptxgenjs";
 import type { Inspection } from "../inspections/types";
 import { countOn, holidayOn, holidaySpans, monthDays, planTotal, roman, taskCovers, withHolidays, type ManpowerChart, type ManpowerSetup } from "./manpowerChart";
 import {
-  attendeeCount, BATTERY_TARGET, blank, overallRatio, equipmentIn, monthNo, newToolsIn, nextMonth, percentText, planShown, subjectOf,
+  attendeeCount, BATTERY_TARGET, blank, overallRatio, equipmentIn, monthNo, newToolsIn, nextMonth, percentText, subjectOf,
   type EquipmentRow, type MonthlyProfile, type MonthlyReport, type PlanItem, type Training,
 } from "./monthlyReport";
 import { ITEM_KEYS, ITEM_LABEL, type ToolCheck, type ToolCheckRow } from "./toolCheck";
@@ -124,7 +124,7 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
     if (input.logos.left) s.addImage({ data: raw(input.logos.left), ...fit(input.logos.left, { x: 0.15, y: 0.12, w: 1.6, h: 0.55 }) });
     if (input.logos.right) s.addImage({ data: raw(input.logos.right), ...fit(input.logos.right, { x: W - 1.5, y: 0.18, w: 1.3, h: 0.45 }) });
     s.addText([{ text: profile.coverTitle, options: { breakLine: true } }, { text: profile.coverSubtitle }], { x: 0.5, y: 1, w: W - 1, h: 1.1, fontFace: HEAD_FONT, fontSize: 30, color: BLUE, align: "center", valign: "middle", fit: "shrink" });
-    const toc = ["TỔNG QUAN VỀ DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", `KẾ HOẠCH NHÂN SỰ ${span(next.people)}`, "KẾ HOẠCH DỰ KIẾN VẬT TƯ THIẾT BỊ VỀ DỰ ÁN", `KẾ HOẠCH CÔNG VIỆC ${span(next.plan)}`, `LẬP IWP ${span(both)}`, ...(report.includeProgress ? [`TIẾN ĐỘ CÔNG VIỆC THÁNG ${mm}`] : [])];
+    const toc = ["TỔNG QUAN VỀ DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", `KẾ HOẠCH NHÂN SỰ ${span(next.people)}`, "KẾ HOẠCH DỰ KIẾN VẬT TƯ THIẾT BỊ VỀ DỰ ÁN", `CÔNG VIỆC ĐÃ THỰC HIỆN THÁNG ${mm}${next.plan ? ` & KẾ HOẠCH THÁNG ${nn}` : ""}`, `LẬP IWP ${span(both)}`];
     s.addText(toc.map((item, index) => ({ text: `${roman(index + 1)}. ${item}`, options: { breakLine: true } })), { x: 0.8, y: 2.25, w: W - 1.6, h: 3.2, fontFace: HEAD_FONT, fontSize: 16, color: BLUE, italic: true, valign: "top", paraSpaceAfter: 10 });
     footer(s);
   }
@@ -236,35 +236,26 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
   // ── IV.7 Ban Giám đốc kiểm tra ──
   inspectionSlides(input, slide, para, { client, month: `${mm}/${year}` });
 
-  // ── V. Kế hoạch công việc ──
-  planSlides(input, slide, para, planShown(report), mm, { list: "V. KẾ HOẠCH THI CÔNG THÁNG", detail: "V.1. KẾ HOẠCH CÔNG VIỆC THÁNG" });
+  // ── V. Công việc đã thực hiện trong tháng báo cáo, rồi kế hoạch tháng sau ──
+  progressSlides(input, slide, para, mm);
   if (next.plan) planSlides(input, slide, para, report.planNext, nn, { list: "V.2. KẾ HOẠCH THI CÔNG THÁNG", detail: "V.2. KẾ HOẠCH CÔNG VIỆC THÁNG" });
 
-  // ── VI. IWP: mỗi ảnh (mặt bằng, chi tiết biện pháp) một trang ──
+  // ── VI. IWP: mỗi ảnh (mặt bằng, chi tiết biện pháp) một trang, ảnh to hết mức ──
   {
     const title = `VI. LẬP IWP ${span(both)}`;
-    const value = report.iwp.note.trim() || (report.iwp.needed || report.iwp.photos.length ? `${span(both).replace("THÁNG", "Tháng")} TNM lập biện pháp IWP theo danh sách kỹ sư ${client} đề ra.` : `Theo danh sách làm IWP kỹ sư ${client} đề ra, thì ${span(both).replace("THÁNG", "tháng")} TNM không có lập biện pháp IWP.`);
+    const note = report.iwp.note.trim();
+    const value = note || (report.iwp.needed ? `${span(both).replace("THÁNG", "Tháng")} TNM lập biện pháp IWP theo danh sách kỹ sư ${client} đề ra.` : `Theo danh sách làm IWP kỹ sư ${client} đề ra, thì ${span(both).replace("THÁNG", "tháng")} TNM không có lập biện pháp IWP.`);
     const shown = report.iwp.photos.map((path) => input.images.get(path)).filter((image): image is DeckImage => Boolean(image));
-    if (!shown.length) para(slide(title), value, { x: 0.5, y: 0.7, w: 9, h: 2 }, 13);
+    const first = shown[0] && note ? besideText(shown[0], note, 12) : null;
+    let count = 0;
+    const page = () => slide(count++ ? `${title} (TT)` : title);
+    // Không có ảnh, hoặc chữ dài tới mức ảnh bị nhỏ: chữ một trang riêng
+    if (!shown.length || (note && !first)) para(page(), value, { x: 0.5, y: 0.7, w: 9, h: B - 0.9 }, 14);
     shown.forEach((image, index) => {
-      const s = slide(index ? `${title} (TT)` : title);
-      const own = index === 0 && report.iwp.note.trim();
-      if (own) para(s, value, { x: 0.2, y: 0.45, w: 9.6, h: 0.5 }, 11);
-      const top = own ? 1 : 0.5;
-      s.addImage({ data: raw(image), ...fit(image, { x: 0.2, y: top, w: W - 0.4, h: B - top - 0.05 }) });
-    });
-  }
-
-  // ── VII. Tiến độ (không có trong mẫu, chỉ thêm khi người lập bật) ──
-  if (report.includeProgress) {
-    const title = `VII. TIẾN ĐỘ CÔNG VIỆC THÁNG ${mm}`;
-    if (!report.progress.length) para(slide(title), "Chưa nhập tiến độ.", { x: 0.5, y: 0.7, w: 9, h: 0.5 }, 13, "7F7F7F");
-    report.progress.forEach((item, index) => {
-      const s = slide(index ? `${title} (TT)` : title);
-      const body = lines(item.text);
-      const shown = item.photos.map((path) => input.images.get(path)).filter((image): image is DeckImage => Boolean(image));
-      para(s, [{ ...head(`${item.area}:`), options: { bold: true, color: BLUE, breakLine: true } }, ...body.map(line)], { x: 0.2, y: 0.45, w: 9.6, h: shown.length ? 1 : B - 0.6 }, shown.length ? 10 : 13);
-      photoGrid(s, shown.map((image) => ({ image, caption: "" })), { x: 0.3, y: 1.5, w: 9.4, h: B - 1.55 });
+      const s = page();
+      if (index || !first) { s.addImage({ data: raw(image), ...fit(image, FULL) }); return; }
+      para(s, value, first.text, 12);
+      s.addImage({ data: raw(image), ...first.image });
     });
   }
 
@@ -275,6 +266,57 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
 type Box = { x: number; y: number; w: number; h: number };
 type SlideFn = (title: string, red?: string) => PptxGenJS.Slide;
 type ParaFn = (s: PptxGenJS.Slide, value: string | PptxGenJS.TextProps[], box: Box, size?: number, color?: string) => PptxGenJS.Slide;
+
+/** Vùng dưới thanh tiêu đề, dùng gần hết trang cho một ảnh. */
+const FULL: Box = { x: 0.08, y: 0.45, w: W - 0.16, h: B - 0.47 };
+/** Chiều cao cần cho đoạn chữ trong khung rộng w (inch), ước theo bề rộng trung bình của chữ Arial. */
+const textHeight = (value: string, w: number, size: number) => value.split("\n").reduce((sum, item) => sum + Math.max(1, Math.ceil(item.length * size * 0.54 / 72 / (w - 0.1))), 0) * size * 1.25 / 72 + 0.1;
+/** Đặt chữ phía trên hoặc bên trái ảnh, chọn cách nào ảnh to hơn; null: cách nào ảnh cũng nhỏ hơn một nửa khi đứng riêng. */
+export function besideText(image: DeckImage, value: string, size: number): { text: Box; image: Box } | null {
+  const area = (box: Box) => box.w * box.h;
+  const found: { text: Box; image: Box }[] = [];
+  const top = textHeight(value, FULL.w, size);
+  if (top < FULL.h - 1) found.push({ text: { ...FULL, h: top }, image: fit(image, { ...FULL, y: FULL.y + top + 0.04, h: FULL.h - top - 0.04 }) });
+  for (const w of [2, 2.6, 3.2]) if (textHeight(value, w, size) <= FULL.h) found.push({ text: { ...FULL, w }, image: fit(image, { ...FULL, x: FULL.x + w + 0.08, w: FULL.w - w - 0.08 }) });
+  const best = found.sort((a, b) => area(b.image) - area(a.image))[0];
+  return best && area(best.image) >= area(fit(image, FULL)) / 2 ? best : null;
+}
+/** Xếp ảnh theo số cột nào cho ảnh to nhất. */
+function bigPhotos(s: PptxGenJS.Slide, images: readonly DeckImage[], box: Box) {
+  const gap = 0.08;
+  const place = (cols: number) => {
+    const rows = Math.ceil(images.length / cols), wide = (box.w - gap * (cols - 1)) / cols, h = (box.h - gap * (rows - 1)) / rows;
+    // Cột vừa bằng ảnh rộng nhất, cả khối nằm giữa trang
+    const w = Math.max(...images.map((image) => fit(image, { x: 0, y: 0, w: wide, h }).w)), left = box.x + (box.w - w * cols - gap * (cols - 1)) / 2;
+    return images.map((image, index) => {
+      const row = Math.floor(index / cols), alone = row === rows - 1 ? images.length - row * cols : cols;
+      return fit(image, { x: left + (index % cols) * (w + gap) + (cols - alone) * (w + gap) / 2, y: box.y + row * (h + gap), w, h });
+    });
+  };
+  const size = (boxes: readonly Box[]) => boxes.reduce((sum, item) => sum + item.w * item.h, 0);
+  const best = images.map((_, index) => place(index + 1)).sort((a, b) => size(b) - size(a))[0] ?? [];
+  images.forEach((image, index) => s.addImage({ data: raw(image), ...best[index]! }));
+}
+
+/** V.1 Công việc đã thực hiện: một trang liệt kê khu vực và việc đã làm, rồi khu vực nào có ảnh thì thêm một trang ảnh lớn. */
+function progressSlides(input: DeckInput, slide: SlideFn, para: ParaFn, month: string) {
+  const items = input.report.progress.filter((item) => item.area.trim() || item.text.trim() || item.photos.length);
+  const s = slide(`V. CÔNG VIỆC ĐÃ THỰC HIỆN THÁNG ${month}`);
+  if (!items.length) { para(s, `Chưa nhập công việc đã thực hiện tháng ${month}.`, { x: 0.4, y: 0.6, w: 9.2, h: 0.5 }, 13, "7F7F7F"); return; }
+  const work = (index: number): PptxGenJS.TextProps => ({ text: `Công việc ${index + 1}:`, options: { bold: true, underline: { style: "sng" }, color: BLUE } });
+  const done = (text: string) => lines(text).map((item, at) => item.replace(/^-\s*/, "").replace(/^Đã /, at ? "đã " : "Đã ")).join(", ");
+  const rows = items.reduce((sum, item) => sum + 1 + Math.ceil(done(item.text).length / 105), 0);
+  s.addText(items.flatMap((item, index) => [work(index), { text: ` ${item.area}`, options: { bold: true, color: BLUE, breakLine: true } }, ...(done(item.text) ? [{ text: `- ${done(item.text)}`, options: { breakLine: true } }] : [])]), { x: 0.1, y: 0.5, w: 9.7, h: B - 0.6, fontFace: FONT, fontSize: rows > 28 ? 8 : rows > 20 ? 10 : 12, color: "000000", valign: "top", paraSpaceAfter: rows > 14 ? 2 : 5, fit: "shrink" });
+  let count = 0;
+  items.forEach((item, index) => {
+    const shown = item.photos.map((path) => input.images.get(path)).filter((image): image is DeckImage => Boolean(image));
+    if (!shown.length) return;
+    const d = slide(`V.1. CÔNG VIỆC ĐÃ THỰC HIỆN THÁNG ${month}${count++ ? " (TT)" : ""}`);
+    const body = done(item.text), h = 0.3 + (body ? textHeight(`- ${body}`, 9.7, 12) : 0);
+    para(d, [work(index), { text: ` ${item.area}`, options: { bold: true, color: BLUE, breakLine: true } }, ...(body ? [{ text: `- ${body}` }] : [])], { x: 0.1, y: 0.43, w: 9.7, h }, 12);
+    bigPhotos(d, shown, { x: 0.1, y: 0.46 + h, w: W - 0.2, h: B - 0.48 - h });
+  });
+}
 
 /** Lưới ảnh (1–2 ảnh một hàng, nhiều hơn thì 2 cột), chú giải nền vàng dưới ảnh nếu có. */
 function photoGrid(s: PptxGenJS.Slide, items: readonly { image: DeckImage; caption: string }[], box: Box) {

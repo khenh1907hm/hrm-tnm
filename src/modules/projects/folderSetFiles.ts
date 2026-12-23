@@ -121,7 +121,9 @@ async function imagesOf(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, token: Phot
 // ---------- Ke hoach, IWP, ghi chu ----------
 const PLAN = "Ke hoach", PROGRESS = "Tien do", OTHER = "IWP, ghi chu", FIRST = 4;
 const PHOTO_WIDTH = 62, THUMB = 104;
-const PLAN_COLUMNS: readonly [string, number][] = [["Khu vực", 30], ["Số người tháng này", 14], ["Công việc tháng này", 60], ["Số người tháng sau", 14], ["Công việc tháng sau", 60], ["Ảnh tháng này", PHOTO_WIDTH], ["Ảnh tháng sau", PHOTO_WIDTH]];
+const PLAN_COLUMNS: readonly [string, number][] = [["Khu vực", 30], ["Số người tháng sau", 14], ["Công việc tháng sau", 60], ["Ảnh tháng sau", PHOTO_WIDTH]];
+/** File của bản web trước có thêm các cột "tháng này" (nay là sheet Tien do). */
+const OLD_PLAN_COLUMNS: readonly [string, number][] = [["Khu vực", 30], ["Số người tháng này", 14], ["Công việc tháng này", 60], ["Số người tháng sau", 14], ["Công việc tháng sau", 60], ["Ảnh tháng này", PHOTO_WIDTH], ["Ảnh tháng sau", PHOTO_WIDTH]];
 const PROGRESS_COLUMNS: readonly [string, number][] = [["Khu vực", 30], ["Công việc đã làm", 60], ["Ảnh", PHOTO_WIDTH]];
 const IWP_PHOTOS = "Ảnh IWP";
 const HINT = "Thêm ảnh: Insert > Pictures, chọn Place over Cells, đặt góc trên bên trái của ảnh vào ô Ảnh.";
@@ -150,8 +152,8 @@ export async function buildContentWorkbook(data: Pick<SetData, "plan" | "other" 
       });
     });
   };
-  sheet(PLAN, "Kế hoạch thi công", `Mỗi khu vực một dòng. Hai cột tháng sau để trống nếu tháng sau không làm. Xuống dòng trong ô: Alt + Enter. ${HINT}`, PLAN_COLUMNS, data.plan.map((row) => [row.area || null, row.workers, row.text || null, row.nextWorkers, row.nextText || null, { photos: row.photos ?? [] }, { photos: row.nextPhotos ?? [] }]));
-  sheet(PROGRESS, "Tiến độ đã làm", `Mỗi khu vực một dòng. ${HINT}`, PROGRESS_COLUMNS, (data.progress ?? []).map((row) => [row.area || null, row.text || null, { photos: row.photos ?? [] }]));
+  sheet(PLAN, "Kế hoạch thi công tháng sau", `Mỗi khu vực một dòng. Xuống dòng trong ô: Alt + Enter. ${HINT}`, PLAN_COLUMNS, data.plan.map((row) => [row.area || null, row.nextWorkers, row.nextText || null, { photos: row.nextPhotos ?? [] }]));
+  sheet(PROGRESS, "Công việc đã thực hiện trong tháng báo cáo", `Mỗi khu vực một dòng. ${HINT}`, PROGRESS_COLUMNS, (data.progress ?? []).map((row) => [row.area || null, row.text || null, { photos: row.photos ?? [] }]));
   sheet(OTHER, "IWP, ghi chú", `Chỉ sửa cột Nội dung. ${HINT}`, [["Mục", 44], ["Nội dung", 95]], [
     ...OTHER_FIELDS.map(({ key, label }) => { const value = data.other[key]; return [label, typeof value === "boolean" ? (value ? "Có" : "Không") : value || null]; }),
     [IWP_PHOTOS, { photos: data.other.iwpPhotos ?? [] }],
@@ -176,20 +178,25 @@ async function readContent(bytes: ArrayBuffer, token: PhotoToken, notes: string[
   const strays = (ws: ExcelJS.Worksheet, images: { row: number; col: number }[], ok: (row: number, col: number) => boolean) => { const lost = images.filter((image) => !ok(image.row, image.col)); if (lost.length) notes.push(`Sheet ${ws.name}: ${lost.length} ảnh nằm ngoài ô Ảnh nên không lấy (${lost.map((image) => ws.getCell(image.row, image.col).address).join(", ")}).`); };
   const out: Partial<SetData> = {};
   if (plan) {
-    const withPhotos = check(plan, PLAN_COLUMNS, 5) === 7;
+    const old = same(textAt(plan, FIRST - 1, 2)) === same(OLD_PLAN_COLUMNS[1]![0]);
+    const withPhotos = old ? check(plan, OLD_PLAN_COLUMNS, 5) === 7 : check(plan, PLAN_COLUMNS, 4) === 4;
+    const at = old ? { workers: 4, text: 5, photos: 7 } : { workers: 2, text: 3, photos: 4 };
+    let unused = 0;
     const images = await imagesOf(wb, plan, token, notes);
     const rows = new Set<number>();
     out.plan = [];
     for (let row = FIRST; row <= Math.max(plan.rowCount, ...images.map((image) => image.row)); row += 1) {
-      const photos = photosAt(plan, images, row, 6, MAX_PHOTOS), nextPhotos = photosAt(plan, images, row, 7, MAX_PHOTOS);
-      const item: SetPlan = { area: oneLine(textAt(plan, row, 1)), workers: whole(plan, row, 2), text: textAt(plan, row, 3), nextWorkers: whole(plan, row, 4), nextText: textAt(plan, row, 5), ...(withPhotos ? { photos, nextPhotos } : {}) };
-      if (!item.area && !item.text && !item.nextText) continue;
-      if (item.text || photos.length || item.nextWorkers === null && !item.nextText) item.workers ??= 0;
-      if (item.nextText || nextPhotos.length) item.nextWorkers ??= 0;
+      const nextPhotos = photosAt(plan, images, row, at.photos, MAX_PHOTOS);
+      const item: SetPlan = { area: oneLine(textAt(plan, row, 1)), workers: null, text: "", nextWorkers: whole(plan, row, at.workers), nextText: textAt(plan, row, at.text), ...(withPhotos ? { photos: [], nextPhotos } : {}) };
+      if (old && (textAt(plan, row, 3) || images.some((image) => image.row === row && image.col === 6))) unused += 1;
+      if (old && item.area) rows.add(row);
+      if (old ? item.nextWorkers === null && !item.nextText && !nextPhotos.length : !item.area && !item.nextText) continue;
+      item.nextWorkers ??= 0;
       rows.add(row);
       out.plan.push(item);
     }
-    strays(plan, images, (row, col) => withPhotos && rows.has(row) && (col === 6 || col === 7));
+    strays(plan, images, (row, col) => withPhotos && rows.has(row) && (col === at.photos || (old && col === 6)));
+    if (unused) notes.push(`Sheet ${PLAN}: ${unused} công việc ở cột "tháng này" không lấy, vì báo cáo chỉ còn việc đã làm (sheet ${PROGRESS}) và kế hoạch tháng sau.`);
   }
   if (progress) {
     check(progress, PROGRESS_COLUMNS, 3);
@@ -365,7 +372,7 @@ export async function detectFile(bytes: ArrayBuffer | Uint8Array): Promise<{ kin
       return { kind: "equipment", month: months[0] ?? "" };
     }
     if (header(/^stt$/i, /tên thiết bị/i) && has(/\bpin\b/i)) return { kind: "battery", month: "" };
-    if (header(/^khu vực$/i, /^công việc tháng này$/i)) return { kind: "content", month: "" };
+    if (header(/^khu vực$/i, /^công việc tháng (này|sau)$/i)) return { kind: "content", month: "" };
   }
   return null;
 }
