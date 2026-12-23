@@ -14,7 +14,9 @@ type Target = { type: "set"; section: SetSection } | { type: "check"; date: stri
 /** Một phần của một file có chỗ khác với web. */
 type Group = { id: string; name: string; label: string; lines: SyncLine[]; web: Cell[]; file: Cell[]; target: Target;
   /** File tự đặt tên, lần đầu đọc: mục web có mà file không có thì mặc định giữ của web. */
-  careful: boolean };
+  careful: boolean;
+  /** Bộ file của tháng khác, web chưa từng ghi: mặc định không lấy, người dùng bấm mới lấy. */
+  far: boolean };
 /** File đã sửa mà web không lấy được: giữ file đó hoặc ghi đè. */
 type Issue = { name: string; text: string };
 /** Một file Excel web nhận ra. own: file web tạo và ghi lại; còn lại chỉ đọc. used = null: chưa chọn. */
@@ -292,6 +294,12 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
   }
   for (const [key, value] of Object.entries(manifest.parts ?? {})) if (!scan.chosen[key] && !groupsOf.get(key)?.some((job) => !job.own) && names.includes(value.use)) scan.chosen[key] = value;
 
+  // Bộ file chưa có bản nhớ mà Manpower Chart ghi tháng khác: cả bộ là của tháng đó, không tự lấy vào tháng đang chọn
+  const chartJob = jobs.find((job) => job.own && !job.entry && job.kind === "manpower");
+  const chartMonth = chartJob ? (chartJob.reading ??= await readJob(chartJob).catch(() => undefined) as Reading)?.month : "";
+  const far = chartMonth && chartMonth !== month ? chartMonth : "";
+  if (far) scan.notes.push(`Bộ file này là của tháng ${monthLabel(far)} nên không tự lấy vào tháng ${monthLabel(month)}. Muốn lấy thì bấm Folder ở trên, hoặc chọn tháng ${monthLabel(far)} rồi cập nhật.`);
+
   // ----- So với web -----
   let people: { name: string; exact: boolean } | null = null;
   for (const job of jobs) {
@@ -301,10 +309,14 @@ export async function scanSet(handle: folder.FolderHandle, m: MonthlyState, choi
     /** File có chỗ sửa mà web nhận ra được. */
     let understood = false;
     const groups: Group[] = [];
+    /** File Manpower tháng sau của bộ đó có thể đúng là tháng đang chọn. */
+    const away = () => Boolean(far && writable && !entry && !(kind === "manpowerNext" && job.reading?.month === month));
     const add = (target: Target, label: string, mine: Cell[], theirs: Cell[], base: Cell[] | undefined, webLines: boolean, extra: SyncLine[] = []) => {
       if (extra.length || !base || linesOf(base, theirs, undefined).length) understood = true;
       const lines = [...linesOf(mine, theirs, base, webLines), ...extra];
-      if (lines.length) groups.push({ id: `${name}|${label}`, name, label, lines, web: mine, file: theirs, target, careful: job.careful });
+      if (lines.length) groups.push({ id: `${name}|${label}`, name, label, lines, web: mine, file: theirs, target, careful: job.careful, far: away() });
+      // Không lấy thì file bị ghi lại: cất bản đang có trước
+      if (lines.length && away() && !scan.backup.includes(name)) scan.backup.push(name);
     };
     try {
       if (writable && !entry && kind === "manpowerNext") {
@@ -528,7 +540,7 @@ export function SyncDialog(props: SyncProps & { scan: SyncScan; running: string;
   const [tidy, setTidy] = useState(true);
   const [overwrite, setOverwrite] = useState<ReadonlySet<string>>(new Set());
   const idOf = (group: Group, line: SyncLine) => `${group.id}|${line.key}`;
-  const sideOf = (group: Group, line: SyncLine) => (line.locked ? "web" : picks[idOf(group, line)] ?? (line.by === "web" || (group.careful && !line.file) ? "web" : "file"));
+  const sideOf = (group: Group, line: SyncLine) => (line.locked ? "web" : picks[idOf(group, line)] ?? (line.by === "web" || group.far || (group.careful && !line.file) ? "web" : "file"));
   const m = props.latest;
 
   // Ảnh trong file: tạo và thu hồi địa chỉ trong cùng một effect, để không bao giờ dùng địa chỉ đã thu hồi

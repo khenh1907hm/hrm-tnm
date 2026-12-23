@@ -106,7 +106,7 @@ export function emptyReport(month: string, newId: () => string): MonthlyReport {
 }
 
 /**
- * Tháng mới chép từ bản gần nhất: xe nâng / giàn giáo (số dự kiến tháng sau của bản trước, bỏ số sửa riêng từng ngày), thiết bị pin,
+ * Dữ liệu lấy được từ bản gần nhất (chỉ khi người dùng bấm nút): xe nâng / giàn giáo (số dự kiến tháng sau của bản trước, bỏ số sửa riêng từng ngày), thiết bị pin,
  * kế hoạch kèm ảnh (kế hoạch tháng sau của bản trước; không có thì kế hoạch của bản trước), IWP, ghi chú.
  * Không chép việc đã làm trong tháng: huấn luyện, tiến độ, thiết bị mới nhập.
  */
@@ -273,21 +273,26 @@ export function progressFromManpower(chart: ManpowerChart, newId: () => string):
 
 export const blank = (items: readonly { area: string; text: string; photos: string[] }[]) => !items.some((item) => item.area.trim() || item.text.trim() || item.photos.length);
 /**
- * Tự điền việc đã làm (Manpower Chart tháng báo cáo) và kế hoạch tháng sau (Manpower Chart tháng sau) từ Manpower Chart khi mục còn trống (chưa có chữ, chưa có ảnh); mục đã nhập thì giữ nguyên.
- * filled = có điền thêm (cần lưu).
+ * Tự điền việc đã làm từ Manpower Chart của chính tháng báo cáo khi mục còn trống; mục đã nhập thì giữ nguyên.
+ * Dữ liệu của tháng khác không bao giờ tự điền: phải có người bấm nút. filled = có điền thêm (cần lưu).
  */
-export function fillFromManpower(report: MonthlyReport, current: ManpowerChart | null, newId: () => string, next: ManpowerChart | null = null): { report: MonthlyReport; filled: boolean } {
+export function fillFromManpower(report: MonthlyReport, current: ManpowerChart | null, newId: () => string): { report: MonthlyReport; filled: boolean } {
   const progress = blank(report.progress) && current ? progressFromManpower(current, newId) : [];
-  const planNext = blank(report.planNext) && next ? planFromManpower(next, newId) : [];
-  if (!progress.length && !planNext.length) return { report, filled: false };
-  return { report: { ...report, confirmed: null, ...(progress.length ? { progress } : {}), ...(planNext.length ? { planNext } : {}) }, filled: true };
+  return progress.length ? { report: { ...report, confirmed: null, progress }, filled: true } : { report, filled: false };
 }
 
-/**
- * Báo cáo của tháng chưa lập, lấy lại từ bản gần nhất; chỗ còn trống điền từ Manpower Chart đã lưu. Kế hoạch tháng sau để trống cho tới khi có người nhập.
- */
-export function carryReport(month: string, previous: MonthlyReport, charts: { current: ManpowerChart | null; next: ManpowerChart | null }, newId: () => string): MonthlyReport {
-  return fillFromManpower(reportFromPrevious(month, previous, newId), charts.current, newId, charts.next).report;
+/** Người dùng bấm "Lấy dữ liệu tháng …": điền các phần còn trống từ báo cáo tháng trước, phần đã nhập giữ nguyên. parts: xe nâng, pin có lấy. */
+export function takePrevious(report: MonthlyReport, previous: MonthlyReport, newId: () => string): { report: MonthlyReport; parts: string[] } {
+  const from = reportFromPrevious(report.month, previous, newId);
+  const noEquipment = (rows: readonly EquipmentRow[]) => rows.every((row) => !row.count && !row.nextCount && !row.remark.trim() && !Object.keys(row.days).length);
+  const noBattery = (rows: readonly BatteryRow[]) => rows.every((row) => row.percent === null && !row.electric && !row.battery);
+  const equipment = noEquipment(report.equipment) && !noEquipment(from.equipment), battery = noBattery(report.battery) && !noBattery(from.battery);
+  const iwp = !report.iwp.needed && !report.iwp.note.trim() && !report.iwp.photos.length;
+  const notes = Object.fromEntries(Object.entries(report.notes).map(([key, value]) => [key, value.trim() ? value : from.notes[key as keyof MonthlyNotes]])) as MonthlyNotes;
+  return {
+    report: { ...report, confirmed: null, notes, ...(equipment ? { equipment: from.equipment } : {}), ...(battery ? { battery: from.battery } : {}), ...(blank(report.plan) ? { plan: from.plan } : {}), ...(iwp ? { iwp: from.iwp } : {}) },
+    parts: [...(equipment ? ["xe nâng, giàn giáo"] : []), ...(battery ? ["thiết bị pin"] : [])],
+  };
 }
 
 /** Thiết bị lần đầu có trong Báo cáo thiết bị trong tháng (theo tên / mã), so với các lần kiểm tra trước đó. */

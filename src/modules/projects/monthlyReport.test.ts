@@ -5,7 +5,7 @@ import { newArea, type ManpowerChart } from "./manpowerChart";
 import { besideText, buildMonthlyDeck, monthlyDeckFileName, type DeckImage } from "./monthlyDeck";
 import {
   clockText, progressFromPlan, overallRatio, emptyProfile, emptyReport, equipmentOn, newToolsIn, newTraining, nextMonth, parseProfile, parseReport, percentText,
-  planFromManpower, previousMonth, progressFromManpower, projectPeriod, reportFromPrevious, reportWarnings, partsDone, partsMissing, fillFromManpower, carryReport } from "./monthlyReport";
+  planFromManpower, previousMonth, progressFromManpower, projectPeriod, reportFromPrevious, reportWarnings, partsDone, partsMissing, fillFromManpower, takePrevious } from "./monthlyReport";
 import type { ToolCheck } from "./toolCheck";
 
 let seq = 0;
@@ -78,13 +78,27 @@ describe("báo cáo họp tháng", () => {
     expect(reportFromPrevious("2027-01", prev, newId).plan.map((item) => item.area)).toEqual(["Kéo cáp"]);
   });
 
-  it("mở tháng mới: lấy lại kế hoạch kèm ảnh, IWP, ghi chú; không lấy huấn luyện, tiến độ, thiết bị mới; không bịa kế hoạch tháng sau", () => {
+  it("bấm lấy dữ liệu tháng trước: có kế hoạch kèm ảnh, IWP, ghi chú; không lấy huấn luyện, tiến độ, thiết bị mới; không bịa kế hoạch tháng sau", () => {
     const prev = { ...emptyReport("2026-11", newId), plan: [{ id: "n", area: "Kéo cáp", workers: 4, text: "- a", photos: ["p"] }], progress: [{ id: "x", area: "A", text: "t", photos: [] }], iwp: { needed: true, note: "làm IWP", photos: ["i"] } };
     prev.notes = { ...prev.notes, measureNext: "đo tiếp", newEquipment: "2 máy" };
-    const next = carryReport("2026-12", prev, { current: null, next: null }, newId);
+    const next = takePrevious(emptyReport("2026-12", newId), prev, newId).report;
     expect(next.planNext).toEqual([]);
     expect(next.plan).toMatchObject([{ area: "Kéo cáp", workers: 4, text: "- a", photos: ["p"] }]);
     expect([next.iwp, next.notes.measureNext, next.notes.newEquipment, next.progress, next.trainings]).toEqual([prev.iwp, "đo tiếp", "", [], []]);
+  });
+
+  it("bấm lấy dữ liệu tháng trước: chỉ điền phần trống, phần đã nhập giữ nguyên", () => {
+    const base = emptyReport("2026-11", newId), rows = (count: number) => base.equipment.map((row) => ({ ...row, count }));
+    const prev = { ...base, equipment: rows(5), battery: base.battery.map((row) => ({ ...row, battery: 2, percent: 100 })), notes: { ...base.notes, measureNext: "cũ", trainingNext: "học" } };
+    const now = { ...emptyReport("2026-12", newId), equipment: rows(1) };
+    now.notes = { ...now.notes, measureNext: "mới" };
+    const out = takePrevious(now, prev, newId);
+    expect(out.parts).toEqual(["thiết bị pin"]);
+    expect(out.report.month).toBe("2026-12");
+    expect(out.report.equipment.map((row) => row.count)).toEqual([1, 1, 1]);
+    expect(out.report.battery.every((row) => row.percent === 100)).toBe(true);
+    expect([out.report.notes.measureNext, out.report.notes.trainingNext]).toEqual(["mới", "học"]);
+    expect(takePrevious(out.report, prev, newId).parts).toEqual([]);
   });
 
   it("kế hoạch / tiến độ lấy từ Manpower Chart", () => {
@@ -220,13 +234,12 @@ describe("tự điền Tiến độ, Kế hoạch từ Manpower Chart", () => {
   let n = 0;
   const id = () => String(++n);
 
-  it("việc đã làm lấy của tháng báo cáo, kế hoạch lấy của tháng sau; dòng trống được thay", () => {
+  it("việc đã làm lấy của tháng báo cáo; kế hoạch tháng sau không tự điền", () => {
     const blank = { ...emptyReport("2026-12", id), progress: [{ id: "x", area: "", text: "", photos: [] }], plan: [] };
-    const out = fillFromManpower(blank, chart, id, { ...(chart as object), month: "2027-01" } as never);
+    const out = fillFromManpower(blank, chart, id);
     expect(out.filled).toBe(true);
     expect(out.report.progress.map((item) => [item.area, item.text])).toEqual([["Tầng 1", "- Đã kéo dây"]]);
-    expect(out.report.planNext.map((item) => [item.area, item.text])).toEqual([["Tầng 1", "- Kéo dây"]]);
-    expect(fillFromManpower(blank, chart, id).report.planNext).toEqual([]);
+    expect(out.report.planNext).toEqual([]);
   });
 
   it("mục đã nhập thì giữ nguyên", () => {

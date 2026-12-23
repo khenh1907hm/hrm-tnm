@@ -7,7 +7,7 @@ import { chartFromPrevious, type ManpowerChart } from "./manpowerChart";
 import { buildInspectionWorkbook } from "../inspections/export";
 import { buildManpowerWorkbook } from "./manpowerWorkbook";
 import { buildBatteryWorkbook, buildEquipmentWorkbook } from "./monthlyFolderWorkbooks";
-import { carryReport, emptyReport, newTraining, type MonthlyReport } from "./monthlyReport";
+import { reportFromPrevious, emptyReport, newTraining, type MonthlyReport } from "./monthlyReport";
 import { buildToolCheckWorkbook, type ImportedPhoto, type LoadedImage, type ToolCheck } from "./toolCheck";
 import { buildTrainingWorkbook } from "./trainingWorkbook";
 
@@ -183,7 +183,7 @@ describe("bộ file dùng chung trong folder", () => {
 
   it("chọn tháng sau khi folder còn là bộ tháng trước: không báo khác nhầm, chỗ sửa trong file vẫn dùng được", () => {
     const chart1 = chartFromPrevious("2027-01", { ...chart, holidays: [] }, "2027-01-02");
-    const web1 = setFrom(carryReport("2027-01", report, { current: null, next: null }, id), chart1);
+    const web1 = setFrom(reportFromPrevious("2027-01", report, id), chart1);
     const old = moveTo(web, web, "2026-12", "2027-01");
     expect([old.progress, old.plan]).toEqual([undefined, undefined]);
     // Kế hoạch đã sửa trong file thì là kế hoạch của tháng đang chọn

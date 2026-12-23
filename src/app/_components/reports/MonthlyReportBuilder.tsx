@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, FileSpreadsheet, ImagePlus, Plus, Presentation, Save, ShieldCheck, Trash2, Undo2, UserPlus, Wand2, X } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Copy, FileSpreadsheet, ImagePlus, Plus, Presentation, Save, ShieldCheck, Trash2, Undo2, UserPlus, Wand2, X } from "lucide-react";
 import { addMonths } from "../../../lib/dates";
 import { monthDays, type ManpowerChart } from "../../../modules/projects/manpowerChart";
 import {
@@ -127,9 +127,10 @@ export function MonthlyPicker(props: { m: MonthlyState; showSave: boolean; /** T
         <input type="month" aria-label="Tháng báo cáo" value={m.month} onChange={(event) => m.pickMonth(event.target.value)} />
         <button type="button" className="button" aria-label="Tháng sau" onClick={() => step(1)}><ChevronRight size={15} aria-hidden="true" /></button>
       </span>
-      {(m.isDirty || m.autoFilled) && <span className="pill warn">{m.isDirty ? "Chưa lưu" : m.carriedFrom ? `Lấy lại từ tháng ${label(m.carriedFrom)}, chưa lưu` : "Tự điền từ Manpower Chart, chưa lưu"}</span>}
+      {(m.isDirty || m.autoFilled) && <span className="pill warn">{m.isDirty ? "Chưa lưu" : "Tự điền từ Manpower Chart, chưa lưu"}</span>}
       {m.ready && !m.canEdit && <span className="pill">Chỉ xem</span>}
       {props.showSave && m.canEdit && <button type="button" className="button primary" disabled={(!m.isDirty && !m.autoFilled) || Boolean(m.busy)} onClick={() => void m.save()}><Save size={15} aria-hidden="true" /> {m.busy === "save" ? "Đang lưu…" : "Lưu"}</button>}
+      {m.pullable && <button type="button" className="button" disabled={Boolean(m.busy)} title={`Lấy: ${m.pullable.parts.join(", ")}. Phần đã nhập giữ nguyên.`} onClick={() => void m.pullPrevious()}><Copy size={15} aria-hidden="true" /> Lấy dữ liệu tháng {label(m.pullable.month)}</button>}
       <small className="muted mr-picker-note">Tab xanh: đã đủ dữ liệu cho tháng {m.mNo}; tab vàng: đã có nhưng còn thiếu (vẫn xuất được). File là báo cáo tháng {m.mNo}; chỉ phần kế hoạch có thêm tháng {m.nNo}, khi bạn đã nhập.</small>
     </div>
   );
@@ -143,7 +144,7 @@ function StartPanel(props: { m: MonthlyState }) {
       {m.canEdit ? <div className="button-row">
         <button type="button" className="button primary" onClick={() => m.start()}><Plus size={15} aria-hidden="true" /> Lập báo cáo mới</button>
       </div> : <p className="muted">Người phụ trách dự án, chỉ huy trưởng hoặc Admin lập báo cáo.</p>}
-      {m.canEdit && <small className="muted">Kế hoạch và tiến độ tháng {m.mNo} được điền sẵn từ Manpower Chart (nếu có). Từ tháng sau, dữ liệu của tháng này được lấy lại; chỉ sửa chỗ thay đổi.</small>}
+      {m.canEdit && <small className="muted">Mỗi tháng bắt đầu trống. Muốn dùng lại dữ liệu tháng trước thì bấm nút Lấy dữ liệu tháng trước ở trên.</small>}
     </div></section>
   );
 }
@@ -257,7 +258,7 @@ function PlanPanel(props: { m: MonthlyState; title: string; month: number; items
   const { canEdit, urls, upload } = m;
   return (
     <Panel title={props.title} hint="Mỗi công việc kèm bản vẽ khu vực; mỗi bản vẽ một trang trong file.">
-      {canEdit && chart?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={async () => { if (!items.length || await confirmDialog(`Thay kế hoạch tháng ${props.month} bằng Manpower Chart? Ảnh bản vẽ đã thêm sẽ bỏ.`)) onChange(planFromManpower(chart, uid)); }}><Wand2 size={15} aria-hidden="true" /> Lấy lại từ Manpower Chart tháng {props.month}</button></div> : null}
+      {canEdit && chart?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={async () => { if (!items.length || await confirmDialog(`Thay kế hoạch tháng ${props.month} bằng Manpower Chart? Ảnh bản vẽ đã thêm sẽ bỏ.`)) onChange(planFromManpower(chart, uid)); }}><Wand2 size={15} aria-hidden="true" /> Lấy từ Manpower Chart tháng {props.month}</button></div> : null}
       {items.map((item, index) => {
         const set = (patch: Partial<PlanItem>) => onChange(items.map((row) => (row.id === item.id ? { ...row, ...patch } : row)));
         return <div key={item.id} className="mrb-item">
