@@ -4,7 +4,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, FileSpreadsheet, 
 import { addMonths } from "../../../lib/dates";
 import { monthDays, type ManpowerChart } from "../../../modules/projects/manpowerChart";
 import {
-  BATTERY_TARGET, EQUIPMENT_LABEL, MAX_IWP_PHOTOS, MAX_PHOTOS, MAX_TRAINING_PHOTOS, attendeeCount, newTraining, subjectOf, batteryRatio, overallRatio, equipmentOn, percentText, progressFromManpower, progressSource, monthNo, planFromManpower, projectPeriod, rowRatio,
+  BATTERY_TARGET, EQUIPMENT_LABEL, MAX_IWP_PHOTOS, MAX_PHOTOS, MAX_TRAINING_PHOTOS, attendeeCount, newTraining, subjectOf, overallRatio, equipmentOn, percentText, progressFromManpower, progressSource, monthNo, planFromManpower, projectPeriod, planMissing, iwpMissing,
   type EquipmentKind, type EquipmentRow, type InputPart, type PlanItem, type Training,
 } from "../../../modules/projects/monthlyReport";
 import { SkeletonTable } from "../Skeleton";
@@ -129,7 +129,7 @@ export function MonthlyPicker(props: { m: MonthlyState; showSave: boolean; /** T
       {(m.isDirty || m.autoFilled) && <span className="pill warn">{m.isDirty ? "Chưa lưu" : m.carriedFrom ? `Lấy lại từ tháng ${label(m.carriedFrom)}, chưa lưu` : "Tự điền từ Manpower Chart, chưa lưu"}</span>}
       {m.ready && !m.canEdit && <span className="pill">Chỉ xem</span>}
       {props.showSave && m.canEdit && <button type="button" className="button primary" disabled={(!m.isDirty && !m.autoFilled) || Boolean(m.busy)} onClick={() => void m.save()}><Save size={15} aria-hidden="true" /> {m.busy === "save" ? "Đang lưu…" : "Lưu"}</button>}
-      <small className="muted mr-picker-note">Tab xanh: đã có dữ liệu cho tháng {m.mNo}. File gồm kế hoạch tháng {m.mNo} và {m.nNo}; đo thiết bị, huấn luyện, BGĐ kiểm tra lấy tháng {m.pNo}.</small>
+      <small className="muted mr-picker-note">Tab xanh: đã đủ dữ liệu cho tháng {m.mNo}; tab vàng: đã có nhưng còn thiếu (vẫn xuất được). File gồm kế hoạch tháng {m.mNo} và {m.nNo}; đo thiết bị, huấn luyện, BGĐ kiểm tra lấy tháng {m.pNo}.</small>
     </div>
   );
 }
@@ -185,12 +185,11 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
 
   if (part === "battery") {
     const ratio = overallRatio(report);
-    const auto = batteryRatio(report.battery);
     const typed = (value: string) => (value === "" ? null : Math.min(100, Math.max(0, Number(value))));
     return (
-      <Panel title={`IV.5 Thiết bị cầm tay dùng pin${ratio === null ? "" : ` · ${percentText(ratio)}`}`} hint={`Mục tiêu tỷ lệ máy pin ≥ ${BATTERY_TARGET}%. Cột tỷ lệ gõ tay được; để trống thì tự tính.`}>
+      <Panel title={`IV.5 Thiết bị cầm tay dùng pin${ratio === null ? "" : ` · ${percentText(ratio)}`}`} hint={`Mục tiêu tỷ lệ máy pin ≥ ${BATTERY_TARGET}%. Tỷ lệ từng thiết bị và tỷ lệ Tổng là số bạn nhập, web không tự tính.`}>
         <div className="mp-scroll"><table className="mr-table">
-          <thead><tr><th>STT</th><th>Tên thiết bị</th><th>Cầm tay điện</th><th>Cầm tay pin</th><th>Tổng</th><th>Tỷ lệ pin</th><th /></tr></thead>
+          <thead><tr><th>STT</th><th>Tên thiết bị</th><th>Cầm tay điện</th><th>Cầm tay pin</th><th>Tổng</th><th>Tỷ lệ pin (%)</th><th /></tr></thead>
           <tbody>
             {report.battery.map((row, index) => {
               const set = (patch: Partial<typeof row>) => edit({ battery: report.battery.map((item) => (item.id === row.id ? { ...item, ...patch } : item)) });
@@ -200,12 +199,12 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
                 <td><input type="number" min={0} aria-label={`${row.name}: số máy điện`} value={row.electric || ""} placeholder="0" readOnly={!canEdit} onChange={(event) => set({ electric: whole(event.target.value) })} /></td>
                 <td><input type="number" min={0} aria-label={`${row.name}: số máy pin`} value={row.battery || ""} placeholder="0" readOnly={!canEdit} onChange={(event) => set({ battery: whole(event.target.value) })} /></td>
                 <td>{row.electric + row.battery}</td>
-                <td><input type="number" min={0} max={100} step="any" inputMode="decimal" aria-label={`${row.name}: tỷ lệ pin (%)`} value={row.percent ?? ""} placeholder={percentText(rowRatio({ ...row, percent: null }))} readOnly={!canEdit} onChange={(event) => set({ percent: typed(event.target.value) })} /></td>
+                <td><input type="number" min={0} max={100} step="any" inputMode="decimal" aria-label={`${row.name}: tỷ lệ pin (%)`} value={row.percent ?? ""} placeholder="Nhập %" readOnly={!canEdit} onChange={(event) => set({ percent: typed(event.target.value) })} /></td>
                 <td>{canEdit && <span className="mp-actions"><button type="button" aria-label={`Xóa ${row.name}`} onClick={() => edit({ battery: report.battery.filter((item) => item.id !== row.id) })}><Trash2 size={14} aria-hidden="true" /></button></span>}</td>
               </tr>;
             })}
           </tbody>
-          <tfoot><tr><td colSpan={5}>Tổng</td><td><input type="number" min={0} max={100} step="any" inputMode="decimal" aria-label="Tỷ lệ pin chung (%)" value={report.batteryPercent ?? ""} placeholder={percentText(auto)} readOnly={!canEdit} onChange={(event) => edit({ batteryPercent: typed(event.target.value) })} /></td><td>{ratio !== null && <span className={`pill ${ratio >= BATTERY_TARGET ? "ok" : "bad"}`}>{ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}</span>}</td></tr></tfoot>
+          <tfoot><tr><td colSpan={5}>Tổng</td><td><input type="number" min={0} max={100} step="any" inputMode="decimal" aria-label="Tỷ lệ pin chung (%)" value={report.batteryPercent ?? ""} placeholder="Nhập %" readOnly={!canEdit} onChange={(event) => edit({ batteryPercent: typed(event.target.value) })} /></td><td>{ratio !== null && <span className={`pill ${ratio >= BATTERY_TARGET ? "ok" : "bad"}`}>{ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}</span>}</td></tr></tfoot>
         </table></div>
         {canEdit && <div className="button-row"><button type="button" className="button" onClick={() => edit({ battery: [...report.battery, { id: uid(), name: "", electric: 0, battery: 0, percent: null }] })}><Plus size={15} aria-hidden="true" /> Thêm thiết bị</button></div>}
       </Panel>
@@ -343,22 +342,22 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
   const { ready, profile, report, done, canEdit, mNo, pNo, busy } = m;
   if (!ready || !profile || !done) return <section className="panel pj-section"><SkeletonTable rows={6} /></section>;
   const ratio = report ? overallRatio(report) : null;
-  const rows: { section: string; part: Part | null; ok: boolean; detail: string }[] = [
-    { section: "I. Tổng quan dự án", part: "profile", ok: done.profile, detail: done.profile ? `${profile.scope.length} mục phạm vi${profile.sitePlan ? ", có ảnh mặt bằng" : ", chưa có ảnh mặt bằng"}` : "Chưa khai phạm vi công việc" },
+  const rows: { section: string; part: Part | null; ok: boolean; detail: string; lack?: string[] }[] = [
+    { section: "I. Tổng quan dự án", part: "profile", ok: done.profile, detail: done.profile ? `${profile.scope.length} mục phạm vi${profile.sitePlan ? ", có ảnh mặt bằng" : ", chưa có ảnh mặt bằng"}` : "Chưa khai phạm vi công việc", lack: m.missing.profile },
     { section: "II. Sơ đồ tổ chức", part: null, ok: Boolean(ready.orgChart), detail: ready.orgChart ? "Lấy từ dự án (kèm chữ ký, mộc)" : "Chưa lưu: mục Sơ đồ & thành viên của dự án" },
-    { section: `III.1 Manpower Chart tháng ${mNo}`, part: "manpower", ok: done.manpower, detail: ready.manpower?.areas.length ? `${ready.manpower.areas.length} khu vực` : "Chưa lập" },
+    { section: `III.1 Manpower Chart tháng ${mNo}`, part: "manpower", ok: done.manpower, detail: ready.manpower?.areas.length ? `${ready.manpower.areas.length} khu vực` : "Chưa lập", lack: m.missing.manpower },
     { section: `III.2 Manpower Chart tháng ${m.nNo}`, part: "manpower", ok: Boolean(ready.manpowerNext?.areas.length), detail: ready.manpowerNext?.areas.length ? `${ready.manpowerNext.areas.length} khu vực` : `Chưa lập (chọn tháng ${m.nNo} ở tab Manpower Chart)` },
     { section: `IV.1–2 Xe nâng, giàn giáo tháng ${mNo}–${m.nNo}`, part: "equipment", ok: done.equipment, detail: report ? report.equipment.filter((row) => row.count > 0 || Object.keys(row.days).length).map((row) => `${row.label} ${row.count}`).join(", ") || "Chưa nhập số lượng" : "Chưa lập báo cáo" },
-    { section: `IV.3–4 Đo thiết bị điện tháng ${pNo}–${m.mNo}`, part: "tools", ok: done.tools, detail: m.prevChecks.length ? `${m.prevChecks.length} lần đo, ${m.prevChecks.reduce((sum, check) => sum + check.rows.length, 0)} thiết bị${m.freshTools.length ? ` · ${m.freshTools.length} thiết bị mới` : ""}` : "Chưa có Báo cáo thiết bị" },
-    { section: "IV.5 Thiết bị cầm tay dùng pin", part: "battery", ok: done.battery, detail: ratio === null ? "Chưa nhập" : `${percentText(ratio)} · ${ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}` },
-    { section: `IV.6 Huấn luyện tháng ${pNo}`, part: "training", ok: done.training, detail: report?.trainings.length ? `${report.trainings.length} buổi` : "Chưa có buổi nào" },
+    { section: `IV.3–4 Đo thiết bị điện tháng ${pNo}–${m.mNo}`, part: "tools", ok: done.tools, detail: m.prevChecks.length ? `${m.prevChecks.length} lần đo, ${m.prevChecks.reduce((sum, check) => sum + check.rows.length, 0)} thiết bị${m.freshTools.length ? ` · ${m.freshTools.length} thiết bị mới` : ""}` : "Chưa có Báo cáo thiết bị", lack: m.missing.tools },
+    { section: "IV.5 Thiết bị cầm tay dùng pin", part: "battery", ok: done.battery, detail: ratio === null ? "Chưa nhập" : `${percentText(ratio)} · ${ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}`, lack: m.missing.battery },
+    { section: `IV.6 Huấn luyện tháng ${pNo}`, part: "training", ok: done.training, detail: report?.trainings.length ? `${report.trainings.length} buổi` : "Chưa có buổi nào", lack: m.missing.training },
     { section: `IV.7 Ban Giám đốc kiểm tra tháng ${pNo}–${m.mNo}`, part: "site", ok: done.site, detail: ready.inspections.length ? ready.inspections.map((item) => `${item.checkDate.slice(8, 10)}/${item.checkDate.slice(5, 7)} ${item.reporterName}`).join(" · ") : "Chưa có báo cáo công trình đã gửi" },
-    { section: `V.1 Kế hoạch tháng ${mNo}`, part: "plan", ok: done.plan, detail: report?.plan.length ? `${report.plan.length} công việc` : "Chưa có" },
-    { section: `V.2 Kế hoạch tháng ${m.nNo}`, part: "plan", ok: Boolean(report?.planNext.some((item) => item.text.trim() || item.area.trim())), detail: report?.planNext.length ? `${report.planNext.length} công việc` : "Chưa có" },
-    { section: `VI. IWP tháng ${mNo}–${m.nNo}`, part: "plan", ok: Boolean(report && (!report.iwp.needed || report.iwp.photos.length || report.iwp.note.trim())), detail: report?.iwp.needed || report?.iwp.photos.length ? `Có lập IWP, ${report.iwp.photos.length} ảnh` : "Không lập IWP" },
-    ...(report?.includeProgress ? [{ section: `VII. Tiến độ tháng ${pNo}`, part: "progress" as const, ok: done.progress, detail: report.progress.length ? `${report.progress.length} khu vực, ${report.progress.reduce((sum, item) => sum + item.photos.length, 0)} ảnh` : "Chưa có" }] : []),
+    { section: `V.1 Kế hoạch tháng ${mNo}`, part: "plan", ok: done.plan, detail: report?.plan.length ? `${report.plan.length} công việc` : "Chưa có", lack: planMissing(report?.plan ?? []) },
+    { section: `V.2 Kế hoạch tháng ${m.nNo}`, part: "plan", ok: Boolean(report?.planNext.some((item) => item.text.trim() || item.area.trim())), detail: report?.planNext.length ? `${report.planNext.length} công việc` : "Chưa có", lack: planMissing(report?.planNext ?? []) },
+    { section: `VI. IWP tháng ${mNo}–${m.nNo}`, part: "plan", ok: Boolean(report && (!report.iwp.needed || report.iwp.photos.length || report.iwp.note.trim())), detail: report?.iwp.needed || report?.iwp.photos.length ? `Có lập IWP, ${report.iwp.photos.length} ảnh` : "Không lập IWP", lack: report ? iwpMissing(report.iwp) : [] },
+    ...(report?.includeProgress ? [{ section: `VII. Tiến độ tháng ${pNo}`, part: "progress" as const, ok: done.progress, detail: report.progress.length ? `${report.progress.length} khu vực, ${report.progress.reduce((sum, item) => sum + item.photos.length, 0)} ảnh` : "Chưa có", lack: m.missing.progress }] : []),
   ];
-  const missing = rows.filter((row) => !row.ok);
+  const missing = rows.filter((row) => !row.ok), partial = rows.filter((row) => row.ok && row.lack?.length);
   const confirm = async () => {
     if (missing.length && !await confirmDialog(`Còn ${missing.length} mục chưa có:\n• ${missing.map((row) => row.section).join("\n• ")}\n\nVẫn xác nhận báo cáo?`)) return;
     void m.confirm(props.viewerName);
@@ -376,10 +375,10 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
         <div className="table-scroll"><table className="pj-table mr-summary">
           <thead><tr><th>Phần trong file</th><th>Trạng thái</th><th>Nội dung</th></tr></thead>
           <tbody>{rows.map((row) => (
-            <tr key={row.section} className={row.ok ? "is-ok" : "is-missing"}>
+            <tr key={row.section} className={row.ok && row.lack?.length ? "is-partial" : row.ok ? "is-ok" : "is-missing"}>
               <td>{row.part ? <button type="button" className="link-button" onClick={() => go(row.part!)}>{row.section}</button> : row.section}</td>
-              <td>{row.ok ? <span className="pill ok"><CheckCircle2 size={13} aria-hidden="true" /> Đã có</span> : <span className="pill warn"><CircleAlert size={13} aria-hidden="true" /> Chưa có</span>}</td>
-              <td>{row.detail}</td>
+              <td>{row.ok && row.lack?.length ? <span className="pill mr-partial"><CircleAlert size={13} aria-hidden="true" /> Còn thiếu</span> : row.ok ? <span className="pill ok"><CheckCircle2 size={13} aria-hidden="true" /> Đã có</span> : <span className="pill warn"><CircleAlert size={13} aria-hidden="true" /> Chưa có</span>}</td>
+              <td>{row.detail}{row.ok && row.lack?.length ? <small className="mr-lack">Thiếu: {row.lack.join("; ")}</small> : null}</td>
             </tr>
           ))}</tbody>
         </table></div>
@@ -402,7 +401,7 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
               <button type="button" className="button primary" disabled={Boolean(busy)} onClick={() => void m.exportDeck()}><Presentation size={15} aria-hidden="true" /> {busy && busy !== "save" ? busy : "Xuất PowerPoint"}</button>
             </div>
           </> : <>
-            <p>{missing.length ? `Còn ${missing.length}/${rows.length} mục chưa có.` : "Đủ các mục."} {canEdit ? "Kiểm tra lại rồi xác nhận báo cáo (lưu luôn các thay đổi)." : "Người phụ trách dự án, chỉ huy trưởng hoặc Admin xác nhận."}</p>
+            <p>{missing.length ? `Còn ${missing.length}/${rows.length} mục chưa có.` : partial.length ? "" : "Đủ các mục."}{partial.length ? ` ${partial.length} mục đã có nhưng còn thiếu thông tin.` : ""} {canEdit ? "Kiểm tra lại rồi xác nhận báo cáo (lưu luôn các thay đổi)." : "Người phụ trách dự án, chỉ huy trưởng hoặc Admin xác nhận."}</p>
             {canEdit && <div className="button-row"><button type="button" className="button primary" disabled={Boolean(busy)} onClick={confirm}><ShieldCheck size={15} aria-hidden="true" /> {busy === "save" ? "Đang lưu…" : "Xác nhận báo cáo"}</button></div>}
           </>}
         </section>

@@ -52,6 +52,8 @@
 .mr-nav .op-step { flex-basis: 150px; }
 .mr-summary td:first-child { white-space: nowrap; }
 .mr-summary td:nth-child(2) .pill { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.mr-summary .mr-partial { background: var(--partial-bg); color: var(--partial); }
+.mr-summary .mr-lack { display: block; color: var(--partial); }
 .mr-summary tr.is-missing td:first-child .link-button { color: var(--warn); }
 .mr-confirm p { margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
 .mr-confirm.is-ok { background: var(--ok-bg); }

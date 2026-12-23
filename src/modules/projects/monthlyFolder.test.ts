@@ -50,11 +50,11 @@ describe("folder mẫu báo cáo tháng", () => {
     expect([wb.worksheets[0]!.getCell(5, 2).value, wb.worksheets[0]!.getCell(5, 4).value, wb.worksheets[1]!.getCell(5, 2).value]).toEqual([2, 5, 4]);
   });
 
-  it("Excel tỷ lệ pin: tổng là công thức, không chia cho 0", async () => {
-    const report = { ...emptyReport("2026-12", id), battery: [{ id: "a", name: "Khoan", electric: 1, battery: 3, percent: null }, { id: "b", name: "Cưa", electric: 0, battery: 0, percent: null }] };
+  it("Excel tỷ lệ pin: tỷ lệ là số gõ, chưa gõ thì trống", async () => {
+    const report = { ...emptyReport("2026-12", id), battery: [{ id: "a", name: "Khoan", electric: 1, battery: 3, percent: null }, { id: "b", name: "Cưa", electric: 0, battery: 0, percent: 95 }], batteryPercent: 100 };
     const ws = (await open(await buildBatteryWorkbook(report, { name: "Mega", pmName: "Vinh" }, "2026-12-22"))).worksheets[0]!;
-    expect(ws.getCell("F10").value).toMatchObject({ formula: 'IF(E10=0,"",D10/E10)', result: 0.75 });
-    expect(ws.getCell("F9").value).toMatchObject({ formula: 'IF(E9=0,"",D9/E9)' });
+    expect([ws.getCell("F8").value, ws.getCell("F9").value, ws.getCell("F10").value]).toEqual([null, 0.95, 1]);
+    expect(ws.getCell("E10").value).toMatchObject({ formula: "C10+D10", result: 4 });
   });
 });
 

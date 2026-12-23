@@ -210,7 +210,7 @@ export function cellsOf(section: SetSection, data: Partial<SetData>): Cell[] {
     if (row.remark) add(name, "remark", `${name} · ghi chú`, row.remark, row.remark);
   }
   if (section === "battery" && data.battery) {
-    for (const row of data.battery.rows) { const name = unique(row.name); add(name, "row", name, `điện ${row.electric}, pin ${row.battery}${row.percent === null ? "" : `, ${row.percent}%`}`, row); }
+    for (const row of data.battery.rows) { const name = unique(row.name); add(name, "row", name, `điện ${row.electric}, pin ${row.battery}`, { ...row, percent: null }); if (row.percent !== null) add(name, "rate", `${name} · tỷ lệ pin`, `${row.percent}%`, row.percent); }
     if (data.battery.percent !== null) add("", "percent", "Tỷ lệ chung", `${data.battery.percent}%`, data.battery.percent);
   }
   if (section === "plan") for (const row of data.plan ?? []) {
@@ -247,7 +247,7 @@ export function fromCells(section: SetSection, cells: readonly Cell[]): Partial<
   const get = <T,>(group: Map<string, Cell>, part: string, none: T): T => (group.has(part) ? group.get(part)!.raw as T : none);
   if (section === "people") return { people: all.filter((group) => group.has("count")).map((group) => ({ ...get(group, "count", { name: "", count: 0 }), days: get(group, "days", {}), tasks: [...group.values()].filter((cell) => cell.part.startsWith("task ")).map((cell) => cell.raw as SetTask) })) };
   if (section === "equipment") return { equipment: all.filter((group) => group.has("count")).map((group) => { const head = get(group, "count", { label: "", count: 0 }); return { ...head, days: get(group, "days", {}), next: get(group, "next", head.count), remark: get(group, "remark", "") }; }) };
-  if (section === "battery") return { battery: { rows: all.flatMap((group) => (group.has("row") ? [group.get("row")!.raw as SetBattery["rows"][number]] : [])), percent: all.map((group) => get<number | null>(group, "percent", null)).find((value) => value !== null) ?? null } };
+  if (section === "battery") return { battery: { rows: all.flatMap((group) => (group.has("row") ? [{ ...group.get("row")!.raw as SetBattery["rows"][number], percent: get<number | null>(group, "rate", null) }] : [])), percent: all.map((group) => get<number | null>(group, "percent", null)).find((value) => value !== null) ?? null } };
   if (section === "plan") return { plan: all.map((group): SetPlan => {
     const head = group.get("workers") ?? group.get("nextworkers");
     const side = (part: string) => { const has = group.has(`${part}workers`); return { has, workers: has ? get(group, `${part}workers`, { workers: 0 }).workers : null, text: has ? get(group, `${part}text`, "") : "", photos: has ? get<string[]>(group, `${part}photos`, []) : [] }; };

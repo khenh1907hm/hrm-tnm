@@ -109,6 +109,18 @@ describe("bộ file dùng chung trong folder", () => {
     expect(applySet(take("equipment", web, equipment, lines("equipment", web, equipment, web).map((line) => line.key)), ["equipment"], now, id).report.equipment[0]).toMatchObject({ id: report.equipment[0]!.id, kind: "scissorlift", count: 6, nextCount: 4, days: {}, remark: "thuê" });
     const battery = await read("battery", await change(await build.battery(), (wb) => { wb.worksheets[0]!.getCell("D8").value = 20; }));
     expect(lines("battery", web, battery, web)).toMatchObject([{ by: "file", file: { text: "điện 2, pin 20" } }]);
+    // File để trống tỷ lệ, web đã gõ: tỷ lệ là dòng riêng "không có trong file", số máy vẫn khớp
+    const typed = { ...web, battery: { ...web.battery, rows: web.battery.rows.map((row, index) => (index ? row : { ...row, percent: 95 })) } };
+    const found = lines("battery", typed, web, web);
+    expect(found).toMatchObject([{ by: "web", file: null, web: { text: "95%" } }]);
+    const total = async (value: ExcelJS.CellValue, rows: number[] = []) => (await read("battery", await change(await build.battery(), (wb) => { rows.forEach((item, index) => { wb.worksheets[0]!.getCell(8 + index, 6).value = item; }); wb.worksheets[0]!.getCell("F15").value = value; }))).battery!.percent;
+    expect(await total(1)).toBe(100);
+    expect(await total(1, [1, 1])).toBe(100);
+    expect(await total("95.34 >81% ==>Đạt")).toBe(95.34);
+    expect(await total({ formula: "E15/F15", result: 0.9534 })).toBe(95.34);
+    expect(await total({ formula: 'IF(E15=0,"",D15/E15)', result: 0.9 })).toBeNull();
+    expect(await total(6.7 / 7, [1, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95])).toBeNull();
+    await expect(total("một trăm")).rejects.toThrow("ô F15");
     await expect(change(await build.battery(), (wb) => { wb.worksheets[0]!.getCell("D8").value = "mười"; }).then((bytes) => read("battery", bytes))).rejects.toThrow('ô D8: "mười"');
   });
 

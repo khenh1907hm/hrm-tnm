@@ -5,7 +5,7 @@ import { applyDetails } from "../../../modules/projects/manpowerDetail";
 import { DEFAULT_SUBCONTRACTOR, chartFromPrevious, newArea, type ManpowerChart, type ManpowerSetup } from "../../../modules/projects/manpowerChart";
 import { monthFileName } from "../../../modules/projects/monthlyFolder";
 import {
-  carryReport, emptyProfile, emptyReport, fillFromManpower, monthNo, projectPeriod, newToolsIn, nextMonth, partsDone, previousMonth, reportWarnings,
+  carryReport, emptyProfile, emptyReport, fillFromManpower, monthNo, projectPeriod, newToolsIn, nextMonth, partsDone, partsMissing, previousMonth, reportWarnings,
   type InputPart, type MonthlyProfile, type MonthlyReport, type Training,
 } from "../../../modules/projects/monthlyReport";
 import type { Inspection } from "../../../modules/inspections/types";
@@ -419,11 +419,22 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     site: ready.inspectionMonths.some((value) => value === month || value === P),
     tools: ready.toolChecks.some((check) => [month, P].includes(check.date.slice(0, 7))),
   } : null;
+  // Tab vàng: phần đã có dữ liệu nhưng còn trường trống (chỉ nhắc, vẫn lưu và xuất được).
+  const areas = ready?.manpower?.areas ?? [], tools = prevChecks.flatMap((check) => check.rows);
+  const count = (n: number, text: string) => (n ? [`${n} ${text}`] : []);
+  const missing: Record<Part, string[]> = {
+    ...partsMissing(report, profile), site: [], monthly: [],
+    tools: count(tools.filter((row) => !Object.keys(row.photos).length).length, "thiết bị chưa có ảnh"),
+    manpower: [
+      ...count(areas.filter((area) => !area.count && !Object.values(area.days).some((n) => n > 0)).length, "khu vực chưa có số người"),
+      ...count(areas.filter((area) => !area.tasks.some((task) => task.name.trim())).length, "khu vực chưa có công việc"),
+    ],
+  };
   const warnings = report && profile && canEdit ? reportWarnings(report, profile) : [];
 
   return {
     projects, project, projectId, month, P, mNo: monthNo(month), pNo: monthNo(P), ready, canEdit, profile, report, isDirty, busy, urls, N, nNo: monthNo(N),
-    prevChecks, freshTools, done, saved, autoFilled, carriedFrom, warnings, revision, setManpowerDirty, setNow, checkOf, takeSet, loadPhotos, toolUrls,
+    prevChecks, freshTools, done, saved, missing, autoFilled, carriedFrom, warnings, revision, setManpowerDirty, setNow, checkOf, takeSet, loadPhotos, toolUrls,
     pickProject, pickMonth, editProfile, edit, upload, start, save, confirm, unconfirm, exportDeck, exportTraining, monthFiles, members, refresh,
   };
 }

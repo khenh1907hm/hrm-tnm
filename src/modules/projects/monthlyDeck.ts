@@ -8,7 +8,7 @@ import PptxGenJS from "pptxgenjs";
 import type { Inspection } from "../inspections/types";
 import { countOn, holidayOn, holidaySpans, monthDays, planTotal, roman, taskCovers, withHolidays, type ManpowerChart, type ManpowerSetup } from "./manpowerChart";
 import {
-  attendeeCount, BATTERY_TARGET, overallRatio, equipmentIn, monthNo, newToolsIn, nextMonth, percentText, previousMonth, rowRatio, subjectOf,
+  attendeeCount, BATTERY_TARGET, overallRatio, equipmentIn, monthNo, newToolsIn, nextMonth, percentText, previousMonth, subjectOf,
   type EquipmentRow, type MonthlyProfile, type MonthlyReport, type PlanItem, type Training,
 } from "./monthlyReport";
 import { ITEM_KEYS, ITEM_LABEL, type ToolCheck, type ToolCheckRow } from "./toolCheck";
@@ -218,7 +218,7 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
     const orange = { color: "FFC000" };
     const columns = ["STT", "Tên thiết bị", "Tổng số thiết bị cầm tay điện", "Tổng số thiết bị cầm tay pin", "Tổng số thiết bị", "Tỷ lệ thiết bị cầm tay dùng pin (%)"]
       .map((text) => ({ text, options: { bold: true, fill: orange, align: "center" as const, valign: "middle" as const } }));
-    const body = report.battery.map((row, index) => [String(index + 1), row.name, String(row.electric), String(row.battery), String(row.electric + row.battery), percentText(rowRatio(row))]
+    const body = report.battery.map((row, index) => [String(index + 1), row.name, String(row.electric), String(row.battery), String(row.electric + row.battery), percentText(row.percent)]
       .map((text, col) => ({ text, options: { align: (col === 1 ? "left" : "center") as "left" | "center", valign: "middle" as const } })));
     const electric = report.battery.reduce((sum, row) => sum + row.electric, 0);
     const battery = report.battery.reduce((sum, row) => sum + row.battery, 0);

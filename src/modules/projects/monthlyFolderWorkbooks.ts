@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { monthDays } from "./manpowerChart";
-import { BATTERY_TARGET, equipmentIn, monthNo, nextMonth, overallRatio, rowRatio, type MonthlyReport } from "./monthlyReport";
+import { BATTERY_TARGET, equipmentIn, monthNo, nextMonth, overallRatio, type MonthlyReport } from "./monthlyReport";
 
 /** Hai bảng Excel phụ của folder báo cáo tháng: xe nâng / giàn giáo theo ngày, tỷ lệ thiết bị cầm tay dùng pin. */
 const thin = { style: "thin" as const };
@@ -45,7 +45,7 @@ export async function buildEquipmentWorkbook(report: MonthlyReport): Promise<Uin
   return new Uint8Array(await wb.xlsx.writeBuffer());
 }
 
-/** Bảng "Thống kê tỷ lệ dùng thiết bị pin cầm tay". Tổng và tỷ lệ là công thức, trừ ô người lập tự gõ tỷ lệ. */
+/** Bảng "Thống kê tỷ lệ dùng thiết bị pin cầm tay". Tổng số máy là công thức; tỷ lệ là số người lập gõ, chưa gõ thì để trống. */
 export async function buildBatteryWorkbook(report: MonthlyReport, project: { name: string; pmName: string }, today: string): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("TNM", { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
@@ -56,10 +56,9 @@ export async function buildBatteryWorkbook(report: MonthlyReport, project: { nam
   ws.getRow(head).height = 32;
   report.battery.forEach((item, index) => {
     const row = head + 1 + index;
-    const ratio = rowRatio(item);
     ws.getRow(row).values = [index + 1, item.name, item.electric, item.battery];
     ws.getCell(row, 5).value = { formula: `C${row}+D${row}`, result: item.electric + item.battery };
-    ws.getCell(row, 6).value = item.percent !== null ? item.percent / 100 : { formula: `IF(E${row}=0,"",D${row}/E${row})`, result: ratio === null ? "" : ratio / 100 };
+    ws.getCell(row, 6).value = item.percent === null ? null : item.percent / 100;
   });
   const total = head + 1 + report.battery.length;
   const sum = (key: "electric" | "battery") => report.battery.reduce((value, item) => value + item[key], 0);
@@ -70,8 +69,7 @@ export async function buildBatteryWorkbook(report: MonthlyReport, project: { nam
   ws.getCell(total, 4).value = { formula: `SUM(D${head + 1}:D${last})`, result: sum("battery") };
   ws.getCell(total, 5).value = { formula: `C${total}+D${total}`, result: sum("electric") + sum("battery") };
   const ratio = overallRatio(report);
-  const typed = report.batteryPercent !== null || report.battery.some((item) => item.percent !== null);
-  ws.getCell(total, 6).value = typed && ratio !== null ? ratio / 100 : { formula: `IF(E${total}=0,"",D${total}/E${total})`, result: ratio === null ? "" : ratio / 100 };
+  ws.getCell(total, 6).value = ratio === null ? null : ratio / 100;
   for (let row = head; row <= total; row += 1) for (let col = 1; col <= 6; col += 1) {
     const cell = ws.getCell(row, col);
     cell.border = box;

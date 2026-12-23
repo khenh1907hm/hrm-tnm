@@ -305,6 +305,9 @@
 .op-nav .op-step.is-todo { --op-bg: var(--soft); --op-ink: var(--ink); }
 .op-nav .op-step .op-num { background: #fff; color: var(--muted); }
 .op-nav .op-step:hover:not(.is-current) { --op-bg: #e2e8f0; }
+.op-nav .op-step.is-partial { --op-bg: var(--partial-bg); --op-ink: var(--partial); }
+.op-nav .op-step.is-partial .op-num { background: var(--partial); color: #fff; font-weight: 700; }
+.op-nav .op-step.is-partial:hover { --op-bg: var(--partial-bg); filter: brightness(.96); }
 .op-nav .op-step.is-current { --op-bg: var(--brand); --op-ink: #fff; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .45); }
 .op-nav .op-step.is-current .op-num { background: #fff; color: var(--brand); transform: scale(1.08); }
 .op-nav .op-step.is-current .op-badge { background: #fff; color: var(--brand); }

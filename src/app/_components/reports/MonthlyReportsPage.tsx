@@ -145,11 +145,11 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
       {!openId && <nav aria-label="Phần báo cáo"><ol className="op-track op-nav mr-nav">
         {STEPS.map(({ key, label, sub }, index) => {
           const Icon = TAB_ICON[key];
-          const done = Boolean(m.saved?.[key]);
+          const done = Boolean(m.saved?.[key]), lack = done ? m.missing[key] : [];
           return (
-            <li key={key} className={`op-step ${tab === key ? "is-current" : done ? "is-done" : "is-todo"}`}>
-              <button type="button" className="op-nav-btn" aria-current={tab === key ? "page" : undefined} title={done ? "Đã lưu" : "Chưa có"} onClick={() => open(key)}>
-                <span className="op-num" aria-hidden="true">{done ? <Check size={13} /> : index + 1}</span>
+            <li key={key} className={`op-step ${tab === key ? "is-current" : lack.length ? "is-partial" : done ? "is-done" : "is-todo"}`}>
+              <button type="button" className="op-nav-btn" aria-current={tab === key ? "page" : undefined} title={lack.length ? `Còn thiếu: ${lack.join("; ")}` : done ? "Đã lưu" : "Chưa có"} onClick={() => open(key)}>
+                <span className="op-num" aria-hidden="true">{lack.length ? "!" : done ? <Check size={13} /> : index + 1}</span>
                 <span className="op-text"><span className="op-label"><Icon size={13} aria-hidden="true" /> {label}</span><small className="op-dept">{sub}</small></span>
               </button>
             </li>

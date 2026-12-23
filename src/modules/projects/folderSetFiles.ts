@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { commonOf, lines, oneLine, OTHER_FIELDS, same, type SetArea, type SetBattery, type SetData, type SetEquipment, type SetKind, type SetCheck, type SetOther, type SetPlan, type SetProgress, type SetTraining, trainingOf } from "./folderSet";
 import { loadCells, parseChartSheet, parseManpowerFile } from "./manpowerImport";
 import { monthDays } from "./manpowerChart";
-import { batteryRatio, MAX_IWP_PHOTOS, MAX_PHOTOS, nextMonth } from "./monthlyReport";
+import { MAX_IWP_PHOTOS, MAX_PHOTOS, nextMonth } from "./monthlyReport";
 import { ITEM_KEYS, parseToolCheckWorkbook, type ImportedPhoto, type LoadedImage } from "./toolCheck";
 import { FIRST_PERSON, FRAMES } from "./trainingWorkbook";
 
@@ -71,16 +71,29 @@ async function readBattery(bytes: ArrayBuffer): Promise<SetBattery> {
     let head = 0;
     for (let row = 1; row <= Math.min(ws.rowCount, 30) && !head; row += 1) if (/^stt$/i.test(textAt(ws, row, 1)) && /tên thiết bị/i.test(textAt(ws, row, 2))) head = row;
     if (!head) continue;
-    /** Ô tỷ lệ: công thức hoặc trống = tự tính; gõ số thì lấy số đó (ô định dạng %). */
-    const percent = (row: number) => { const cell = ws.getCell(row, 6); if (isFormula(cell)) return null; const value = numberAt(ws, row, 6, 100); return value === null ? null : Math.round(value * (typeof plain(cell.value) === "number" && value <= 1 ? 100 : 1) * 100) / 100; };
+    /**
+     * Ô tỷ lệ là số người lập gõ (ô %, số thường, hoặc chữ như "95.34 >81% ==>Đạt"); file tự làm có công thức thì lấy kết quả đang hiện.
+     * Công thức chia IF(E8=0,"",D8/E8) do web bản cũ tự ghi, không phải số người lập nhập nên bỏ qua.
+     */
+    const percent = (row: number) => {
+      const cell = ws.getCell(row, 6), raw = plain(cell.value);
+      if (isFormula(cell) && /^IF\(E\d+=0,"",D\d+\/E\d+\)$/i.test(cell.formula.replace(/\s/g, ""))) return null;
+      const lead = typeof raw === "string" ? /^\s*(\d+(?:[.,]\d+)?)\s*(?:%|[><=≥≤(]|$)/.exec(raw)?.[1] : undefined;
+      const value = lead ? Number(lead.replace(",", ".")) : numberAt(ws, row, 6, 100);
+      if (value !== null && value > 100) throw new Error(`Sheet ${ws.name}, ô ${cell.address}: "${String(raw)}" không phải số từ 0 đến 100.`);
+      return value === null ? null : value * (typeof raw === "number" && value <= 1 ? 100 : 1);
+    };
+    const round = (value: number | null) => (value === null ? null : Math.round(value * 100) / 100);
     const rows: SetBattery["rows"] = [];
     for (let row = head + 1; row <= ws.rowCount; row += 1) {
       if (/^tổng/i.test(textAt(ws, row, 1))) {
-        const typed = percent(row), own = batteryRatio(rows);
-        return { rows, percent: typed === null || (own !== null && Math.abs(own - typed) < 0.011) ? null : typed };
+        const total = percent(row), typed = rows.flatMap((item) => item.percent ?? []);
+        // Web bản cũ ghi trung bình các dòng vào ô Tổng (số lẻ dài): không phải số người lập nhập.
+        const average = total !== null && typed.length > 0 && Math.abs(total - round(total)!) > 1e-6 && Math.abs(total - typed.reduce((sum, value) => sum + value, 0) / typed.length) < 1e-6;
+        return { rows, percent: average ? null : round(total) };
       }
       const name = oneLine(textAt(ws, row, 2));
-      if (name) rows.push({ name, electric: whole(ws, row, 3) ?? 0, battery: whole(ws, row, 4) ?? 0, percent: percent(row) });
+      if (name) rows.push({ name, electric: whole(ws, row, 3) ?? 0, battery: whole(ws, row, 4) ?? 0, percent: round(percent(row)) });
     }
     return { rows, percent: null };
   }

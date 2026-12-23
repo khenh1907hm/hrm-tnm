@@ -22,7 +22,7 @@ export type EquipmentKind = "scissorlift" | "mobile" | "scaffold" | "other";
 export type EquipmentRow = { id: string; kind: EquipmentKind; label: string; count: number; days: Record<string, number>; remark: string;
   /** Số lượng dự kiến tháng sau (M+1); null = như tháng này. */
   nextCount: number | null };
-/** percent: tỷ lệ pin người lập tự gõ; null = tính từ số máy. */
+/** percent: tỷ lệ pin (%) người lập gõ, không tự tính từ số máy; null = chưa nhập. */
 export type BatteryRow = { id: string; name: string; electric: number; battery: number; percent: number | null };
 /** Người dự huấn luyện. Người trong hồ sơ: ngày sinh lấy từ hồ sơ lúc xuất file (theo quyền người xuất), không chép vào báo cáo. */
 export type TrainingPerson = { employeeId: string | null; code: string; name: string; dob: string; contractor: string };
@@ -52,7 +52,7 @@ export type MonthlyReport = {
   month: string;
   equipment: EquipmentRow[];
   battery: BatteryRow[];
-  /** Tỷ lệ pin chung người lập tự gõ; null = tính từ bảng. */
+  /** Tỷ lệ pin chung (%) người lập gõ, không tự tính; null = chưa nhập. */
   batteryPercent: number | null;
   trainings: Training[];
   progress: ProgressItem[];
@@ -193,10 +193,45 @@ export function partsDone(report: MonthlyReport | null, profile: MonthlyProfile 
   return {
     profile: Boolean(profile && profileSaved && profile.scope.length),
     equipment: Boolean(report?.equipment.some((row) => row.count > 0 || Object.values(row.days).some((n) => n > 0))),
-    battery: Boolean(report && overallRatio(report) !== null),
-    training: Boolean(report?.trainings.some((item) => item.topic.trim())),
+    battery: Boolean(report && (report.batteryPercent !== null || report.battery.some((row) => row.percent !== null || row.electric + row.battery > 0))),
+    training: Boolean(report?.trainings.length),
     progress: Boolean(report?.progress.some((item) => item.text.trim())),
     plan: Boolean(report?.plan.some((item) => item.text.trim() || item.area.trim())),
+  };
+}
+
+const lacking = <T,>(items: readonly T[], unit: string, what: string, bad: (item: T) => boolean) => { const n = items.filter(bad).length; return n ? [`${n} ${unit} chưa có ${what}`] : []; };
+/** Chỗ còn trống trong các công việc kế hoạch. */
+export const planMissing = (items: readonly PlanItem[]) => [
+  ...lacking(items, "công việc", "tên khu vực", (item) => !item.area.trim()), ...lacking(items, "công việc", "nội dung", (item) => !item.text.trim()),
+  ...lacking(items, "công việc", "số người", (item) => !item.workers), ...lacking(items, "công việc", "ảnh", (item) => !item.photos.length),
+];
+export const iwpMissing = (iwp: MonthlyReport["iwp"]) => (iwp.needed && !iwp.photos.length ? ["IWP chưa có ảnh"] : []);
+/** Trường còn trống của từng phần đã nhập: tab hiện vàng và ghi rõ thiếu gì (chỉ nhắc, vẫn lưu và xuất được). */
+export function partsMissing(report: MonthlyReport | null, profile: MonthlyProfile | null): Record<InputPart, string[]> {
+  const trainings = report?.trainings ?? [], progress = report?.includeProgress ? report.progress : [];
+  const month = (value: string, list: string[]) => list.map((item) => `tháng ${monthNo(value)}: ${item}`);
+  return {
+    profile: profile ? [
+      ...(profile.coverTitle.trim() ? [] : ["chưa có tiêu đề bìa"]), ...(profile.clientShort.trim() ? [] : ["chưa có tên viết tắt nhà thầu chính"]),
+      ...(profile.scope.length ? [] : ["chưa có phạm vi công việc"]), ...(profile.sitePlan ? [] : ["chưa có ảnh mặt bằng"]),
+    ] : [],
+    equipment: [],
+    battery: report ? [
+      ...lacking(report.battery, "thiết bị", "tỷ lệ pin", (row) => row.electric + row.battery > 0 && row.percent === null), ...(report.batteryPercent === null ? ["chưa nhập tỷ lệ Tổng"] : []),
+    ] : [],
+    training: [
+      ...lacking(trainings, "buổi", "chủ đề", (item) => !item.topic.trim()), ...lacking(trainings, "buổi", "người hướng dẫn", (item) => !item.presenter.trim()),
+      ...lacking(trainings, "buổi", "giờ học", (item) => !item.timeFrom || !item.timeTo), ...lacking(trainings, "buổi", "nội dung", (item) => !item.agenda.trim()),
+      ...lacking(trainings, "buổi", "ảnh", (item) => !item.photos.length), ...lacking(trainings, "buổi", "người dự", (item) => !attendeeCount(item)),
+    ],
+    progress: [
+      ...lacking(progress, "khu vực", "tên", (item) => !item.area.trim()), ...lacking(progress, "khu vực", "nội dung", (item) => !item.text.trim()), ...lacking(progress, "khu vực", "ảnh", (item) => !item.photos.length),
+    ],
+    plan: report ? [
+      ...month(report.month, planMissing(report.plan)),
+      ...month(nextMonth(report.month), report.planNext.length ? planMissing(report.planNext) : ["chưa có kế hoạch"]), ...iwpMissing(report.iwp),
+    ] : [],
   };
 }
 
@@ -206,20 +241,8 @@ export const equipmentOn = (row: EquipmentRow, day: number) => row.days[String(d
 /** Số lượng ngày `day` của `month`: tháng báo cáo theo bảng ngày, tháng sau theo số dự kiến. */
 export const equipmentIn = (row: EquipmentRow, reportMonth: string, month: string, day: number) => (month === reportMonth ? equipmentOn(row, day) : row.nextCount ?? row.count);
 
-/** Tỷ lệ của một thiết bị (%): số tự gõ, không thì tính từ số máy. */
-export const rowRatio = (row: { electric: number; battery: number; percent?: number | null }) => row.percent ?? (row.electric + row.battery ? (row.battery / (row.electric + row.battery)) * 100 : null);
-/** Tỷ lệ chung tính từ bảng (%): có dòng tự gõ thì lấy trung bình các dòng, không thì tính theo số máy; null khi chưa có gì. */
-export function batteryRatio(rows: readonly { electric: number; battery: number; percent?: number | null }[]): number | null {
-  if (rows.some((row) => (row.percent ?? null) !== null)) {
-    const values = rows.map(rowRatio).filter((value): value is number => value !== null);
-    return values.reduce((sum, value) => sum + value, 0) / values.length;
-  }
-  const battery = rows.reduce((sum, row) => sum + row.battery, 0);
-  const total = rows.reduce((sum, row) => sum + row.electric + row.battery, 0);
-  return total ? (battery / total) * 100 : null;
-}
-/** Tỷ lệ chung đưa vào báo cáo: số tự gõ, không thì tính từ bảng. */
-export const overallRatio = (report: { battery: readonly BatteryRow[]; batteryPercent: number | null }) => report.batteryPercent ?? batteryRatio(report.battery);
+/** Tỷ lệ chung đưa vào báo cáo: số người lập gõ ở ô Tổng, không tự tính; null = chưa nhập. */
+export const overallRatio = (report: { batteryPercent: number | null }) => report.batteryPercent;
 export const percentText = (value: number | null) => (value === null ? "—" : `${value.toFixed(2).replace(/\.?0+$/, "")}%`);
 
 /** Kế hoạch thi công tháng M từ Manpower Chart tháng M: mỗi khu vực một mục, số người đông nhất trong tháng, các công việc thành gạch đầu dòng. */
@@ -287,7 +310,7 @@ export function reportWarnings(report: MonthlyReport, profile: MonthlyProfile): 
   const out: string[] = [];
   if (!profile.scope.length) out.push("Tổng quan dự án: chưa có phạm vi công việc");
   if (!profile.sitePlan) out.push("Tổng quan dự án: chưa có ảnh mặt bằng");
-  if (overallRatio(report) === null) out.push("Chưa nhập số máy hoặc tỷ lệ thiết bị cầm tay dùng pin");
+  if (overallRatio(report) === null) out.push("Chưa nhập tỷ lệ chung thiết bị cầm tay dùng pin");
   if (report.includeProgress && !report.progress.length) out.push(`Chưa có tiến độ tháng ${monthNo(previousMonth(report.month))}`);
   if (!report.plan.length) out.push(`Chưa có kế hoạch thi công tháng ${monthNo(report.month)}`);
   if (!report.planNext.length) out.push(`Chưa có kế hoạch thi công tháng ${monthNo(nextMonth(report.month))}`);
