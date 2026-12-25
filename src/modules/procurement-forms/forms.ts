@@ -67,11 +67,14 @@ async function open(template: ArrayBuffer | Uint8Array) {
   await workbook.xlsx.load(template instanceof Uint8Array ? template.slice().buffer : template);
   const sheet = workbook.worksheets[0];
   if (!sheet) throw new Error("FORM_TEMPLATE_BROKEN");
+  // Các ô của mẫu dùng chung một đối tượng kiểu: tách riêng, nếu không đổi canh lề một ô sẽ kéo các ô khác theo
+  sheet.eachRow({ includeEmpty: true }, (row) => row.eachCell({ includeEmpty: true }, (cell) => { cell.style = { ...cell.style }; }));
   return { workbook, sheet };
 }
 async function finish(workbook: ExcelJS.Workbook): Promise<Uint8Array> {
   workbook.creator = "Quản trị Online TNM";
   for (const sheet of workbook.worksheets) {
+    fitTexts(sheet);
     // Bỏ nền vàng đánh dấu ô nhập liệu của mẫu
     sheet.eachRow({ includeEmpty: true }, (row) => row.eachCell({ includeEmpty: true }, (cell) => {
       const fill = cell.fill;
@@ -98,6 +101,7 @@ async function finish(workbook: ExcelJS.Workbook): Promise<Uint8Array> {
 }
 function put(sheet: ExcelJS.Worksheet, address: string, value: Value) {
   sheet.getCell(address).value = value === undefined ? null : value;
+  if (typeof value === "string") filledTexts.set(sheet, (filledTexts.get(sheet) ?? new Set()).add(address));
 }
 /** Dấu X vào ô vuông của mẫu: căn giữa ngang và dọc, giữ khung / màu nền sẵn có. */
 function tick(sheet: ExcelJS.Worksheet, address: string) {
@@ -170,6 +174,147 @@ function ensureHeight(sheet: ExcelJS.Worksheet, box: { top: number; bottom: numb
   for (let row = box.top; row <= box.bottom; row += 1) total += rowPx(sheet, row);
   if (total >= neededPx) return;
   sheet.getRow(box.bottom).height = Math.ceil((rowPx(sheet, box.bottom) + neededPx - total) * 3 / 4);
+}
+
+/** Bề rộng ký tự Arial (phần nghìn cỡ chữ) từ dấu cách đến ~; chữ có dấu tính theo chữ gốc. */
+const ARIAL = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015,
+  667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333,
+  556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
+const ARIAL_EXTRA: Record<string, number> = { "đ": 556, "Đ": 722, "–": 556, "·": 333, "\u031b": 110 };
+const arialWidth = (text: string) => [...text.normalize("NFD")].reduce((sum, char) =>
+  sum + (/[\u0300-\u031a\u031c-\u036f]/.test(char) ? 0 : ARIAL_EXTRA[char] ?? ARIAL[char.charCodeAt(0) - 32] ?? 800), 0) / 1000;
+/** Bề rộng dòng tính theo cỡ chữ (em), trừ hao 3% vì mỗi máy vẽ chữ hơi khác nhau. */
+const lineLimit = (sizePt: number, widthPx: number) => widthPx * 0.97 / (sizePt * 4 / 3);
+/** Số dòng khi chữ Arial tự xuống dòng theo từ (từ dài hơn cả dòng thì bị ngắt). */
+function arialLines(text: string, sizePt: number, widthPx: number): number {
+  const limit = lineLimit(sizePt, widthPx);
+  const space = arialWidth(" ");
+  return text.split("\n").reduce((total, paragraph) => {
+    let lines = 1, used = 0;
+    for (const word of paragraph.split(" ")) {
+      const width = arialWidth(word);
+      if (used > 0 && used + space + width > limit) { lines += 1; used = 0; }
+      used += (used > 0 ? space : 0) + width;
+      while (used > limit) { lines += 1; used -= limit; }
+    }
+    return total + lines;
+  }, 0);
+}
+/** Ngắt dòng từ cuối lên: các dòng dưới đầy, phần ngắn ở dòng trên cùng. Từ 3 dòng trở lên thì hai dòng đầu chia đều, tránh một chữ lẻ. */
+function linesFromEnd(text: string, sizePt: number, widthPx: number): string[] {
+  const limit = lineLimit(sizePt, widthPx);
+  return text.split("\n").flatMap((paragraph) => {
+    const lines: string[] = [];
+    for (const word of paragraph.trim().split(/\s+/).reverse()) {
+      const joined = lines.length ? `${word} ${lines[0]}` : word;
+      if (lines.length && arialWidth(joined) <= limit) lines[0] = joined; else lines.unshift(word);
+    }
+    if (lines.length >= 3 && arialWidth(lines[0]!) < limit * 0.4) {
+      const words = `${lines[0]} ${lines[1]}`.split(" ");
+      let top = words.shift()!;
+      while (words.length > 1 && arialWidth(top) < arialWidth(words.join(" "))) top += ` ${words.shift()}`;
+      if (arialWidth(top) <= limit) lines.splice(0, 2, top, words.join(" "));
+    }
+    return lines;
+  });
+}
+/** Các ô chữ đã điền (qua put) của từng sheet: trước khi lưu, fitTexts nới để không ô nào bị che chữ. */
+const filledTexts = new WeakMap<ExcelJS.Worksheet, Set<string>>();
+const defaultHeight = (sheet: ExcelJS.Worksheet) => sheet.properties.defaultRowHeight || 15;
+const fontOf = (cell: ExcelJS.Cell) => ({ size: cell.font?.size ?? 10, wide: (cell.font?.bold ? 1.06 : 1) * (cell.font?.name === "Times New Roman" ? 0.93 : 1) });
+/** Khung in của sheet: cột cuối và hàng cuối của vùng in. */
+function printEnd(sheet: ExcelJS.Worksheet): { col: number; row: number } {
+  const match = /:\$?([A-Z]+)\$?(\d+)$/.exec(sheet.pageSetup.printArea ?? "");
+  return match ? { col: sheet.getColumn(match[1]!).number, row: Number(match[2]) } : { col: sheet.columnCount, row: sheet.rowCount };
+}
+/** Chỗ chữ được phép chiếm: khung gộp; ô không gộp thì tràn phải tới sát ô có chữ, ô gộp khác hoặc đường kẻ dọc. */
+function textBox(sheet: ExcelJS.Worksheet, address: string) {
+  const cell = sheet.getCell(address);
+  const area = { ...boxOf(sheet, address) };
+  if (cell.isMerged || cell.alignment?.wrapText) return area;
+  const last = printEnd(sheet).col;
+  while (area.right < last) {
+    const next = sheet.getCell(area.top, area.right + 1);
+    if (next.isMerged || (next.value !== null && next.value !== "") || next.border?.left || sheet.getCell(area.top, area.right).border?.right) break;
+    area.right += 1;
+  }
+  return area;
+}
+/** Bề rộng chữ trong khung (điểm ảnh). Độ rộng cột tính theo chữ số Arial 10 = 7,39 điểm ảnh, đo từ gạch chân trên PDF của 4 mẫu. */
+const boxWidth = (sheet: ExcelJS.Worksheet, area: { left: number; right: number }) => {
+  let width = -5;
+  for (let col = area.left; col <= area.right; col += 1) width += (sheet.getColumn(col).width ?? 9) * 7.39;
+  return width;
+};
+/**
+ * Chữ dài hơn khung thì tự xuống dòng và nới hàng. Ô điền trên gạch chân: chữ nở lên trên, căn phải, dòng cuối luôn đầy và nằm
+ * trên gạch, ngang với tiêu đề của ô. Ô trong bảng (có viền hai bên), khung nhiều hàng và ô không gạch chân giữ kiểu của mẫu.
+ */
+function fitTexts(sheet: ExcelJS.Worksheet) {
+  for (const address of filledTexts.get(sheet) ?? []) {
+    const cell = sheet.getCell(address);
+    if (typeof cell.value !== "string" || !cell.value.trim()) continue;
+    const area = textBox(sheet, address);
+    const { size, wide } = fontOf(cell);
+    const lines = arialLines(cell.value, size * wide, boxWidth(sheet, area));
+    if (lines === 1) continue;
+    const table = Boolean(cell.border?.left && sheet.getCell(area.top, area.right).border?.right);
+    if (!cell.isMerged && area.right > area.left) {
+      // Gộp ô làm mất gạch chân của các ô bên phải: giữ lại
+      const borders = Array.from({ length: area.right - area.left + 1 }, (_, index) => ({ ...sheet.getCell(area.top, area.left + index).border }));
+      sheet.mergeCells(area.top, area.left, area.bottom, area.right);
+      borders.forEach((border, index) => { const part = sheet.getCell(area.top, area.left + index); part.style = { ...part.style, border }; });
+    }
+    const multiRow = area.bottom > area.top;
+    const field = !table && !multiRow;
+    // Ô số báo giá của P-COST-01 / P-COST-03 không có gạch chân nhưng nằm cùng hàng ô có gạch
+    const fromEnd = field && (Boolean(cell.border?.bottom) || (sheet.name === "P-COST-01" && address === "E19") || (sheet.name === "P-COST-03" && address === "D13"));
+    let count = lines;
+    if (fromEnd) {
+      const parts = linesFromEnd(cell.value, size * wide, boxWidth(sheet, area));
+      count = parts.reduce((sum, part) => sum + arialLines(part, size * wide, boxWidth(sheet, area)), 0);
+      cell.value = parts.join("\n");
+    }
+    cell.alignment = { ...cell.alignment, wrapText: true, shrinkToFit: false, ...(field ? { vertical: "bottom" as const } : {}), ...(fromEnd ? { horizontal: "right" as const } : {}) };
+    if (field) {
+      sheet.getRow(area.top).eachCell({ includeEmpty: false }, (other) => {
+        if (other.style.alignment?.vertical && other.style.alignment.vertical !== "bottom") other.alignment = { ...other.alignment, vertical: "bottom" };
+      });
+    }
+    growRows(sheet, area.top, area.bottom, count * size * 1.3 + 3);
+  }
+}
+/** Nới đều các hàng của khung cho đủ chiều cao (điểm); Excel giới hạn 409 điểm mỗi hàng. */
+function growRows(sheet: ExcelJS.Worksheet, top: number, bottom: number, needed: number) {
+  let current = 0;
+  for (let row = top; row <= bottom; row += 1) current += sheet.getRow(row).height ?? defaultHeight(sheet);
+  if (current >= needed) return;
+  const extra = (needed - current) / (bottom - top + 1);
+  for (let row = top; row <= bottom; row += 1) sheet.getRow(row).height = Math.min(409, (sheet.getRow(row).height ?? defaultHeight(sheet)) + extra);
+}
+/** Mẫu in theo tỷ lệ cố định: hàng đã nới làm phiếu cao hơn một trang A4 thì giảm tỷ lệ cho vừa. */
+function fitScale(sheet: ExcelJS.Worksheet) {
+  if (sheet.pageSetup.fitToPage) return;
+  const { row: last } = printEnd(sheet);
+  let total = 0;
+  for (let row = 1; row <= last; row += 1) total += sheet.getRow(row).height ?? defaultHeight(sheet);
+  const { top = 0.75, bottom = 0.75 } = sheet.pageSetup.margins ?? {};
+  const fit = Math.floor((841.9 - (top + bottom) * 72) / total * 100);
+  if (fit < (sheet.pageSetup.scale ?? 100)) sheet.pageSetup.scale = Math.max(10, fit);
+}
+/**
+ * Đoạn văn trên nhiều dòng kẻ của mẫu: ngắt từ cuối lên nên dòng trên cùng ngắn, các dòng dưới đầy, căn phải như các ô khác.
+ * Dài hơn số dòng kẻ thì phần còn lại dồn vào dòng kẻ cuối (fitTexts nới hàng đó).
+ */
+function putLines(sheet: ExcelJS.Worksheet, addresses: readonly string[], text: string) {
+  const first = sheet.getCell(addresses[0]!);
+  const { size, wide } = fontOf(first);
+  const lines = linesFromEnd(text.replace(/\s+/g, " ").trim(), size * wide, Math.min(...addresses.map((address) => boxWidth(sheet, textBox(sheet, address)))));
+  addresses.forEach((address, index) => {
+    const part = index === addresses.length - 1 ? lines.slice(index).join(" ") : lines[index];
+    put(sheet, address, part || null);
+    if (lines.length > 1 && part) sheet.getCell(address).alignment = { ...sheet.getCell(address).alignment, horizontal: "right" };
+  });
 }
 
 /**
@@ -263,9 +408,9 @@ export async function fillBudgetSheet(template: ArrayBuffer | Uint8Array, input:
     const [nett, budget, supplier, contingency] = place.right ? [13, 14, 15, 17] : [4, 5, 6, 8];
     ws.getCell(place.row, nett).value = line.nett || null;
     ws.getCell(place.row, budget).value = line.budget || null;
-    ws.getCell(place.row, supplier).value = quoteAmount(line.supplier) ?? (line.supplier || null);
+    put(ws, ws.getCell(place.row, supplier).address, quoteAmount(line.supplier) ?? (line.supplier || null));
     if (quoteAmount(line.supplier) !== null) ws.getCell(place.row, supplier).numFmt = "#,##0";
-    ws.getCell(place.row, contingency).value = line.contingency || (place.right && line.remark ? line.remark : null);
+    put(ws, ws.getCell(place.row, contingency).address, line.contingency || (place.right && line.remark ? line.remark : null));
   }
   put(ws, "B6", `${box(sheet.confirmation === "confirmed")} XÁC NHẬN   /   ${box(sheet.confirmation === "tentative")} XN TẠM`);
   put(ws, "D8", project.code);
@@ -286,7 +431,17 @@ export async function fillBudgetSheet(template: ArrayBuffer | Uint8Array, input:
     put(ws, cell, `Ngày: ${step?.result === "signed" ? dmy(vnDay(step.actedAt)) : ""}`);
   }
   const totals = sheetTotals(sheet);
-  if (extra.length || sheet.note) put(ws, "B63", [sheet.note, extra.length ? `Mã khác: ${extra.join("; ")}` : ""].filter(Boolean).join(" · "));
+  // Ghi chú và tổng nằm dưới bảng: gộp ngang phiếu và đưa vào vùng in
+  merge(ws, "B63:Q63");
+  merge(ws, "B64:Q64");
+  if (extra.length || sheet.note) {
+    put(ws, "B63", [sheet.note, extra.length ? `Mã khác: ${extra.join("; ")}` : ""].filter(Boolean).join(" · "));
+    ws.getCell("B63").font = { name: "Arial", size: 14 };
+    ws.getRow(63).height = 22;
+  }
+  ws.getCell("B63").alignment = { horizontal: "center", vertical: "middle" };
+  ws.getCell("B64").alignment = { horizontal: "right", vertical: "middle" };
+  ws.pageSetup.printArea = "A1:S64";
   ws.getCell("B64").value = `Xuất từ Quản trị Online TNM. Tổng ngân sách ${totals.total.toLocaleString("vi-VN")} đ, lợi nhuận B ${totals.profitB.toLocaleString("vi-VN")} đ.`;
   ws.getCell("B64").font = { italic: true, size: 8, color: { argb: "FF64748B" } };
   return finish(workbook);
@@ -318,7 +473,16 @@ export function paymentTermsText(order: Pick<PurchaseOrder, "advanceRequired" | 
   const text = parts.join("; ");
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
-const itemsSummary = (order: PurchaseOrder) => order.items.map((item) => `${item.name}${item.spec ? ` (${item.spec})` : ""}: ${item.quantity.toLocaleString("vi-VN")} ${item.unit}`).join("; ").slice(0, 400);
+/** Danh mục hàng trong một ô; quá 3000 ký tự thì ghi rõ còn bao nhiêu mặt hàng, không cắt ngang. */
+const itemsSummary = (order: PurchaseOrder) => {
+  let text = "";
+  for (const [index, item] of order.items.entries()) {
+    const part = `${item.name}${item.spec ? ` (${item.spec})` : ""}: ${item.quantity.toLocaleString("vi-VN")} ${item.unit}`;
+    if (index > 0 && text.length + part.length > 3000) return `${text}; và ${order.items.length - index} mặt hàng khác`;
+    text += `${index ? "; " : ""}${part}`;
+  }
+  return text;
+};
 
 function addItemsSheet(workbook: ExcelJS.Workbook, order: PurchaseOrder, title: string) {
   const ws = workbook.addWorksheet("Chi tiết hàng", { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
@@ -350,6 +514,8 @@ function addItemsSheet(workbook: ExcelJS.Workbook, order: PurchaseOrder, title: 
 function fillOrderHeader(ws: ExcelJS.Worksheet, input: OrderFormInput, issueIso: string | null, poNo: string) {
   const { order, project } = input;
   put(ws, "C10", order.supplier || null);
+  // Mẫu lấy lại tên NCC bằng công thức =C10 (Kính gửi, ô ký Bên Bán): ghi chữ trực tiếp để tên dài cũng tự xuống dòng
+  for (const address of ["D20", "B62"]) if ((ws.getCell(address).value as ExcelJS.CellFormulaValue | null)?.formula === "C10") put(ws, address, order.supplier || null);
   putDate(ws, "S10", issueIso);
   put(ws, "S12", poNo);
   put(ws, "S14", project.code);
@@ -386,9 +552,7 @@ export async function fillPurchaseDraft(template: ArrayBuffer | Uint8Array, inpu
   signBox(ws, input.steps, columns.map(([role, col]) => [role, `${col}5`, `${col}8`] as [ApprovalRole, string, string]));
   putDate(ws, "J37", order.expectedDelivery ?? order.neededBy);
   put(ws, "J39", deliveryText(order.deliveryAddress) || null);
-  const terms = splitLines([paymentTermsText(order), order.note].filter(Boolean).join(" · "), 80, 2);
-  put(ws, "J41", terms[0] ?? null);
-  put(ws, "J42", terms[1] ?? null);
+  putLines(ws, ["J41", "J42"], [paymentTermsText(order), order.note].filter(Boolean).join(" · "));
   tick(ws, "I44");
   put(ws, "J54", input.budgetNumber || null);
   put(ws, "J55", order.budgetA ?? null);
@@ -404,7 +568,7 @@ export async function fillPurchaseOrder(template: ArrayBuffer | Uint8Array, inpu
   const { order } = input;
   fillOrderHeader(ws, input, vnDay(order.poIssuedAt ?? order.approvedAt ?? order.createdAt), order.poNo || order.code);
   // Địa chỉ, điện thoại, email NCC (ô vàng của mẫu)
-  // Địa chỉ NCC: ô rộng như ô NCC (C:K), dài thì xuống dòng trong ô và nới hàng; gạch chân vẫn nằm ngay dưới địa chỉ
+  // Địa chỉ NCC: ô rộng như ô NCC (C:K), dài thì fitTexts cho xuống dòng
   const addressFont = ws.getCell("F12").font;
   const addressBorder = ws.getCell("F12").border;
   ws.unMergeCells("F12:K12");
@@ -416,37 +580,18 @@ export async function fillPurchaseOrder(template: ArrayBuffer | Uint8Array, inpu
   }
   ws.mergeCells("C12:K12");
   put(ws, "C12", order.supplierAddress || null);
-  ws.getCell("C12").alignment = { horizontal: "left", vertical: "bottom", wrapText: true };
-  const addressLines = Math.ceil((order.supplierAddress ?? "").trim().length / 32);
-  if (addressLines > 1) {
-    ws.getRow(12).height = 14.4 * addressLines;
-    // Nhãn "Địa Chỉ" ngang dòng đầu của địa chỉ; "PO Số:" ngang số PO (trên gạch chân ở đáy hàng).
-    // Các ô của mẫu dùng chung một kiểu: tách kiểu riêng từng ô trước khi đổi để không kéo ô khác theo.
-    const align = (address: string, vertical: "top" | "bottom") => {
-      const cell = ws.getCell(address);
-      cell.style = { ...cell.style, alignment: { ...cell.style.alignment, vertical } };
-    };
-    align("A12", "top");
-    align("N12", "bottom");
-    align("S12", "bottom");
-  }
+  ws.getCell("C12").alignment = { horizontal: "left", vertical: "bottom" };
   put(ws, "F14", order.supplierPhone || null);
   put(ws, "F16", order.supplierEmail || null);
   putDate(ws, "J39", order.expectedDelivery ?? order.neededBy);
   put(ws, "J41", deliveryText(order.deliveryAddress) || null);
-  const termLines = splitLines([paymentTermsText(order), order.note].filter(Boolean).join(" · "), 68, 2);
-  put(ws, "J43", termLines[0] ?? null);
-  put(ws, "J44", termLines[1] ?? null);
-  // Điều khoản dài: cho dòng cuối xuống hàng trong ô và nới hàng, không để bị cắt ở mép phải
-  const rest = termLines[1]?.length ?? 0;
-  if (rest > 68) {
-    ws.getCell("J44").alignment = { horizontal: "left", vertical: "top", wrapText: true };
-    ws.getRow(44).height = 13.2 * Math.ceil(rest / 66);
-  }
+  putLines(ws, ["J43", "J44"], [paymentTermsText(order), order.note].filter(Boolean).join(" · "));
   tick(ws, "I46");
   for (const address of ["P56", "P58"]) tick(ws, address);
   // Tỷ lệ in cố định: để "vừa 1 trang" thì máy chuyển PDF (ComPDF) thu PO còn khoảng 1/3 khổ, dồn góc trên trái
   Object.assign(ws.pageSetup, { fitToPage: false, scale: 77, horizontalCentered: true });
+  fitTexts(ws);
+  fitScale(ws);
   return finish(workbook);
 }
 
@@ -543,7 +688,7 @@ export async function fillExplanatory(template: ArrayBuffer | Uint8Array, input:
   for (const col of ["B", "F", "J", "N", "R"]) put(ws, `${col}38`, { formula: `SUM(${col}24:${col}37)` });
   merge(ws, "A42:U46");
   const text = ws.getCell("A42");
-  text.value = report.explanation;
+  put(ws, "A42", report.explanation);
   text.alignment = { wrapText: true, vertical: "top" };
   const attachments: [keyof ExplanatoryReport["attachments"], number][] = [["customerRequest", 49], ["overQuote", 51], ["incident", 53], ["drawing", 55]];
   for (const [key, row] of attachments) { put(ws, `I${row}`, report.attachments[key] ? "X" : null); put(ws, `K${row}`, report.attachments[key] ? null : "X"); }
@@ -556,42 +701,13 @@ export async function fillExplanatory(template: ArrayBuffer | Uint8Array, input:
     cell.style = { font: { size: 8 }, numFmt: "dd/mm/yyyy", alignment: { horizontal: "center", vertical: "middle", shrinkToFit: true }, border: { top: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" }, bottom: { style: "thin" } } };
   }
   signBox(ws, input.steps, boxes.map(([role, col]) => [role, `${col}7`, `${col}10`] as [ApprovalRole, string, string]));
+  fitTexts(ws);
+  fitScale(ws);
   return finish(workbook);
 }
 
 /* ───────────────────────── P-COST-01 Xác nhận dự án ───────────────────────── */
 export type ContractFormInput = { contract: ProjectContract; project: ProjectInfo; steps: readonly SignStep[] };
-
-/** Chia đoạn văn thành các dòng ngắn cho các ô một dòng của mẫu. */
-function splitLines(text: string, width: number, count: number): string[] {
-  const words = text.replace(/\s+/g, " ").trim().split(" ");
-  const out: string[] = [""];
-  for (const word of words) {
-    const last = out[out.length - 1]!;
-    if ((last + " " + word).trim().length > width && out.length < count) out.push(word);
-    else out[out.length - 1] = `${last} ${word}`.trim();
-  }
-  return out;
-}
-
-/** Bề rộng gần đúng của chữ Arial, tính theo cỡ chữ (1 = một em). */
-const arialWidth = (text: string) => [...text.normalize("NFC")].reduce((sum, char) =>
-  sum + (/[\silj.,;:'|!()/tfrI-]/.test(char) ? 0.33 : /[mwMW@%]/.test(char) ? 0.9 : char !== char.toLowerCase() ? 0.72 : 0.56), 0);
-/** Số dòng khi chữ Arial tự xuống dòng theo từ (từ dài hơn cả dòng thì bị ngắt), trừ hao 4% bề rộng. */
-function arialLines(text: string, sizePt: number, widthPx: number): number {
-  const limit = widthPx * 0.96 / (sizePt * 4 / 3);
-  const space = arialWidth(" ");
-  return text.split("\n").reduce((total, paragraph) => {
-    let lines = 1, used = 0;
-    for (const word of paragraph.split(" ")) {
-      const width = arialWidth(word);
-      if (used > 0 && used + space + width > limit) { lines += 1; used = 0; }
-      used += (used > 0 ? space : 0) + width;
-      while (used > limit) { lines += 1; used -= limit; }
-    }
-    return total + lines;
-  }, 0);
-}
 
 /**
  * Lưu ý (E50): vừa một dòng thì giữ nguyên các dòng kẻ của mẫu; dài hơn (hoặc có xuống dòng) thì gộp E50:W53 thành một khung
@@ -601,8 +717,7 @@ function fillContractNote(ws: ExcelJS.Worksheet, note: string) {
   const text = note.replace(/\r\n?/g, "\n").trim();
   if (!text) return;
   const top = 50, bottom = 53, size = 10;
-  let width = 0;
-  for (let col = ws.getColumn("E").number; col <= ws.getColumn("W").number; col += 1) width += colPx(ws, col);
+  const width = boxWidth(ws, { left: ws.getColumn("E").number, right: ws.getColumn("W").number });
   const lines = arialLines(text, size, width);
   merge(ws, lines === 1 ? "E50:W50" : "E50:W53");
   const cell = ws.getCell("E50");
@@ -619,12 +734,7 @@ function fillContractNote(ws: ExcelJS.Worksheet, note: string) {
   }
   // Phiếu cao hết trang thì đường kẻ đáy không đè lên chân trang
   ws.pageSetup.margins = { ...ws.pageSetup.margins!, bottom: 0.4 };
-  // Chia đều phần cao thêm cho 4 hàng (Excel giới hạn 409 điểm mỗi hàng)
-  const needed = lines * size * 1.3 + 6;
-  let current = 0;
-  for (let row = top; row <= bottom; row += 1) current += ws.getRow(row).height ?? 15;
-  const extra = Math.max(0, needed - current) / (bottom - top + 1);
-  for (let row = top; row <= bottom; row += 1) ws.getRow(row).height = Math.min(409, (ws.getRow(row).height ?? 15) + extra);
+  growRows(ws, top, bottom, lines * size * 1.3 + 6);
 }
 
 export async function fillContract(template: ArrayBuffer | Uint8Array, input: ContractFormInput): Promise<Uint8Array> {
@@ -637,9 +747,7 @@ export async function fillContract(template: ArrayBuffer | Uint8Array, input: Co
   putDate(ws, "F12", contract.issuedOn);
   put(ws, "E14", project.code);
   put(ws, "K14", project.name);
-  const description = splitLines(contract.description, 110, 2);
-  put(ws, "F16", description[0] ?? "");
-  put(ws, "F17", description[1] ?? null);
+  putLines(ws, ["F16", "F17"], contract.description);
   put(ws, "E19", contract.quoteNo || null);
   putDate(ws, "Q19", contract.quoteDate);
   put(ws, "I21", contract.quoteValue);
@@ -649,8 +757,7 @@ export async function fillContract(template: ArrayBuffer | Uint8Array, input: Co
   put(ws, "G29", contract.customerDocNo || null);
   ws.getCell("G29").alignment = { wrapText: false, vertical: "bottom" };
   putDate(ws, "P29", contract.customerDocDate);
-  const terms = splitLines(contract.paymentTerms, 95, 3);
-  ["G31", "G32", "G33"].forEach((address, index) => put(ws, address, terms[index] ?? null));
+  putLines(ws, ["G31", "G32", "G33"], contract.paymentTerms);
   put(ws, "E35", contract.customerName || null);
   put(ws, "Q35", contract.ownerName || null);
   putDate(ws, "G37", contract.startOn);
@@ -932,7 +1039,7 @@ export async function parseBudgetWorkbook(bytes: ArrayBuffer | Uint8Array, catal
     });
     const result: ImportedBudget = {
       lines: [...lines.values()].sort((a, b) => a.code.localeCompare(b.code)),
-      quoteNo: textOf(ws.getCell("D13").value).trim().slice(0, 200),
+      quoteNo: textOf(ws.getCell("D13").value).replace(/\s+/g, " ").trim().slice(0, 200),
       exchangeRate: amount(ws.getCell("G13").value) || 26_500,
       offerPrice: amount(ws.getCell("D14").value),
       contractValue: amount(ws.getCell("L10").value),

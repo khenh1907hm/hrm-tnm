@@ -99,7 +99,7 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
   it("P-CC-08: địa chỉ, điện thoại, email NCC vào ô vàng; người liên hệ vào ô Tới", async () => {
     const withSupplier = { ...order, supplierContact: "Phòng kinh doanh", supplierAddress: "205/5 Thích Quảng Đức, Phường Đức Nhuận, Hồ Chí Minh", supplierPhone: "0938 473 168", supplierEmail: "kinhdoanh@namlong.vn" };
     const book = await reopen(await fillPurchaseOrder(template("P-CC-08"), { order: withSupplier, project, steps: [], budgetNumber: "" }));
-    expect([cell(book, "C12"), cell(book, "F14"), cell(book, "F16"), cell(book, "C18")]).toEqual(["205/5 Thích Quảng Đức, Phường Đức Nhuận, Hồ Chí Minh", "0938 473 168", "kinhdoanh@namlong.vn", "Phòng kinh doanh"]);
+    expect([cell(book, "C12"), cell(book, "F14"), cell(book, "F16"), cell(book, "C18")]).toEqual(["205/5 Thích Quảng Đức,\nPhường Đức Nhuận, Hồ Chí Minh", "0938 473 168", "kinhdoanh@namlong.vn", "Phòng kinh doanh"]);
   });
 
   it("P-CC-08: địa chỉ NCC dài xuống dòng trong ô, nới hàng; số tiền bằng chữ cùng hàng nhãn Giá Trị Đơn Hàng", async () => {
@@ -109,7 +109,8 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
     const book = await reopen(bytes);
     const ws = book.worksheets[0]!;
     expect(ws.getCell("C12").alignment).toMatchObject({ wrapText: true });
-    expect(cell(book, "C12")).toBe(withSupplier.supplierAddress);
+    // Ngắt từ cuối lên: dòng cuối đầy, đủ chữ
+    expect(String(cell(book, "C12")).replace("\n", " ")).toBe(withSupplier.supplierAddress);
     expect(ws.getRow(12).height).toBeGreaterThan(20);
     expect(cell(book, "H33")).toBe(vndInWords(order.totalEstimate));
     expect(cell(book, "B35")).toBeNull();
@@ -168,6 +169,49 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
     expect([cell(book, "A6"), cell(book, "H8"), cell(book, "B13"), cell(book, "G13"), cell(book, "I13")]).toEqual(["PHIẾU YÊU CẦU VẬT TƯ", "12/11/2026", "Cáp CVV 4x2.5", 500, "Mã 177"]);
     expect(book.worksheets.map((sheet) => sheet.name)).toEqual(["P-COST-08", "Bảng so sánh"]);
     expect([cell(book, "F6", 1), cell(book, "F8", 1)]).toEqual([10_000_000, 19_000_000]);
+  });
+});
+
+describe("chữ dài trong ô có gạch chân", () => {
+  const contract = (patch: Partial<ProjectContract>): ProjectContract => ({
+    id: "c1", projectId: "p1", revision: 1, status: "draft", confirmation: "confirmed", issuedOn: "2026-12-14", description: "Demo", quoteNo: "", quoteDate: null, quoteValue: 0, confirmedValue: 1, customerDocNo: "", customerDocDate: null,
+    paymentTerms: "", customerName: "A", ownerName: "", startOn: null, endOn: null, attachments: noContractAttachments(), note: "", createdAt: "2026-12-14T01:00:00Z", submittedAt: null, approvedAt: null, ...patch,
+  });
+  const fill = async (patch: Partial<ProjectContract>) => (await reopen(await fillContract(template("P-COST-01"), { contract: contract(patch), project, steps: [] }))).worksheets[0]!;
+
+  it("tên khách dài: xuống dòng, căn phải, phần ngắn ở trên, dòng cuối đầy và nằm trên gạch", async () => {
+    const sheet = await fill({ customerName: "TAIKISHA VIETNAM ENGINEERING INC." });
+    expect(sheet.getCell("E35").value).toBe("TAIKISHA\nVIETNAM ENGINEERING INC.");
+    expect(sheet.getCell("E35").alignment).toMatchObject({ wrapText: true, vertical: "bottom", horizontal: "right" });
+    expect(sheet.getCell("E35").border?.bottom?.style).toBe("thin");
+    expect(sheet.getRow(35).height).toBeGreaterThan(26);
+    // Tiêu đề cùng hàng nằm đáy, ngang dòng cuối
+    expect(sheet.getCell("B35").alignment?.vertical ?? "bottom").toBe("bottom");
+  });
+
+  it("tên ngắn: giữ nguyên một dòng và chiều cao của mẫu", async () => {
+    const sheet = await fill({ customerName: "Khách A" });
+    expect(sheet.getCell("E35").value).toBe("Khách A");
+    expect(sheet.getRow(35).height).toBeCloseTo(16.05, 1);
+    expect(sheet.getCell("E35").alignment?.horizontal).toBe("left");
+  });
+
+  it("điều khoản dài: đủ chữ trên ba dòng kẻ, dòng kẻ cuối nở thêm; nhập lại không mất chữ", async () => {
+    const paymentTerms = Array(5).fill("Tạm ứng 15%, thanh toán theo tiến độ tháng đến 95% sau 45 ngày ký nghiệm thu khối lượng.").join(" ");
+    const bytes = await fillContract(template("P-COST-01"), { contract: contract({ paymentTerms }), project, steps: [] });
+    const sheet = (await reopen(bytes)).worksheets[0]!;
+    expect(sheet.getRow(33).height).toBeGreaterThan(30);
+    const { parseContractWorkbook } = await import("./forms");
+    expect((await parseContractWorkbook(bytes)).fields.paymentTerms).toBe(paymentTerms);
+  });
+
+  it("PO: danh mục hàng dài ghi đủ, tỷ lệ in giảm để vẫn vừa một trang", async () => {
+    const items = Array.from({ length: 12 }, (_, index) => ({ ...order.items[0]!, id: `i${index}`, name: `Tủ điện phân phối DB-${index + 1} có đồng hồ đo đa năng` }));
+    const sheet = (await reopen(await fillPurchaseOrder(template("P-CC-08"), { order: { ...order, items }, project, steps: [], budgetNumber: "" }))).worksheets[0]!;
+    expect(String(sheet.getCell("B24").value)).toContain("DB-12");
+    expect(sheet.pageSetup.scale).toBeLessThan(77);
+    // Tên NCC ở "Kính gửi" và ô ký ghi chữ trực tiếp, không còn công thức
+    expect([sheet.getCell("D20").value, sheet.getCell("B62").value]).toEqual([order.supplier, order.supplier]);
   });
 });
 
