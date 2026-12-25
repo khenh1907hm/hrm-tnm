@@ -125,7 +125,7 @@ export function CoverImportModal(props: {
           {!cover && (
             <>
               <p className="muted">Chọn hoặc kéo thả file Excel gồm 3 sheet: báo giá TNM gửi khách (cover), BoQ chi tiết và Budget Sheet (P-COST-03). Hệ thống đọc, cho bạn xem phần nào đã điền được và phần nào phải nhập tay, rồi mới tạo dự án, Confirm Contract nháp (tự đính kèm chính file này) và ngân sách nháp. Chưa lưu gì khi chưa bấm Tạo.</p>
-              <label className="button primary"><FileUp className="ico" size={16} aria-hidden="true" /> {busy ? "Đang đọc…" : "Chọn file .xlsx"}
+              <label className="drop-box"><FileUp size={30} aria-hidden="true" /><b>{busy ? "Đang đọc…" : "Kéo thả file Excel vào đây"}</b><small>hoặc bấm để chọn file .xlsx từ máy</small>
                 <input type="file" accept=".xlsx" hidden disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void read(file); }} />
               </label>
             </>

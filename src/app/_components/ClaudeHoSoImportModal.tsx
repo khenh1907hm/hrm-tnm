@@ -97,8 +97,8 @@ export function ClaudeHoSoImportModal(props: { setNotice: SetNotice; onClose: ()
         <header><h2 id="hoso-title">Nhập hồ sơ từ Claude</h2><button type="button" className="close" onClick={close} disabled={working} aria-label="Đóng">×</button></header>
         <div className="import-body">
           <div className="import-pick">
-            <label className="button primary">
-              <FileUp className="ico" size={16} aria-hidden="true" /> {items.length ? "Thêm file" : "Chọn file hồ sơ (.json)"}
+            <label className={items.length ? "button" : "drop-box"}>
+              {items.length ? <><FileUp className="ico" size={16} aria-hidden="true" /> Chọn hoặc kéo thêm file vào</> : <><FileUp size={30} aria-hidden="true" /><b>Kéo thả file hồ sơ (.json) vào đây</b><small>hoặc bấm để chọn file từ máy</small></>}
               <input type="file" accept=".json,application/json" multiple hidden disabled={working} onChange={(event) => { void pickFiles(event.target.files); event.target.value = ""; }} />
             </label>
             <span className="muted">Có thể chọn nhiều file cùng lúc.</span>

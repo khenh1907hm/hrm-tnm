@@ -4,3 +4,12 @@
 .file-drop-hint { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1100; width: max-content; max-width: min(640px, calc(100vw - 32px)); padding: 10px 18px; border-radius: 24px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; text-align: center; box-shadow: var(--shadow-pop); pointer-events: none; overflow-wrap: anywhere; }
 .file-drop-hint.is-over { background: var(--brand); }
 .file-drop-hint.is-warn { background: var(--bad); border-radius: var(--radius-card); }
+/* Nút chọn file nào cũng có viền đứt để biết là kéo thả được */
+label.button:has(> input[type="file"]) { border-style: dashed; border-color: var(--brand); }
+label.button.primary:has(> input[type="file"]) { border-color: #fff; }
+/* Khung kéo thả lớn hiện sẵn trong các hộp thoại nhập file */
+.drop-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 150px; padding: 24px 16px; border: 2px dashed var(--brand); border-radius: var(--radius-card); background: var(--brand-soft); color: var(--brand-hover); text-align: center; cursor: pointer; }
+.drop-box:hover { background: var(--info-bg); }
+.drop-box b { font-size: 16px; }
+.drop-box small { color: var(--muted); font-size: 13px; }
+.drop-box:has(> input:disabled) { opacity: .6; cursor: progress; }

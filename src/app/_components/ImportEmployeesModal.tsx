@@ -107,8 +107,8 @@ export function ImportEmployeesModal(props: { app: App; actor: Actor; setNotice:
         <div className="import-body">
           {(stage.kind === "pick" || stage.kind === "preview" || stage.kind === "checking") && (
             <div className="import-pick">
-              <label className="button primary">
-                <FileSpreadsheet className="ico" size={16} aria-hidden="true" /> {fileName ? "Chọn file khác" : "Chọn file .xlsx"}
+              <label className={fileName ? "button" : "drop-box"}>
+                {fileName ? <><FileSpreadsheet className="ico" size={16} aria-hidden="true" /> Chọn hoặc kéo file khác vào</> : <><FileSpreadsheet size={30} aria-hidden="true" /><b>Kéo thả file Excel vào đây</b><small>hoặc bấm để chọn file .xlsx từ máy</small></>}
                 <input type="file" accept=".xlsx" hidden disabled={busy} onChange={(event) => { void pickFile(event.target.files?.[0]); event.target.value = ""; }} />
               </label>
               {fileName && <span className="muted">{fileName}</span>}

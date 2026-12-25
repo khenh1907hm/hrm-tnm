@@ -72,7 +72,7 @@ export function AttachmentsField(props: {
             </ul>
             {props.editable && !legacy && (
               <label className="button po-file-add">
-                <Upload size={14} aria-hidden="true" /> {busy === kind ? "Đang tải…" : "Chọn tệp"}
+                <Upload size={14} aria-hidden="true" /> {busy === kind ? "Đang tải…" : "Chọn hoặc kéo tệp vào"}
                 <input type="file" multiple hidden disabled={busy !== null} accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.xlsx,.xls,.doc,.docx,.dwg,.dxf,.zip,.msg,.eml,image/*" onChange={(event) => { void add(kind, event.target.files); event.target.value = ""; }} />
               </label>
             )}

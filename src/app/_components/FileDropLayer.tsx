@@ -15,8 +15,10 @@ const MARK = "data-file-drop";
 
 /** Tên nút chọn file của ô (để người dùng biết file sẽ vào đâu); không rõ thì trống. */
 function nameOf(input: HTMLInputElement): string {
+  // Khung kéo thả lớn đã tự ghi lời mời thả file
+  if (input.closest(".drop-box")) return "";
   const label = input.closest("label") ?? input.parentElement?.querySelector("button");
-  const name = (label?.textContent ?? "").replace(/\s+/g, " ").trim();
+  const name = (label?.textContent ?? "").replace(/\s+/g, " ").replace(/^Chọn hoặc kéo .* vào$/, "").trim();
   return name.length <= 60 ? name : "";
 }
 
