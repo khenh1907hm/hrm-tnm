@@ -32,7 +32,6 @@ const ChecksTab = dynamic(() => import("./ChecksTab").then((mod) => mod.ChecksTa
 const OrgChartTab = dynamic(() => import("./OrgChartTab").then((mod) => mod.OrgChartTab), { loading: TabLoading });
 const BudgetSheetTab = dynamic(() => import("./BudgetSheetTab").then((mod) => mod.BudgetSheetTab), { loading: TabLoading });
 const ContractTab = dynamic(() => import("./ContractTab").then((mod) => mod.ContractTab), { loading: TabLoading });
-const CoverPanel = dynamic(() => import("./CoverPanel").then((mod) => mod.CoverPanel), { loading: TabLoading });
 const DailyReportTab = dynamic(() => import("./DailyReportTab").then((mod) => mod.DailyReportTab), { loading: TabLoading });
 const ReportsTab = dynamic(() => import("./ReportsTab").then((mod) => mod.ReportsTab), { loading: TabLoading });
 const TimesheetsTab = dynamic(() => import("./TimesheetsTab").then((mod) => mod.TimesheetsTab), { loading: TabLoading });
@@ -87,11 +86,11 @@ async function fetchProjectData(store: ProjectStore, project: Project): Promise<
   return { project, members, memberRates: memberRates ?? [], budgets: budgets ?? [], timesheets, costs: costs ?? [], subcontracts, payments: payments ?? [], expenses: expenses ?? [], locks, holidays, settings, myEmployeeId, finance, checks, today };
 }
 
-type Tab = "maintenance" | "overview" | "contract" | "cover" | "budget" | "explanatory" | "materials" | "podraft" | "purchases" | "payments" | "members" | "daily" | "timesheets" | "checks" | "tools" | "monthly" | "reports" | "documents" | "settings";
+type Tab = "maintenance" | "overview" | "contract" | "budget" | "explanatory" | "materials" | "podraft" | "purchases" | "payments" | "members" | "daily" | "timesheets" | "checks" | "tools" | "monthly" | "reports" | "documents" | "settings";
 /** Theo thứ tự quy trình vận hành: Confirmed Contract → Budget → Material Request → PO Draft → PO → Request for Payment → thi công. */
 const TABS: readonly [Tab, string, string?][] = [
   // Org Chart & Members ngay sau Confirmed Contract: xếp người cho dự án trước khi lập ngân sách, mua hàng
-  ["overview", "Overview"], ["contract", "Confirmed Contract", "P-COST-01"], ["members", "Org Chart & Members"], ["cover", "Cover & Detail", "Cover file báo giá TNM gửi khách và BoQ chi tiết"],
+  ["overview", "Overview"], ["contract", "Confirmed Contract", "P-COST-01"], ["members", "Org Chart & Members"],
   ["budget", "Budget Sheet", "P-COST-03"], ["explanatory", "Explanatory Report", "P-COST-05"],
   ["materials", "Purchasing", "Material Request → PO Draft → Purchase Order → Request for Payment"],
   ["timesheets", "Timesheets"], ["checks", "GPS Check-in"], ["reports", "Reports"], ["documents", "Documents", "Drawing & Document numbering"], ["settings", "Settings"],
@@ -102,7 +101,7 @@ const MAINTENANCE_TABS: readonly [Tab, string, string?][] = [["maintenance", "B�
 const PROCUREMENT = new Set<string>(["materials", "podraft", "purchases", "payments"]);
 /** Mở thẳng một mục qua đường dẫn ?muc=ngan-sach (từ "Chờ tôi ký", thông báo). */
 export const TAB_SLUGS: Record<Tab, string> = {
-  maintenance: "bao-tri", overview: "tong-quan", contract: "hop-dong", cover: "cover", budget: "ngan-sach", explanatory: "bao-cao-giai-thich", materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan", members: "so-do", daily: "bao-cao-ngay",
+  maintenance: "bao-tri", overview: "tong-quan", contract: "hop-dong", budget: "ngan-sach", explanatory: "bao-cao-giai-thich", materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan", members: "so-do", daily: "bao-cao-ngay",
   timesheets: "cham-cong", checks: "cham-cong-gps", tools: "kiem-tra-dung-cu", monthly: "bao-cao-thang", reports: "bao-cao", documents: "tai-lieu", settings: "cai-dat",
 };
 const tabFromUrl = (): Tab => {
@@ -177,7 +176,7 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
   }, [store.mode, project.id, data]);
   const stateUi = contractState && !isMaintenance ? CONTRACT_STATE_UI[contractState] : null;
   // Dự án Bảo trì: người làm bảo trì (Org Chart & Members) chỉ PM (và người quản lý dự án) thấy
-  const visibleTabs = isMaintenance ? MAINTENANCE_TABS.filter(([key]) => key !== "members" || viewer?.isPm || viewer?.canEditProject) : TABS.filter(([key]) => key === "overview" ? seesOverview : (key !== "budget" && key !== "contract" && key !== "cover" && key !== "explanatory") || viewer?.canSeeMoney || signsHere || actor.role === "admin" || ((key === "contract" || key === "cover") && preparesContract));
+  const visibleTabs = isMaintenance ? MAINTENANCE_TABS.filter(([key]) => key !== "members" || viewer?.isPm || viewer?.canEditProject) : TABS.filter(([key]) => key === "overview" ? seesOverview : (key !== "budget" && key !== "contract" && key !== "explanatory") || viewer?.canSeeMoney || signsHere || actor.role === "admin" || (key === "contract" && preparesContract));
   /** Daily Report, Monthly Report nằm trong tab Reports (đường dẫn cũ ?muc=bao-cao-ngay, ?muc=kiem-tra-dung-cu vẫn mở đúng). */
   const REPORT_TABS = new Set<Tab>(["reports", "daily", "monthly", "tools"]);
   const canDaily = Boolean(viewer?.isLead || viewer?.canEditProject || viewer?.isSafety);
@@ -255,7 +254,6 @@ Gõ lại mã dự án để xác nhận:`);
         if (tab === "contract") return withApprovers(<ContractTab {...tabProps} />, "contract");
         if (tab === "members" && !visibleTabs.some(([key]) => key === "members")) return <MaintenanceReportTool fixedProjectId={project.id} />;
         if (tab === "members") return <OrgChartTab {...tabProps} />;
-        if (tab === "cover") return <CoverPanel store={store} project={project} canImport={store.mode === "live" ? preparesContract : viewer.isLead || viewer.canEditProject} canEditProject={viewer.canEditProject} setNotice={setNotice} onUpdated={() => void tabProps.reload()} />;
         if (tab === "timesheets") return <TimesheetsTab {...tabProps} />;
         if (tab === "checks") return <ChecksTab {...tabProps} />;
         if (tab === "documents") return <DocumentsTab {...tabProps} />;

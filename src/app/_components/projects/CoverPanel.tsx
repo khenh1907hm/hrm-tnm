@@ -12,13 +12,14 @@ import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import { CoverSheets } from "./CoverSheets";
 import { CoverUpdateModal } from "./CoverUpdateModal";
 import { coverFiles, type StoredCover } from "./coverFiles";
-import { errorMessage } from "./projectShared";
+import { canPrepareContract } from "./ownProjectCreator";
+import { errorMessage, type ProjectViewer } from "./projectShared";
 
 const day = (date: string | null | undefined) => date ? `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : "";
 const say = (error: unknown) => error instanceof Error && /\s/.test(error.message) ? error.message : errorMessage(error);
 
-/** Nơi lưu cover file của dự án (tab Cover & Detail): bản hiện hành, thông tin đọc được, các bản trước, và chỗ thả cover mới. */
-export function CoverPanel(props: { store: ProjectStore; project: Project; canImport: boolean; canEditProject: boolean; setNotice: Notify; onUpdated: () => void }) {
+/** Cover & Detail của dự án, nằm dưới phần đính kèm ở Confirm Contract và Budget Sheet: cùng một bản lưu, thả cover mới ở đâu cũng được; chọn có kèm vào PDF hay không. */
+export function CoverPanel(props: { store: ProjectStore; project: Project; viewer: ProjectViewer; include: boolean; onInclude: (next: boolean) => void; setNotice: Notify; onUpdated: () => void }) {
   const { project, setNotice } = props;
   const [covers, setCovers] = useState<StoredCover[] | null>(null);
   const [failed, setFailed] = useState("");
@@ -30,6 +31,16 @@ export function CoverPanel(props: { store: ProjectStore; project: Project; canIm
     void coverFiles.list(project.id).then((list) => { if (active) { setCovers(list); setFailed(""); } }, (error: unknown) => { if (active) setFailed(say(error)); });
     return () => { active = false; };
   }, [project.id, attempt]);
+
+  // Chế độ thật: hỏi máy chủ (cùng quyền với lúc lưu cover); demo: PM, CHT hoặc người quản lý dự án
+  const [allowed, setAllowed] = useState(false);
+  useEffect(() => {
+    if (props.store.mode !== "live") return;
+    let active = true;
+    void canPrepareContract(project.id).then((value) => { if (active) setAllowed(value === true); });
+    return () => { active = false; };
+  }, [props.store.mode, project.id]);
+  const canImport = props.store.mode === "live" ? allowed : props.viewer.isLead || props.viewer.canEditProject;
 
   const read = async (file: File) => {
     setReading(true);
@@ -48,8 +59,11 @@ export function CoverPanel(props: { store: ProjectStore; project: Project; canIm
   const byline = (item: StoredCover) => `${formatSize(item.sizeBytes)} · ${item.uploadedByName} · ${new Date(item.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}`;
 
   return (
-    <section className="panel pj-section" aria-labelledby="cover-title">
-      <h2 id="cover-title">Cover file của dự án</h2>
+    <section className="cv-panel" aria-labelledby="cover-title">
+      <div className="cv-head">
+        <h3 id="cover-title">Cover &amp; Detail</h3>
+        {current && <label><input type="checkbox" checked={props.include} onChange={(event) => props.onInclude(event.target.checked)} /> Kèm Cover &amp; Detail khi xuất PDF</label>}
+      </div>
       {failed ? <p className="warn-text">{failed}</p> : !covers ? <p className="muted" role="status">Đang tải…</p> : current ? (
         <div className="cv-current">
           <FileSpreadsheet size={28} aria-hidden="true" />
@@ -59,9 +73,9 @@ export function CoverPanel(props: { store: ProjectStore; project: Project; canIm
             {facts.length > 0 && <dl className="cv-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
           </div>
         </div>
-      ) : <p className="muted">Chưa lưu cover file.{props.canImport ? " Thả file vào đây: hệ thống lưu lại, cập nhật thông tin và gắn vào Confirm Contract." : ""}</p>}
+      ) : <p className="muted">Chưa lưu cover file.{canImport ? " Thả file vào đây: hệ thống lưu lại, cập nhật thông tin và gắn vào Confirm Contract." : ""}</p>}
       {current && <CoverSheets key={current.id} cover={current} />}
-      {props.canImport && !failed && covers && (
+      {canImport && !failed && covers && (
         <label className="drop-box cv-drop"><b><FileUp className="ico" size={18} aria-hidden="true" /> {reading ? "Đang đọc…" : current ? "Kéo thả cover mới vào đây để cập nhật" : "Kéo thả cover file vào đây"}</b><small>hoặc bấm để chọn file .xlsx; xem trước phần thay đổi rồi mới lưu</small>
           <input type="file" accept=".xlsx" hidden disabled={reading} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void read(file); }} />
         </label>
@@ -69,7 +83,7 @@ export function CoverPanel(props: { store: ProjectStore; project: Project; canIm
       {older.length > 0 && <details className="cv-older"><summary>Các bản trước ({older.length})</summary><ul>{older.map((item) => (
         <li key={item.id}><button type="button" className="link-button" onClick={() => save(item)}><Download className="ico" size={14} aria-hidden="true" /> {item.fileName}</button> <small className="muted">{byline(item)}</small></li>
       ))}</ul></details>}
-      {picked && <CoverUpdateModal store={props.store} project={project} canEditProject={props.canEditProject} setNotice={setNotice} initial={picked} onClose={() => setPicked(null)} onDone={() => { setPicked(null); setAttempt((value) => value + 1); props.onUpdated(); }} />}
+      {picked && <CoverUpdateModal store={props.store} project={project} canEditProject={props.viewer.canEditProject} setNotice={setNotice} initial={picked} onClose={() => setPicked(null)} onDone={() => { setPicked(null); setAttempt((value) => value + 1); props.onUpdated(); }} />}
     </section>
   );
 }

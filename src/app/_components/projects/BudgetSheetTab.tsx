@@ -15,6 +15,9 @@ import { quoteAmount,
 } from "../../../modules/purchases/budget";
 import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import { ApprovalChain } from "../purchases/ApprovalChain";
+import { CoverPanel } from "./CoverPanel";
+import { splitCover } from "./coverFiles";
+import { contractFiles } from "../purchases/purchaseFiles";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage, moneyInput, parseMoney } from "./projectShared";
 
@@ -44,6 +47,7 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
   const [codes, setCodes] = useState<CostCode[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ id: string; header: BudgetSheetHeader; lines: BudgetLine[] } | null>(null);
+  const [withCover, setWithCover] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -138,7 +142,7 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
               sheet: { ...current, ...working.header, lines: working.lines }, codes,
               project: { code: data.project.code, name: data.project.name, site: data.project.site, plannedStart: data.project.plannedStart ?? contract?.startOn, plannedEnd: data.project.plannedEnd ?? contract?.endOn },
               steps: current.status === "draft" ? [] : await store.listSteps("budget", current.id),
-            })} />}
+            })} withCover={withCover} attachments={withCover ? async () => ({ api: contractFiles, items: [], cover: (await splitCover(projectId, [])).cover }) : undefined} />}
           </div>
         </div>
         {working && contract && <p className="muted">Loại, số báo giá, giá báo khách và giá trị hợp đồng lấy theo Confirm Contract lần {contract.revision} đã duyệt (sửa ở tab Confirm Contract).</p>}
@@ -210,6 +214,7 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
             {current.status === "approved" && <p className="muted">Ngân sách đã duyệt được dùng để kiểm tra đơn đặt hàng (A–E). 4 khoản ngân sách ở tab Tổng quan đã được tính lại từ các nhóm mã.</p>}
           </>
         )}
+        <CoverPanel store={projectStore} project={data.project} viewer={viewer} include={withCover} onInclude={setWithCover} setNotice={setNotice} onUpdated={() => { setSelected(null); refresh(); void reload(); }} />
       </section>
       {/* Chuỗi ký nằm khung bên phải (trên Người duyệt), như phiếu YCVT và đơn hàng */}
       {current && current.status !== "draft" && inAside(<ApprovalChain store={store} docType="budget" docId={current.id} refreshKey={attempt} title={`Chuỗi ký ngân sách ${current.number}`} compact={Boolean(asideSlot)} onChanged={() => { refresh(); void reload(); }} setNotice={setNotice} />)}

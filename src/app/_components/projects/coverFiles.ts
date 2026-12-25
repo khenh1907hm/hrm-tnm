@@ -6,6 +6,19 @@ import { storageName } from "../purchases/purchaseFiles";
 /** Một bản cover trong kho của dự án; danh sách mới trước, bản đầu là bản hiện hành. */
 export type StoredCover = { id: string; projectId: string; path: string; fileName: string; sizeBytes: number; info: Partial<CoverInfo>; uploadedByName: string; createdAt: string };
 
+/**
+ * Tách cover khỏi tệp đính kèm của phiếu để lúc xuất PDF chọn kèm hay không. Lần Confirm Contract đã gắn cover nào thì dùng đúng bản đó,
+ * chưa gắn thì dùng bản hiện hành. Tệp tự tải lên trùng tên và dung lượng với một bản cover cũng tính là cover.
+ */
+export async function splitCover<T extends { path: string; fileName: string; sizeBytes: number }>(projectId: string, items: readonly T[]) {
+  const covers = await coverFiles.list(projectId);
+  const cover = covers.find((item) => items.some((file) => file.path === item.path)) ?? covers[0];
+  return {
+    own: items.filter((file) => !covers.some((item) => item.path === file.path || (item.fileName === file.fileName && item.sizeBytes === file.sizeBytes))),
+    cover: cover && { path: cover.path, fileName: cover.fileName, load: () => coverFiles.download(cover) },
+  };
+}
+
 const BUCKET = "project-files";
 // Demo: giữ trong phiên đang mở
 const demo: { cover: StoredCover; bytes: Uint8Array }[] = [];
