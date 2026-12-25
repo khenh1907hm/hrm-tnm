@@ -98,13 +98,18 @@ async function withoutDefinedNames(bytes: Uint8Array): Promise<Uint8Array> {
   return zip.generateAsync({ type: "uint8array" });
 }
 
+/** Hai tờ đi liền nhau của cover file: Cover (báo giá TNM gửi khách) và Detail (BoQ chi tiết). */
+export const findCoverSheets = (workbook: ExcelJS.Workbook) => ({
+  quote: workbook.worksheets.find((ws) => find(ws, "quotation") && find(ws, "ref no.")) ?? null,
+  boq: sheetWith(workbook, "bill of quantity", "starts"),
+});
+
 export async function parseCoverWorkbook(bytes: ArrayBuffer | Uint8Array, catalog: readonly CostCode[] = DEFAULT_COST_CODES): Promise<CoverImport> {
   const workbook = new ExcelJS.Workbook();
   const input = await withoutDefinedNames(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
   await workbook.xlsx.load(input.slice().buffer);
 
-  const quote = workbook.worksheets.find((ws) => find(ws, "quotation") && find(ws, "ref no.")) ?? null;
-  const boq = sheetWith(workbook, "bill of quantity", "starts");
+  const { quote, boq } = findCoverSheets(workbook);
   const budgetSheet = sheetWith(workbook, "so du an");
   let budget: ImportedBudget | null = null;
   try { budget = await parseBudgetWorkbook(input, catalog); } catch { budget = null; }

@@ -86,6 +86,7 @@ export function CoverUpdateModal(props: {
         <div className="ci-body">
           {!steps && <p className="muted"><b>{file.name}</b> sẽ thành cover hiện hành của dự án. Bản cũ vẫn giữ trong danh sách để xem lại.</p>}
           {otherCode && !steps && <p className="warn-text">File ghi số dự án {cover.project.code}, khác dự án {project.code}. Kiểm tra lại trước khi cập nhật.</p>}
+          {(!cover.sheets.quote || !cover.sheets.boq) && !steps && <p className="warn-text">File thiếu tờ {[!cover.sheets.quote && "Cover (báo giá)", !cover.sheets.boq && "Detail (BoQ)"].filter(Boolean).join(" và ")}. Cover và Detail phải nằm cùng một file.</p>}
           {!plan && !error && <p className="muted" role="status">Đang so với dữ liệu đang lưu…</p>}
           {plan && !steps && <>
             {group("project", "Thông tin dự án", plan.project.changes, "", props.canEditProject ? "" : "Bạn không sửa được thông tin dự án, phần này không đổi.")}

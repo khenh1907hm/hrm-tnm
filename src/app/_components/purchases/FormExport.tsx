@@ -108,7 +108,7 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
         // Phiếu và tệp đính kèm chuyển cùng lúc: thời gian chờ bằng tệp lâu nhất chứ không cộng dồn
         const [form, attached] = await Promise.all([
           convertXlsxToPdf(bytes),
-          props.attachments?.().then(async ({ api, items }) => (items.length ? attachmentParts(api, items, convertXlsxToPdf) : null)),
+          props.attachments?.().then(async ({ api, items }) => (items.length ? attachmentParts(api, items, convertXlsxToPdf, props.code === "P-COST-01") : null)),
         ]);
         let pdf = props.code === "P-CC-08" ? await firstPageOnly(form) : form;
         if (attached) {
@@ -145,12 +145,13 @@ const extOf = (name: string) => name.toLowerCase().split(".").pop() ?? "";
 /** PDF của tệp Excel đính kèm đã chuyển trong phiên này (tệp đã lưu không đổi nội dung): xuất lại không phải chờ và không tốn lượt chuyển. */
 const convertedAttachments = new Map<string, Promise<Uint8Array>>();
 const MAX_CONVERTED = 10;
-async function convertAttachment(api: AttachmentApi, item: Attachment, toPdf: (bytes: Uint8Array) => Promise<Uint8Array>): Promise<Uint8Array> {
+async function convertAttachment(api: AttachmentApi, item: Attachment, toPdf: (bytes: Uint8Array) => Promise<Uint8Array>, coverOnly: boolean): Promise<Uint8Array> {
   const known = convertedAttachments.get(item.path);
   if (known) return known;
   const pending = (async () => {
-    const [bytes, { slimWorkbookForPdf }] = await Promise.all([api.download(item), import("../../../modules/exports/pdf/slimWorkbook")]);
-    return toPdf(await slimWorkbookForPdf(bytes));
+    // Confirm Contract: cover file chỉ gộp Cover và Detail, không gộp lại tờ CFC và ngân sách nằm cùng file
+    const [bytes, slim] = await Promise.all([api.download(item), coverOnly ? import("../../../modules/procurement-forms/coverSheets").then((mod) => mod.coverForPdf) : import("../../../modules/exports/pdf/slimWorkbook").then((mod) => (file: Uint8Array) => mod.slimWorkbookForPdf(file))]);
+    return toPdf(await slim(bytes));
   })();
   convertedAttachments.set(item.path, pending);
   if (convertedAttachments.size > MAX_CONVERTED) convertedAttachments.delete(convertedAttachments.keys().next().value!);
@@ -160,12 +161,12 @@ async function convertAttachment(api: AttachmentApi, item: Attachment, toPdf: (b
 }
 
 /** Tệp đính kèm → phần ghép sau phiếu, giữ thứ tự: PDF, ảnh giữ nguyên; Excel chuyển sang PDF; loại khác báo lại. */
-async function attachmentParts(api: AttachmentApi, items: readonly Attachment[], toPdf: (bytes: Uint8Array) => Promise<Uint8Array>): Promise<{ parts: MergePart[]; skipped: string[] }> {
+async function attachmentParts(api: AttachmentApi, items: readonly Attachment[], toPdf: (bytes: Uint8Array) => Promise<Uint8Array>, coverOnly: boolean): Promise<{ parts: MergePart[]; skipped: string[] }> {
   const results = await Promise.all(items.map(async (item): Promise<MergePart | string> => {
     const ext = extOf(item.fileName), title = item.fileName;
     if (!["pdf", "jpg", "jpeg", "png", "xlsx"].includes(ext)) return `${title}: không phải PDF / ảnh / Excel, chưa gộp được`;
     try {
-      if (ext === "xlsx") return { title, kind: "pdf", bytes: await convertAttachment(api, item, toPdf) };
+      if (ext === "xlsx") return { title, kind: "pdf", bytes: await convertAttachment(api, item, toPdf, coverOnly) };
       const bytes = await api.download(item);
       return ext === "pdf" ? { title, kind: "pdf", bytes } : { title, kind: "image", bytes, extension: ext === "png" ? "png" : "jpeg" };
     } catch (error) { return `${title}: chưa gộp được vì ${error instanceof Error ? error.message.replace(/\.$/, "") : "không tải hoặc chuyển được"}`; }

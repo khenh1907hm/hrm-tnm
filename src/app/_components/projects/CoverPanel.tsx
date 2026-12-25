@@ -9,6 +9,7 @@ import type { Notify } from "../Toast";
 import { downloadBytes } from "../purchases/FormExport";
 import { formatSize } from "../purchases/purchaseFiles";
 import { getPurchaseStore } from "../purchases/usePurchaseStore";
+import { CoverSheets } from "./CoverSheets";
 import { CoverUpdateModal } from "./CoverUpdateModal";
 import { coverFiles, type StoredCover } from "./coverFiles";
 import { errorMessage } from "./projectShared";
@@ -59,6 +60,7 @@ export function CoverPanel(props: { store: ProjectStore; project: Project; canIm
           </div>
         </div>
       ) : <p className="muted">Chưa lưu cover file.{props.canImport ? " Thả file vào đây: hệ thống lưu lại, cập nhật thông tin và gắn vào Confirm Contract." : ""}</p>}
+      {current && <CoverSheets key={current.id} cover={current} />}
       {props.canImport && !failed && covers && (
         <label className="drop-box cv-drop"><b><FileUp className="ico" size={18} aria-hidden="true" /> {reading ? "Đang đọc…" : current ? "Kéo thả cover mới vào đây để cập nhật" : "Kéo thả cover file vào đây"}</b><small>hoặc bấm để chọn file .xlsx; xem trước phần thay đổi rồi mới lưu</small>
           <input type="file" accept=".xlsx" hidden disabled={reading} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void read(file); }} />
