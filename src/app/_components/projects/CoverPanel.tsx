@@ -17,7 +17,7 @@ import { errorMessage } from "./projectShared";
 const day = (date: string | null | undefined) => date ? `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : "";
 const say = (error: unknown) => error instanceof Error && /\s/.test(error.message) ? error.message : errorMessage(error);
 
-/** Nơi lưu cover file của dự án (đầu tab Confirm Contract): bản hiện hành, thông tin đọc được, các bản trước, và chỗ thả cover mới. */
+/** Nơi lưu cover file của dự án (tab Cover & Detail): bản hiện hành, thông tin đọc được, các bản trước, và chỗ thả cover mới. */
 export function CoverPanel(props: { store: ProjectStore; project: Project; canImport: boolean; canEditProject: boolean; setNotice: Notify; onUpdated: () => void }) {
   const { project, setNotice } = props;
   const [covers, setCovers] = useState<StoredCover[] | null>(null);

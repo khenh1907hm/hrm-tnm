@@ -18,7 +18,6 @@ import { FormExportButtons, withSignBoxes } from "../purchases/FormExport";
 import { contractFileName } from "../../../modules/purchases/orderTitle";
 import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import { withoutRepeats } from "../../../modules/procurement-forms/coverUpdate";
-import { CoverPanel } from "./CoverPanel";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage, moneyInput, parseMoney } from "./projectShared";
 import { canPrepareContract } from "./ownProjectCreator";
@@ -31,7 +30,7 @@ const TONE: Record<ProjectContract["status"], string> = { draft: "", submitted: 
  * chứng từ khách, điều khoản thanh toán, hồ sơ kèm theo; ký Phụ trách → P. Kỹ thuật → VT-Kho → Lãnh đạo → Kế toán → Hành chánh.
  * Giá trị hợp đồng đã duyệt được gợi ý vào ngân sách P-COST-03.
  */
-export function ContractTab({ store: projectStore, data, viewer, reload, setNotice }: TabProps) {
+export function ContractTab({ store: projectStore, data, viewer, setNotice }: TabProps) {
   // Chuỗi ký đưa sang khung bên phải của tab (nếu có), không thì để tại chỗ
   const asideSlot = useContext(AsideSlotContext);
   const inAside = (node: ReactNode) => asideSlot ? createPortal(node, asideSlot) : node;
@@ -94,8 +93,6 @@ export function ContractTab({ store: projectStore, data, viewer, reload, setNoti
 
   return (
     <div className="pj-page">
-      <CoverPanel store={projectStore} project={data.project} canImport={canEdit} canEditProject={viewer.canEditProject} setNotice={setNotice}
-        onUpdated={() => { setDraft(null); setSelected(null); setFilesKey((value) => value + 1); setAttempt((value) => value + 1); void reload(); }} />
       <section className="panel pj-section">
         <div className="pj-section-head">
           <h2>Confirm Contract <small className="muted">(Xác nhận dự án P-COST-01)</small></h2>
