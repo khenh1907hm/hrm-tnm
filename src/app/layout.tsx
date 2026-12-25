@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { FileDropLayer } from "./_components/FileDropLayer";
 import "./globals.css";
 
 // Be Vietnam Pro tự lưu trữ từ public/fonts (dùng chung với bản xuất PDF)
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="vi" className={beVietnamPro.variable}>
-      <body>{children}</body>
+      <body>{children}<FileDropLayer /></body>
     </html>
   );
 }

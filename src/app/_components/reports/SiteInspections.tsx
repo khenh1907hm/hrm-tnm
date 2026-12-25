@@ -49,6 +49,8 @@ function PhotoSide(props: { label: string; url: string | null; marks: PhotoMark[
       <MarkedPhoto url={props.url} marks={props.marks} alt={props.label} onClick={props.editable && props.url ? () => setMarking(true) : undefined} />
       {props.editable && <div className="button-row">
         <button type="button" className="button" disabled={props.busy} onClick={() => void pickImage().then((file) => file && props.onPick(file))}><Camera size={15} aria-hidden="true" /> {props.url ? "Đổi ảnh" : "Chụp / chọn ảnh"}</button>
+        {/* Chỉ để nhận ảnh kéo thả (FileDropLayer) */}
+        <input type="file" accept="image/*" hidden disabled={props.busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) props.onPick(file); }} />
         {props.url && <button type="button" className="button" onClick={() => setMarking(true)}>Khoanh tròn / ô vuông</button>}
       </div>}
       {marking && props.url && <MarkDialog url={props.url} marks={props.marks} onClose={() => setMarking(false)} onDone={(marks) => { props.onMarks(marks); setMarking(false); }} />}

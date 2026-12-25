@@ -159,7 +159,7 @@ export function ToolChecksTab({ data, setNotice, onSaved }: TabProps & { onSaved
             </select>
           )}
           <button type="button" className="button" disabled={checks === null || Boolean(busy)} onClick={() => fileRef.current?.click()}><Upload className="ico" size={16} aria-hidden="true" /> Nhập từ Excel</button>
-          <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void readFile(file); }} />
+          <input ref={fileRef} type="file" accept=".xlsx" hidden disabled={checks === null || Boolean(busy)} onChange={(event) => { const file = event.target.files?.[0]; if (file) void readFile(file); }} />
           <button type="button" className="button primary" disabled={!check || Boolean(busy)} onClick={() => void exportExcel()}><Download className="ico" size={16} aria-hidden="true" /> {busy || "Xuất Excel kèm ảnh"}</button>
         </div>
       </div>

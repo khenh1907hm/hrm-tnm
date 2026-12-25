@@ -132,7 +132,7 @@ export function LogoPicker(props: { value: string | null; onChange: (id: string 
       {!props.disabled && <div className="logo-upload">
         <input value={name} placeholder="Tên nhà thầu, vd Taikisha Vietnam" aria-label="Tên logo mới" onChange={(event) => setName(event.target.value)} />
         <button type="button" className="button" disabled={busy} onClick={() => fileRef.current?.click()}><ImagePlus size={15} aria-hidden="true" /> {busy ? "Đang tải lên…" : "Lưu logo mới"}</button>
-        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} />
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={props.disabled || busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} />
       </div>}
     </div>
   );

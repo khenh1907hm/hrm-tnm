@@ -190,6 +190,7 @@ function AttachmentsPanel(props: { report: MaintenanceReport; project: Maintenan
         <div className="mt-attach-actions">
           <button type="button" className="button" disabled={Boolean(busy)} onClick={() => pick(false)}><Upload size={15} aria-hidden="true" /> Chọn PDF / ảnh</button>
           <button type="button" className="button" disabled={Boolean(busy)} onClick={() => pick(true)}><Camera size={15} aria-hidden="true" /> Chụp bản scan</button>
+          <DropInput accept="application/pdf,.pdf,image/*" disabled={Boolean(busy)} onFiles={(files) => void add(files)} />
         </div>
         {items === null ? <p className="muted">Đang tải…</p> : items.length === 0 ? <p className="muted">Chưa có tệp đính kèm.</p> : (
           <ol className="mt-attach-list">
@@ -223,6 +224,11 @@ function pickImages(camera: boolean): Promise<File[]> {
     input.onchange = () => resolve(Array.from(input.files ?? []));
     input.click();
   });
+}
+
+/** Ô ẩn chỉ để nhận file kéo thả (FileDropLayer): các nút bên cạnh tự mở hộp chọn file. */
+function DropInput(props: { accept: string; disabled?: boolean; onFiles: (files: File[]) => void }) {
+  return <input type="file" hidden multiple accept={props.accept} disabled={props.disabled} onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ""; if (files.length) props.onFiles(files); }} />;
 }
 
 /** Ô chữ tự giãn chiều cao theo nội dung (dễ gõ trên điện thoại). */
@@ -372,7 +378,7 @@ export function MaintenanceReportTool(props: { fixedProjectId?: string } = {}) {
             <label className="field"><span>Ngày kiểm tra</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
             <button type="button" className="button primary" disabled={busy || !date || reports === null} onClick={() => void create()}><Plus size={16} aria-hidden="true" /> Lập báo cáo mới</button>
             <button type="button" className="button" disabled={importing !== null || reports === null} onClick={() => importInput.current?.click()} title="Đưa báo cáo bảo trì đã làm trước đây (file Word đúng mẫu M&E) vào dự án"><Upload size={16} aria-hidden="true" /> {importing ?? "Nhập báo cáo cũ (Word)"}</button>
-            <input ref={importInput} type="file" hidden accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importOld(file); }} />
+            <input ref={importInput} type="file" hidden disabled={importing !== null || reports === null} accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importOld(file); }} />
           </div>
           {reports === null ? <p className="muted">Đang tải báo cáo…</p> : reports.length === 0 ? <p className="muted">Chưa có báo cáo nào cho dự án này. Báo cáo đầu tiên dùng danh mục M&amp;E mẫu (HVAC, PCCC, hút khói, cấp thoát nước, điện, chiếu sáng, ổ cắm, báo cháy, âm thanh).</p> : (
             <ul className="mt-list">
@@ -552,10 +558,10 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
   const setRow = (groupId: string, rowId: string, patch: Partial<ChecklistRow>) => setGroup(groupId, (g) => ({ ...g, rows: g.rows.map((r) => (r.id === rowId ? { ...r, ...patch } : r)) }));
   const setPhotoGroups = (change: (groups: PhotoGroup[]) => PhotoGroup[]) => update((current) => ({ ...current, photoGroups: change(current.photoGroups) }));
 
-  /** Tải ảnh vào nhóm ảnh; nhóm chưa có thì tạo (khi chụp từ nhóm kiểm tra). */
-  const addPhotos = async (target: { photoGroupId: string } | { fromGroup: ChecklistGroup }, camera: boolean, slot?: number) => {
+  /** Tải ảnh (source: true = chụp, false = mở hộp chọn, hoặc file vừa kéo thả) vào nhóm ảnh; nhóm chưa có thì tạo (khi chụp từ nhóm kiểm tra). */
+  const addPhotos = async (target: { photoGroupId: string } | { fromGroup: ChecklistGroup }, source: boolean | File[], slot?: number) => {
     if (!report) return;
-    const files = await pickImages(camera);
+    const files = typeof source === "boolean" ? await pickImages(source) : source;
     if (!files.length) return;
     let groupId = "photoGroupId" in target ? target.photoGroupId : report.photoGroups.find((g) => g.sourceGroupId === target.fromGroup.id)?.id;
     if (!groupId) {
@@ -696,6 +702,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                         <div className="mt-group-foot">
                           <button type="button" className="button" onClick={() => void addPhotos({ fromGroup: g }, true)}><Camera size={15} aria-hidden="true" /> Chụp ảnh{photos ? ` (${photos})` : ""}</button>
                           <button type="button" className="button" onClick={() => void addPhotos({ fromGroup: g }, false)}><ImagePlus size={15} aria-hidden="true" /> Chọn ảnh</button>
+                          <DropInput accept="image/*" onFiles={(files) => void addPhotos({ fromGroup: g }, files)} />
                           {linked && linked.refPhotos.length > 0 && <button type="button" className="button mt-ref-btn" onClick={() => setRefView({ groupId: linked.id, index: 0 })}><History size={15} aria-hidden="true" /> Ảnh kỳ trước ({linked.refPhotos.length})</button>}
                           {editList && <>
                             <button type="button" className="button" onClick={() => setGroup(g.id, (x) => ({ ...x, rows: [...x.rows, { id: newId(), item: "", work: "Visual check of condition", checked: false, result: "", proposal: "", remark: "" }] }))}><Plus size={14} aria-hidden="true" /> Dòng</button>
@@ -774,6 +781,7 @@ function ReportEditor(props: { id: string; project: MaintenanceProject; onClose:
                                 <div className="mt-slot-actions">
                                   <button type="button" className="button primary" onClick={() => void addPhotos({ photoGroupId: g.id }, true, slot)}><Camera size={15} aria-hidden="true" /> Chụp</button>
                                   <button type="button" className="button" onClick={() => void addPhotos({ photoGroupId: g.id }, false, slot)}><ImagePlus size={15} aria-hidden="true" /> Chọn</button>
+                                  <DropInput accept="image/*" onFiles={(files) => void addPhotos({ photoGroupId: g.id }, files, slot)} />
                                 </div>
                               )}
                             </figure>
