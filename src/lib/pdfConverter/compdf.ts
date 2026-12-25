@@ -1,4 +1,4 @@
-import { assertPdf, PdfConvertFailure, XLSX_TYPE, type Fetch, type PdfConverter } from "./types";
+import { assertPdf, connectFailure, PdfConvertFailure, XLSX_TYPE, type Fetch, type PdfConverter } from "./types";
 
 export const COMPDF_DEFAULT_URL = "https://api-server.compdf.com";
 
@@ -36,7 +36,7 @@ export function createComPdfConverter(env: ComPdfEnv, fetcher: Fetch = fetch): P
         if (!response.ok && !result) throw new PdfConvertFailure("PDF_CONVERTER_FAILED", `ComPDF báo lỗi (${response.status}).`);
       } catch (error) {
         if (error instanceof PdfConvertFailure) throw error;
-        throw new PdfConvertFailure("PDF_CONVERTER_DOWN", "Không kết nối được ComPDF, hãy thử lại sau ít giây.");
+        throw connectFailure(error, "ComPDF", "Không kết nối được ComPDF, hãy thử lại sau ít giây.");
       }
       // Thực tế v2 trả thông tin file thẳng trong data; tài liệu lại mô tả danh sách data.fileInfoDTOList → đọc cả hai
       const file = result?.data?.fileInfoDTOList?.[0] ?? result?.data;

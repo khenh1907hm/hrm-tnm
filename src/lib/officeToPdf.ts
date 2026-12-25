@@ -1,4 +1,5 @@
 import { pickPdfConverter, PdfConvertFailure, type PdfConverterEnv } from "./pdfConverter";
+import { CONVERT_TIMEOUT_MS } from "./pdfConverter/types";
 
 /**
  * Chuyển file Excel → PDF phía máy chủ (route /api/convert-pdf): kiểm tra đăng nhập, giới hạn kích thước rồi chuyển
@@ -26,7 +27,9 @@ export async function authorized(request: Request, env: Pick<ConvertEnv, "supaba
 }
 
 export async function handleConvertRequest(request: Request, env: ConvertEnv, fetcher: Fetch = fetch): Promise<Response> {
-  const picked = pickPdfConverter(env, fetcher);
+  // Một hạn chờ chung cho cả lượt chuyển (gửi file + tải kết quả)
+  const signal = AbortSignal.timeout(CONVERT_TIMEOUT_MS);
+  const picked = pickPdfConverter(env, (input, init) => fetcher(input, { ...init, signal }));
   if (!picked.converter) return fail(503, "PDF_CONVERTER_MISSING", picked.problem);
   if (!(await authorized(request, env, fetcher))) return fail(401, "PDF_UNAUTHORIZED", "Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.");
   const bytes = new Uint8Array(await request.arrayBuffer());

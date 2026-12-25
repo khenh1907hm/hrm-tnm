@@ -47,5 +47,6 @@ Route, giao diện và phần ghép chứng chỉ không phải sửa.
 | Chưa cấu hình máy chuyển PDF… | Chưa đặt khóa / địa chỉ; app tải ZIP thay cho PDF. |
 | Đã chọn PDF_CONVERTER=… nhưng chưa đặt … | Đã chọn bên nhưng thiếu biến của bên đó. |
 | ComPDF từ chối khóa API | Dán nhầm Secret Key, khóa sai hoặc đã bị thu hồi. |
+| … chuyển quá 80 giây chưa xong | File quá phức tạp. Excel đính kèm đã được dọn liên kết ngoài và tên vùng rác trước khi gửi (`modules/exports/pdf/slimWorkbook.ts`); vẫn chậm thì đính kèm bản PDF. |
 | ComPDF không chuyển được file: … | Lý do ComPDF trả về, vd hết lượt trong tháng. |
 | File Excel trống hoặc lớn hơn 4 MB | Giới hạn của Vercel (4,5 MB mỗi yêu cầu); thường do ảnh trong phiếu quá nặng. |

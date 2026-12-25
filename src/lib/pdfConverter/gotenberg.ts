@@ -1,4 +1,4 @@
-import { assertPdf, PdfConvertFailure, XLSX_TYPE, type Fetch, type PdfConverter } from "./types";
+import { assertPdf, connectFailure, PdfConvertFailure, XLSX_TYPE, type Fetch, type PdfConverter } from "./types";
 
 export type GotenbergEnv = { url?: string | undefined; username?: string | undefined; password?: string | undefined };
 
@@ -22,8 +22,8 @@ export function createGotenbergConverter(env: GotenbergEnv, fetcher: Fetch = fet
       let response: Response;
       try {
         response = await fetcher(endpoint, { method: "POST", body: form, headers });
-      } catch {
-        throw new PdfConvertFailure("PDF_CONVERTER_DOWN", "Không kết nối được máy chủ chuyển PDF. Máy chủ có thể đang khởi động, hãy thử lại sau ít giây.");
+      } catch (error) {
+        throw connectFailure(error, "Máy chủ chuyển PDF", "Không kết nối được máy chủ chuyển PDF. Máy chủ có thể đang khởi động, hãy thử lại sau ít giây.");
       }
       if (response.status === 401) throw new PdfConvertFailure("PDF_CONVERTER_KEY", "Máy chủ chuyển PDF từ chối tài khoản (GOTENBERG_USERNAME / GOTENBERG_PASSWORD).");
       if (!response.ok) throw new PdfConvertFailure("PDF_CONVERTER_FAILED", `Máy chủ chuyển PDF báo lỗi (${response.status}).`);

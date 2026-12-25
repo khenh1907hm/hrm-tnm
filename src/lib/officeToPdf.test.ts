@@ -85,6 +85,13 @@ describe("handleConvertRequest", () => {
     expect((await (await handleConvertRequest(request(XLSX), env, offline)).json()).code).toBe("PDF_CONVERTER_DOWN");
   });
 
+  it("explains a conversion that takes too long instead of hanging", async () => {
+    const slow = async (_input: string, init?: RequestInit): Promise<Response> => { expect(init?.signal).toBeInstanceOf(AbortSignal); throw new DOMException("The operation timed out.", "TimeoutError"); };
+    const response = await handleConvertRequest(new Request("http://localhost/api/convert-pdf", { method: "POST", body: new Uint8Array([0x50, 0x4b, 0x03, 0x04]) }), { compdfApiKey: "k" }, slow);
+    expect(response.status).toBe(502);
+    expect((await response.json() as { message: string }).message).toContain("quá 80 giây");
+  });
+
   it("requires a valid Supabase session when Supabase is configured", async () => {
     const live = { ...env, supabaseUrl: "https://abc.supabase.co/", supabaseKey: "pk" };
     const fetcher = vi.fn(async (url: string) => url.endsWith("/auth/v1/user") ? new Response("{}", { status: 200 }) : new Response(PDF));

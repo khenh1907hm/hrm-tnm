@@ -105,11 +105,14 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
       if (format === "xlsx") downloadBytes(bytes, `${name}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       else {
         const { convertXlsxToPdf } = await import("../profileExport");
-        let pdf = await convertXlsxToPdf(bytes);
-        if (props.code === "P-CC-08") pdf = await firstPageOnly(pdf);
-        const attached = await props.attachments?.();
-        if (attached?.items.length) {
-          const { parts, skipped } = await attachmentParts(attached.api, attached.items, convertXlsxToPdf);
+        // Phiếu và tệp đính kèm chuyển cùng lúc: thời gian chờ bằng tệp lâu nhất chứ không cộng dồn
+        const [form, attached] = await Promise.all([
+          convertXlsxToPdf(bytes),
+          props.attachments?.().then(async ({ api, items }) => (items.length ? attachmentParts(api, items, convertXlsxToPdf) : null)),
+        ]);
+        let pdf = props.code === "P-CC-08" ? await firstPageOnly(form) : form;
+        if (attached) {
+          const { parts, skipped } = attached;
           const { mergeProfilePdf } = await import("../../../modules/exports/pdf/mergeProfilePdf");
           const merged = await mergeProfilePdf(pdf, parts);
           pdf = merged.bytes;
@@ -139,20 +142,35 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
 
 const extOf = (name: string) => name.toLowerCase().split(".").pop() ?? "";
 
-/** Tệp đính kèm → phần ghép sau phiếu: PDF, ảnh giữ nguyên; Excel chuyển sang PDF; loại khác báo lại. */
+/** PDF của tệp Excel đính kèm đã chuyển trong phiên này (tệp đã lưu không đổi nội dung): xuất lại không phải chờ và không tốn lượt chuyển. */
+const convertedAttachments = new Map<string, Promise<Uint8Array>>();
+const MAX_CONVERTED = 10;
+async function convertAttachment(api: AttachmentApi, item: Attachment, toPdf: (bytes: Uint8Array) => Promise<Uint8Array>): Promise<Uint8Array> {
+  const known = convertedAttachments.get(item.path);
+  if (known) return known;
+  const pending = (async () => {
+    const [bytes, { slimWorkbookForPdf }] = await Promise.all([api.download(item), import("../../../modules/exports/pdf/slimWorkbook")]);
+    return toPdf(await slimWorkbookForPdf(bytes));
+  })();
+  convertedAttachments.set(item.path, pending);
+  if (convertedAttachments.size > MAX_CONVERTED) convertedAttachments.delete(convertedAttachments.keys().next().value!);
+  // Lỗi thì quên đi để lần xuất sau thử lại
+  pending.catch(() => convertedAttachments.delete(item.path));
+  return pending;
+}
+
+/** Tệp đính kèm → phần ghép sau phiếu, giữ thứ tự: PDF, ảnh giữ nguyên; Excel chuyển sang PDF; loại khác báo lại. */
 async function attachmentParts(api: AttachmentApi, items: readonly Attachment[], toPdf: (bytes: Uint8Array) => Promise<Uint8Array>): Promise<{ parts: MergePart[]; skipped: string[] }> {
-  const parts: MergePart[] = [], skipped: string[] = [];
-  for (const item of items) {
+  const results = await Promise.all(items.map(async (item): Promise<MergePart | string> => {
     const ext = extOf(item.fileName), title = item.fileName;
-    if (!["pdf", "jpg", "jpeg", "png", "xlsx"].includes(ext)) { skipped.push(`${title}: không phải PDF / ảnh / Excel, chưa gộp được`); continue; }
+    if (!["pdf", "jpg", "jpeg", "png", "xlsx"].includes(ext)) return `${title}: không phải PDF / ảnh / Excel, chưa gộp được`;
     try {
+      if (ext === "xlsx") return { title, kind: "pdf", bytes: await convertAttachment(api, item, toPdf) };
       const bytes = await api.download(item);
-      if (ext === "pdf") parts.push({ title, kind: "pdf", bytes });
-      else if (ext === "xlsx") parts.push({ title, kind: "pdf", bytes: await toPdf(bytes) });
-      else parts.push({ title, kind: "image", bytes, extension: ext === "png" ? "png" : "jpeg" });
-    } catch { skipped.push(`${title}: không tải hoặc chuyển được, chưa gộp`); }
-  }
-  return { parts, skipped };
+      return ext === "pdf" ? { title, kind: "pdf", bytes } : { title, kind: "image", bytes, extension: ext === "png" ? "png" : "jpeg" };
+    } catch (error) { return `${title}: chưa gộp được vì ${error instanceof Error ? error.message.replace(/\.$/, "") : "không tải hoặc chuyển được"}`; }
+  }));
+  return { parts: results.filter((item) => typeof item !== "string"), skipped: results.filter((item) => typeof item === "string") };
 }
 
 /**
