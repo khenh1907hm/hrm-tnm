@@ -3,6 +3,7 @@ import { getSupabaseClient } from "../../../lib/supabase/client";
 import { loadPdfjs } from "../../../lib/pdfjs";
 import { parseProfile, parseReport, type MonthlyProfile, type MonthlyReport } from "../../../modules/projects/monthlyReport";
 import type { DeckImage } from "../../../modules/projects/monthlyDeck";
+import { reportTemplate, type ReportTemplate } from "../../../modules/projects/reportTemplates";
 import { parseToolCheck, type ImportedPhoto, type ToolCheck } from "../../../modules/projects/toolCheck";
 
 /** Gọi Supabase cho Báo cáo họp tháng (bảng monthly_report_profiles, monthly_reports, kho ảnh monthly-report-photos). */
@@ -27,15 +28,31 @@ export async function canEdit(projectId: string): Promise<boolean> {
   return data === true;
 }
 
-export async function getProfile(projectId: string, project: { name: string; customerName: string }): Promise<{ profile: MonthlyProfile; saved: boolean }> {
+/** Phần khai của dự án đang lưu; mẫu báo cáo nằm cùng chỗ, ở khóa `template`. */
+async function profileDoc(projectId: string): Promise<Row> {
   const { data, error } = await client().from("monthly_report_profiles").select("doc").eq("project_id", projectId).maybeSingle();
   fail(error);
-  return { profile: parseProfile((data as Row | null)?.doc, project), saved: Boolean(data) };
+  return ((data as Row | null)?.doc ?? {}) as Row;
 }
-export async function saveProfile(projectId: string, profile: MonthlyProfile): Promise<void> {
+async function writeProfileDoc(projectId: string, doc: Row): Promise<void> {
   const { data: auth } = await client().auth.getUser();
-  const { error } = await client().from("monthly_report_profiles").upsert({ project_id: projectId, doc: profile, updated_by: auth.user?.id ?? null });
+  const { error } = await client().from("monthly_report_profiles").upsert({ project_id: projectId, doc, updated_by: auth.user?.id ?? null });
   fail(error);
+}
+/** saved: đã khai thông tin dự án (mới chỉ chọn mẫu báo cáo thì chưa tính). */
+export async function getProfile(projectId: string, project: { name: string; customerName: string }): Promise<{ profile: MonthlyProfile; saved: boolean; template: ReportTemplate }> {
+  const doc = await profileDoc(projectId);
+  return { profile: parseProfile(doc, project), saved: Object.keys(doc).some((key) => key !== "template"), template: reportTemplate(doc.template) };
+}
+/** Lưu thông tin dự án, giữ nguyên mẫu báo cáo đang chọn. */
+export async function saveProfile(projectId: string, profile: MonthlyProfile): Promise<void> {
+  const { template } = await profileDoc(projectId);
+  await writeProfileDoc(projectId, { ...profile, ...(template ? { template } : {}) });
+}
+export const getTemplate = async (projectId: string): Promise<ReportTemplate> => reportTemplate((await profileDoc(projectId)).template);
+/** Chọn mẫu báo cáo của dự án, giữ nguyên thông tin đã khai. */
+export async function saveTemplate(projectId: string, id: string): Promise<void> {
+  await writeProfileDoc(projectId, { ...await profileDoc(projectId), template: id });
 }
 
 export async function getReport(projectId: string, month: string): Promise<MonthlyReport | null> {

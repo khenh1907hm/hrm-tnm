@@ -7,6 +7,7 @@ import {
   BATTERY_TARGET, EQUIPMENT_LABEL, MAX_IWP_PHOTOS, MAX_PHOTOS, MAX_TRAINING_PHOTOS, attendeeCount, newTraining, subjectOf, overallRatio, equipmentOn, percentText, progressFromManpower, planFromManpower, progressFromPlan, blank, projectPeriod, planMissing, iwpMissing,
   type EquipmentKind, type EquipmentRow, type InputPart, type PlanItem, type Training,
 } from "../../../modules/projects/monthlyReport";
+import type { DeckBlock } from "../../../modules/projects/reportTemplates";
 import { SkeletonTable } from "../Skeleton";
 import { monthLabel as label, uid, type MonthlyState, type Part } from "./useMonthlyReport";
 import "./manpower.css";
@@ -341,20 +342,22 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
   const { ready, profile, report, done, canEdit, mNo, busy } = m;
   if (!ready || !profile || !done) return <section className="panel pj-section"><SkeletonTable rows={6} /></section>;
   const ratio = report ? overallRatio(report) : null;
-  const rows: { section: string; part: Part | null; ok: boolean; detail: string; lack?: string[] }[] = [
-    { section: "I. Tổng quan dự án", part: "profile", ok: done.profile, detail: done.profile ? `${profile.scope.length} mục phạm vi${profile.sitePlan ? ", có ảnh mặt bằng" : ", chưa có ảnh mặt bằng"}` : "Chưa khai phạm vi công việc", lack: m.missing.profile },
-    { section: "II. Sơ đồ tổ chức", part: null, ok: Boolean(ready.orgChart), detail: ready.orgChart ? "Lấy từ dự án (kèm chữ ký, mộc)" : "Chưa lưu: mục Sơ đồ & thành viên của dự án" },
-    { section: `III.1 Manpower Chart tháng ${mNo}`, part: "manpower", ok: done.manpower, detail: ready.manpower?.areas.length ? `${ready.manpower.areas.length} khu vực` : "Chưa lập", lack: m.missing.manpower },
-    { section: `III.2 Manpower Chart tháng ${m.nNo}`, part: "manpower", ok: Boolean(ready.manpowerNext?.areas.length), detail: ready.manpowerNext?.areas.length ? `${ready.manpowerNext.areas.length} khu vực` : `Chưa lập nên file không có trang này (chọn tháng ${m.nNo} ở tab Manpower Chart để lập)` },
-    { section: `IV.1–2 Xe nâng, giàn giáo tháng ${mNo}`, part: "equipment", ok: done.equipment, detail: report ? report.equipment.filter((row) => row.count > 0 || Object.keys(row.days).length).map((row) => `${row.label} ${row.count}`).join(", ") || "Chưa nhập số lượng" : "Chưa lập báo cáo" },
-    { section: `IV.3–4 Đo thiết bị điện tháng ${mNo}`, part: "tools", ok: done.tools, detail: m.monthChecks.length ? `${m.monthChecks.length} lần đo, ${m.monthChecks.reduce((sum, check) => sum + check.rows.length, 0)} thiết bị${m.freshTools.length ? ` · ${m.freshTools.length} thiết bị mới` : ""}` : "Chưa có Báo cáo thiết bị", lack: m.missing.tools },
-    { section: "IV.5 Thiết bị cầm tay dùng pin", part: "battery", ok: done.battery, detail: ratio === null ? "Chưa nhập" : `${percentText(ratio)} · ${ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}`, lack: m.missing.battery },
-    { section: `IV.6 Huấn luyện tháng ${mNo}`, part: "training", ok: done.training, detail: report?.trainings.length ? `${report.trainings.length} buổi` : "Chưa có buổi nào", lack: m.missing.training },
-    { section: `IV.7 Ban Giám đốc kiểm tra tháng ${mNo}`, part: "site", ok: done.site, detail: m.shownInspections.length ? m.shownInspections.map((item) => `${item.checkDate.slice(8, 10)}/${item.checkDate.slice(5, 7)} ${item.reporterName}, ${item.items.length} lỗi`).join(" · ") : "Chưa có báo cáo công trình", lack: m.missing.site },
-    { section: `V.1 Công việc đã thực hiện tháng ${mNo}`, part: "progress", ok: done.progress, detail: report?.progress.length ? `${report.progress.length} khu vực, ${report.progress.reduce((sum, item) => sum + item.photos.length, 0)} ảnh` : "Chưa có", lack: m.missing.progress },
-    { section: `V.2 Kế hoạch tháng ${m.nNo}`, part: "plan", ok: Boolean(report?.planNext.some((item) => item.text.trim() || item.area.trim())), detail: report?.planNext.length ? `${report.planNext.length} công việc` : "Chưa có nên file không có trang này", lack: planMissing(report?.planNext ?? []) },
-    { section: `VI. IWP tháng ${mNo}`, part: "plan", ok: Boolean(report && (!report.iwp.needed || report.iwp.photos.length || report.iwp.note.trim())), detail: report?.iwp.needed || report?.iwp.photos.length ? `Có lập IWP, ${report.iwp.photos.length} ảnh` : "Không lập IWP", lack: report ? iwpMissing(report.iwp) : [] },
+  const all: { block: DeckBlock; section: string; part: Part | null; ok: boolean; detail: string; lack?: string[] }[] = [
+    { block: "overview", section: "I. Tổng quan dự án", part: "profile", ok: done.profile, detail: done.profile ? `${profile.scope.length} mục phạm vi${profile.sitePlan ? ", có ảnh mặt bằng" : ", chưa có ảnh mặt bằng"}` : "Chưa khai phạm vi công việc", lack: m.missing.profile },
+    { block: "orgChart", section: "II. Sơ đồ tổ chức", part: null, ok: Boolean(ready.orgChart), detail: ready.orgChart ? "Lấy từ dự án (kèm chữ ký, mộc)" : "Chưa lưu: mục Sơ đồ & thành viên của dự án" },
+    { block: "manpower", section: `III.1 Manpower Chart tháng ${mNo}`, part: "manpower", ok: done.manpower, detail: ready.manpower?.areas.length ? `${ready.manpower.areas.length} khu vực` : "Chưa lập", lack: m.missing.manpower },
+    { block: "manpowerNext", section: `III.2 Manpower Chart tháng ${m.nNo}`, part: "manpower", ok: Boolean(ready.manpowerNext?.areas.length), detail: ready.manpowerNext?.areas.length ? `${ready.manpowerNext.areas.length} khu vực` : `Chưa lập nên file không có trang này (chọn tháng ${m.nNo} ở tab Manpower Chart để lập)` },
+    { block: "equipmentTable", section: `IV.1–2 Xe nâng, giàn giáo tháng ${mNo}`, part: "equipment", ok: done.equipment, detail: report ? report.equipment.filter((row) => row.count > 0 || Object.keys(row.days).length).map((row) => `${row.label} ${row.count}`).join(", ") || "Chưa nhập số lượng" : "Chưa lập báo cáo" },
+    { block: "toolChecks", section: `IV.3–4 Đo thiết bị điện tháng ${mNo}`, part: "tools", ok: done.tools, detail: m.monthChecks.length ? `${m.monthChecks.length} lần đo, ${m.monthChecks.reduce((sum, check) => sum + check.rows.length, 0)} thiết bị${m.freshTools.length ? ` · ${m.freshTools.length} thiết bị mới` : ""}` : "Chưa có Báo cáo thiết bị", lack: m.missing.tools },
+    { block: "battery", section: "IV.5 Thiết bị cầm tay dùng pin", part: "battery", ok: done.battery, detail: ratio === null ? "Chưa nhập" : `${percentText(ratio)} · ${ratio >= BATTERY_TARGET ? "Đạt" : "Chưa đạt"}`, lack: m.missing.battery },
+    { block: "training", section: `IV.6 Huấn luyện tháng ${mNo}`, part: "training", ok: done.training, detail: report?.trainings.length ? `${report.trainings.length} buổi` : "Chưa có buổi nào", lack: m.missing.training },
+    { block: "inspections", section: `IV.7 Ban Giám đốc kiểm tra tháng ${mNo}`, part: "site", ok: done.site, detail: m.shownInspections.length ? m.shownInspections.map((item) => `${item.checkDate.slice(8, 10)}/${item.checkDate.slice(5, 7)} ${item.reporterName}, ${item.items.length} lỗi`).join(" · ") : "Chưa có báo cáo công trình", lack: m.missing.site },
+    { block: "progress", section: `V.1 Công việc đã thực hiện tháng ${mNo}`, part: "progress", ok: done.progress, detail: report?.progress.length ? `${report.progress.length} khu vực, ${report.progress.reduce((sum, item) => sum + item.photos.length, 0)} ảnh` : "Chưa có", lack: m.missing.progress },
+    { block: "planNext", section: `V.2 Kế hoạch tháng ${m.nNo}`, part: "plan", ok: Boolean(report?.planNext.some((item) => item.text.trim() || item.area.trim())), detail: report?.planNext.length ? `${report.planNext.length} công việc` : "Chưa có nên file không có trang này", lack: planMissing(report?.planNext ?? []) },
+    { block: "iwp", section: `VI. IWP tháng ${mNo}`, part: "plan", ok: Boolean(report && (!report.iwp.needed || report.iwp.photos.length || report.iwp.note.trim())), detail: report?.iwp.needed || report?.iwp.photos.length ? `Có lập IWP, ${report.iwp.photos.length} ảnh` : "Không lập IWP", lack: report ? iwpMissing(report.iwp) : [] },
   ];
+  // Chỉ các phần có trong mẫu báo cáo của dự án
+  const rows = all.filter((row) => ready.template.blocks.includes(row.block));
   const missing = rows.filter((row) => !row.ok), partial = rows.filter((row) => row.ok && row.lack?.length);
   const confirm = async () => {
     if (missing.length && !await confirmDialog(`Còn ${missing.length} mục chưa có:\n• ${missing.map((row) => row.section).join("\n• ")}\n\nVẫn xác nhận báo cáo?`)) return;
@@ -369,7 +372,7 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
             <button type="button" className="button" disabled={!report || Boolean(busy)} onClick={() => void m.exportDeck()}><Presentation size={15} aria-hidden="true" /> {busy && busy !== "save" ? busy : "Xuất PowerPoint"}</button>
           </div>
         </div>
-        <p className="muted mr-note">Tổng hợp các mục đã lập ở những tab trước. Bấm tên mục để mở và bổ sung; đủ rồi thì xác nhận và xuất file gửi nhà thầu chính.</p>
+        <p className="muted mr-note">Mẫu file: <b>{ready.template.name}</b> (đổi ở Settings của dự án). Tổng hợp các mục đã lập ở những tab trước. Bấm tên mục để mở và bổ sung; đủ rồi thì xác nhận và xuất file gửi nhà thầu chính.</p>
         <div className="table-scroll"><table className="pj-table mr-summary">
           <thead><tr><th>Phần trong file</th><th>Trạng thái</th><th>Nội dung</th></tr></thead>
           <tbody>{rows.map((row) => (

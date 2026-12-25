@@ -12,6 +12,7 @@ import type { Inspection } from "../../../modules/inspections/types";
 import type { OrgChart } from "../../../modules/projects/orgChart";
 import type { ProjectStore } from "../../../modules/projects/store";
 import type { Project } from "../../../modules/projects/types";
+import type { ReportTemplate } from "../../../modules/projects/reportTemplates";
 import { ITEM_KEYS, type ImportedPhoto, type LoadedImage, type ToolCheck } from "../../../modules/projects/toolCheck";
 import { orgChartPdfBytes, signatureOf } from "../projects/OrgChartTab";
 import type { EmployeeSource } from "../projects/projectShared";
@@ -55,6 +56,8 @@ async function toBuffers(images: ReadonlyMap<string, DeckImage>): Promise<Map<st
 }
 
 export type Loaded = {
+  /** Mẫu PowerPoint của dự án (chọn ở Settings). */
+  template: ReportTemplate;
   key: string; canEdit: boolean; profileSaved: boolean; saved: boolean; previous: MonthlyReport | null;
   manpower: ManpowerChart | null; /** null: tháng sau chưa lập Manpower Chart. */ manpowerNext: ManpowerChart | null; manpowerSetup: ManpowerSetup | null; actual: Record<number, number>;
   /** Bảng tháng này chưa cộng detail (số nhập tay). lastChart: bảng của tháng gần nhất trước đó, chỉ dùng khi người dùng bấm lấy. */
@@ -131,7 +134,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       const manpower = shown(chart);
       const manpowerNext = shown(chartNext);
       setLoaded({
-        key: now, canEdit: canEditValue, profileSaved: profileValue.saved, saved: Boolean(saved), previous, manpower, manpowerNext, manpowerSetup: setup, actual, chart, lastChart, orgChart,
+        key: now, template: profileValue.template, canEdit: canEditValue, profileSaved: profileValue.saved, saved: Boolean(saved), previous, manpower, manpowerNext, manpowerSetup: setup, actual, chart, lastChart, orgChart,
         toolChecks: checks, inspections: inspections.filter((item) => item.checkDate.slice(0, 7) === value).sort((a, b) => a.checkDate.localeCompare(b.checkDate)),
         pmName: pm?.name ?? "",
       });
@@ -309,7 +312,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     const name = `${monthlyDeckFileName(month, project.code, project.name)}.pptx`;
     const base = { code: project.code, name: project.name, customerName: project.customerName, pmName: ready.pmName, ...projectPeriod(project) };
     if (blank) {
-      return { name, type: PPTX, bytes: await buildMonthlyDeck({ project: base, profile: emptyProfile(project), report: emptyReport(month, uid), manpower: null, orgChart: null, toolChecks: [], inspections: [], images: new Map(), logos: { left, right }, today: today() }) };
+      return { name, type: PPTX, bytes: await buildMonthlyDeck({ template: ready.template, project: base, profile: emptyProfile(project), report: emptyReport(month, uid), manpower: null, orgChart: null, toolChecks: [], inspections: [], images: new Map(), logos: { left, right }, today: today() }) };
     }
     const toolPaths = toolPhotoItems(ready.toolChecks, month).map((item) => item.path);
     const inspectionPaths = shownInspections.flatMap((item) => item.items.flatMap((row) => [row.beforePhoto, row.afterPhoto])).filter((path): path is string => Boolean(path));
@@ -341,7 +344,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     }
     setBusy("Đang tạo file PowerPoint…");
     const bytes = await buildMonthlyDeck({
-      project: base, profile: profile!, report: report!, manpower: ready.manpower ? { chart: ready.manpower, actual: ready.actual } : null,
+      template: ready.template, project: base, profile: profile!, report: report!, manpower: ready.manpower ? { chart: ready.manpower, actual: ready.actual } : null,
       manpowerNext: ready.manpowerNext ? { chart: ready.manpowerNext, actual: {} } : null, manpowerSetup: ready.manpowerSetup, orgChart,
       toolChecks: ready.toolChecks, inspections: shownInspections, images, logos: { left, right }, today: today(),
     });

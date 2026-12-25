@@ -7,6 +7,7 @@ import {
   clockText, progressFromPlan, overallRatio, emptyProfile, emptyReport, equipmentOn, newToolsIn, newTraining, nextMonth, parseProfile, parseReport, percentText,
   planFromManpower, previousMonth, progressFromManpower, projectPeriod, reportFromPrevious, reportWarnings, partsDone, partsMissing, fillFromManpower, takePrevious } from "./monthlyReport";
 import type { ToolCheck } from "./toolCheck";
+import { reportTemplate } from "./reportTemplates";
 
 let seq = 0;
 const newId = () => `id${++seq}`;
@@ -144,7 +145,7 @@ describe("báo cáo họp tháng", () => {
     report.battery[0] = { ...report.battery[0]!, electric: 2, battery: 10, percent: 95 }; report.battery[1] = { ...report.battery[1]!, percent: 100 };
     const inspection = { checkDate: "2026-11-15", reporterName: "Nguyễn Gia Luân", items: [{ beforePhoto: "i/1.jpg", afterPhoto: null }] } as unknown as Inspection;
     const bytes = await buildMonthlyDeck({
-      project: { code: "MEGA", name: "MEGA BMS", customerName: "Taikisha", pmName: "Minh", ...projectPeriod({ plannedStart: "2026-10-01", plannedEnd: "2027-04-30", actualStart: null, actualEnd: null }) },
+      template: reportTemplate("mega"), project: { code: "MEGA", name: "MEGA BMS", customerName: "Taikisha", pmName: "Minh", ...projectPeriod({ plannedStart: "2026-10-01", plannedEnd: "2027-04-30", actualStart: null, actualEnd: null }) },
       profile: { ...emptyProfile(project), scope: ["Lắp đặt hệ thống BMS"], sitePlan: "m/site.jpg" },
       report,
       manpower: { chart, actual: { 1: 5, 2: 6 } },
@@ -173,7 +174,7 @@ describe("báo cáo họp tháng", () => {
 
 describe("chỉ báo cáo đúng một tháng", () => {
   const deckText = async (report: ReturnType<typeof emptyReport>, extra: Partial<Parameters<typeof buildMonthlyDeck>[0]> = {}) => {
-    const zip = await JSZip.loadAsync(await buildMonthlyDeck({ project: { code: "M", name: "M", customerName: "T", pmName: "", start: "", end: "" }, profile: emptyProfile(project), report, manpower: { chart, actual: {} }, orgChart: null, toolChecks: [], inspections: [], images: new Map([["tien-do.jpg", img]]), logos: { left: null, right: null }, today: "2026-12-03", ...extra }));
+    const zip = await JSZip.loadAsync(await buildMonthlyDeck({ template: reportTemplate("mega"), project: { code: "M", name: "M", customerName: "T", pmName: "", start: "", end: "" }, profile: emptyProfile(project), report, manpower: { chart, actual: {} }, orgChart: null, toolChecks: [], inspections: [], images: new Map([["tien-do.jpg", img]]), logos: { left: null, right: null }, today: "2026-12-03", ...extra }));
     const names = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name));
     return (await Promise.all(names.map((name) => zip.file(name)!.async("string")))).join("\n");
   };

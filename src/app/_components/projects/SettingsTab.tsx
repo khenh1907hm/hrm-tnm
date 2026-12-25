@@ -10,6 +10,7 @@ import { EmployeePicker, formatDateVn } from "./ProjectsPage";
 import { assignKeyRole, errorMessage, type EmployeeOption, type EmployeeSource } from "./projectShared";
 import { confirmDialog } from "../dialogs";
 import { InspectorSettings } from "../reports/InspectorSettings";
+import { ReportTemplateSettings } from "../reports/ReportTemplateSettings";
 
 const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const active = (member: ProjectMember, today: string) => !member.leftOn || member.leftOn >= today;
@@ -159,6 +160,8 @@ export function SettingsTab(props: TabProps & { onEditInfo: () => void }) {
       </section>
 
       <PurchaseAccessPanel store={store} projectId={project.id} employees={props.employees} setNotice={setNotice} />
+
+      {store.mode === "live" && project.kind !== "maintenance" && <ReportTemplateSettings projectId={project.id} setNotice={setNotice} />}
 
       {/* showBudget: đúng Giám đốc hoặc Admin */}
       {props.showBudget && <InspectorSettings employees={props.employees} setNotice={setNotice} />}

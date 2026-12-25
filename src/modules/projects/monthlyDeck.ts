@@ -1,5 +1,6 @@
 /**
- * Xuất "Báo cáo họp tháng" thành PowerPoint 16:10 theo mẫu Thiên Nhật Minh gửi nhà thầu chính (bản Murata). Số liệu là của tháng báo cáo M;
+ * Xuất "Báo cáo họp tháng" thành PowerPoint 16:10. Mỗi phần là một khối trong `blocks`; mẫu của dự án (reportTemplates.ts) chọn khối nào, theo thứ tự nào.
+ * Mẫu Report Mega (bản Thiên Nhật Minh gửi nhà thầu chính, công trình Murata) dùng đủ các khối. Số liệu là của tháng báo cáo M;
  * các trang của tháng M+1 (III.2, IV.2, V.2) chỉ có khi đã nhập kế hoạch tháng đó:
  * bìa, I. Tổng quan, II. Sơ đồ tổ chức, III.1–2 Kế hoạch nhân sự tháng M và M+1 (Manpower Chart), IV. Vật tư thiết bị
  * (IV.1–2 xe nâng / giàn giáo tháng M và M+1, IV.3 thiết bị mới, IV.4 đo thiết bị điện, IV.5 thiết bị pin, IV.6 huấn luyện,
@@ -12,6 +13,7 @@ import {
   attendeeCount, BATTERY_TARGET, blank, overallRatio, equipmentIn, monthNo, newToolsIn, nextMonth, percentText, subjectOf,
   type EquipmentRow, type MonthlyProfile, type MonthlyReport, type PlanItem, type Training,
 } from "./monthlyReport";
+import type { DeckBlock, ReportTemplate } from "./reportTemplates";
 import { ITEM_KEYS, ITEM_LABEL, type ToolCheck, type ToolCheckRow } from "./toolCheck";
 
 /** Đo thiết bị, BGĐ kiểm tra: chỉ lấy của tháng báo cáo. */
@@ -25,6 +27,7 @@ export function toolPhotoItems(checks: readonly ToolCheck[], month: string): { p
 /** Ảnh đã tải: data URL và kích thước (để giữ tỷ lệ). */
 export type DeckImage = { data: string; width: number; height: number };
 export type DeckInput = {
+  template: ReportTemplate;
   /** start / end: thời gian công trình "10/2026" lấy từ ngày của dự án (projectPeriod). */
   project: { code: string; name: string; customerName: string; pmName: string; start: string; end: string };
   profile: MonthlyProfile;
@@ -117,147 +120,152 @@ export async function buildMonthlyDeck(input: DeckInput): Promise<Uint8Array> {
   const head = (text: string): PptxGenJS.TextProps => ({ text, options: { bold: true, color: BLUE } });
   const line = (text: string): PptxGenJS.TextProps => ({ text, options: { breakLine: true } });
 
-  // ── Bìa ──
-  {
-    const s = pptx.addSlide();
-    page += 1;
-    if (input.logos.left) s.addImage({ data: raw(input.logos.left), ...fit(input.logos.left, { x: 0.15, y: 0.12, w: 1.6, h: 0.55 }) });
-    if (input.logos.right) s.addImage({ data: raw(input.logos.right), ...fit(input.logos.right, { x: W - 1.5, y: 0.18, w: 1.3, h: 0.45 }) });
-    s.addText([{ text: profile.coverTitle, options: { breakLine: true } }, { text: profile.coverSubtitle }], { x: 0.5, y: 1, w: W - 1, h: 1.1, fontFace: HEAD_FONT, fontSize: 30, color: BLUE, align: "center", valign: "middle", fit: "shrink" });
-    const toc = ["TỔNG QUAN VỀ DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", `KẾ HOẠCH NHÂN SỰ ${span(next.people)}`, "KẾ HOẠCH DỰ KIẾN VẬT TƯ THIẾT BỊ VỀ DỰ ÁN", `CÔNG VIỆC ĐÃ THỰC HIỆN THÁNG ${mm}${next.plan ? ` & KẾ HOẠCH THÁNG ${nn}` : ""}`, `LẬP IWP ${span(both)}`];
-    s.addText(toc.map((item, index) => ({ text: `${roman(index + 1)}. ${item}`, options: { breakLine: true } })), { x: 0.8, y: 2.25, w: W - 1.6, h: 3.2, fontFace: HEAD_FONT, fontSize: 16, color: BLUE, italic: true, valign: "top", paraSpaceAfter: 10 });
-    footer(s);
-  }
-
-  // ── I. Tổng quan: phạm vi bên trái, mặt bằng bên phải ──
-  {
-    const s = slide("I. TỔNG QUAN DỰ ÁN");
-    const plan = profile.sitePlan ? input.images.get(profile.sitePlan) : undefined;
-    const scope = profile.scope.length ? profile.scope : ["(Chưa khai phạm vi công việc)"];
-    para(s, [
-      { text: "-  Phạm vi công việc của TNM:", options: { bold: true, breakLine: true, color: BLUE } },
-      ...scope.map((text, index) => line(`${index + 1}. ${text}`)),
-    ], { x: 0.2, y: 0.5, w: plan ? 3.4 : 9.4, h: B - 0.55 }, scope.length > 14 ? 9 : 11);
-    if (plan) s.addImage({ data: raw(plan), ...fit(plan, { x: 3.7, y: 0.55, w: 6.15, h: B - 0.65 }) });
-  }
-
-  // ── II. Sơ đồ tổ chức ──
-  {
-    const period = project.start || project.end ? `(Công trình bắt đầu từ: ${project.start || "…"} dự kiến đến ${project.end || "…"} là kết thúc công trình).` : "";
-    const s = slide("II. SƠ ĐỒ TỔ CHỨC", period);
-    if (input.orgChart) s.addImage({ data: raw(input.orgChart), ...fit(input.orgChart, { x: 0.3, y: 0.45, w: W - 0.6, h: B - 0.5 }) });
-    else para(s, "Chưa có sơ đồ tổ chức đã lưu của dự án (mục Sơ đồ & thành viên).", { x: 0.6, y: 1, w: 8.8, h: 1 }, 14, "7F7F7F");
-  }
-
-  // ── III. Kế hoạch nhân sự ──
-  manpowerSlides(input, input.manpower, slide, para, `III.1. KẾ HOẠCH NHÂN SỰ THÁNG ${mm}`, mm);
-  if (next.people) manpowerSlides(input, input.manpowerNext ?? null, slide, para, `III.2. KẾ HOẠCH NHÂN SỰ THÁNG ${nn}`, nn);
-
-  // ── IV. Mục lục phần thiết bị ──
   const ratio = overallRatio(report);
-  {
-    const s = slide("IV. KẾ HOẠCH DỰ KIẾN VẬT TƯ THIẾT BỊ VỀ DỰ ÁN");
-    const items = [
-      "IV1. Kế hoạch dự kiến thiết bị, dụng cụ và vật tư lắp đặt cho dự án.",
-      "IV2. Kiểm tra thiết bị vật tư trước khi nhập vào dự án.",
-      "IV3. Kiểm tra thiết bị điện trước khi nhập vào dự án.",
-      "IV4. Đo thiết bị điện định kỳ hàng tháng.",
-      `IV5. Thống kê thiết bị dùng pin hàng tháng${ratio === null ? "" : ` ${percentText(ratio)}`}.`,
-      "IV6. Huấn luyện định kỳ hàng tháng cho công nhân.",
-      "IV7. BGĐ kiểm tra định kỳ 1-2 lần hàng tháng.",
-    ];
-    s.addText(items.map(line), { x: 0.7, y: 0.75, w: 8.8, h: 3.4, fontFace: FONT, fontSize: 14, bold: true, color: BLUE, valign: "top", paraSpaceAfter: 7 });
-  }
+  const blocks: Record<DeckBlock, () => void> = {
+    // ── Bìa ──
+    cover: () => {
+      const s = pptx.addSlide();
+      page += 1;
+      if (input.logos.left) s.addImage({ data: raw(input.logos.left), ...fit(input.logos.left, { x: 0.15, y: 0.12, w: 1.6, h: 0.55 }) });
+      if (input.logos.right) s.addImage({ data: raw(input.logos.right), ...fit(input.logos.right, { x: W - 1.5, y: 0.18, w: 1.3, h: 0.45 }) });
+      s.addText([{ text: profile.coverTitle, options: { breakLine: true } }, { text: profile.coverSubtitle }], { x: 0.5, y: 1, w: W - 1, h: 1.1, fontFace: HEAD_FONT, fontSize: 30, color: BLUE, align: "center", valign: "middle", fit: "shrink" });
+      const toc = ["TỔNG QUAN VỀ DỰ ÁN", "SƠ ĐỒ TỔ CHỨC", `KẾ HOẠCH NHÂN SỰ ${span(next.people)}`, "KẾ HOẠCH DỰ KIẾN VẬT TƯ THIẾT BỊ VỀ DỰ ÁN", `CÔNG VIỆC ĐÃ THỰC HIỆN THÁNG ${mm}${next.plan ? ` & KẾ HOẠCH THÁNG ${nn}` : ""}`, `LẬP IWP ${span(both)}`];
+      s.addText(toc.map((item, index) => ({ text: `${roman(index + 1)}. ${item}`, options: { breakLine: true } })), { x: 0.8, y: 2.25, w: W - 1.6, h: 3.2, fontFace: HEAD_FONT, fontSize: 16, color: BLUE, italic: true, valign: "top", paraSpaceAfter: 10 });
+      footer(s);
+    },
 
-  // ── IV.1 Xe nâng, giàn giáo ──
-  {
-    const s = slide("IV.1. KẾ HOẠCH DỰ KIẾN THIẾT BỊ, DỤNG CỤ & VẬT TƯ LẮP ĐẶT CHO DỰ ÁN");
-    const note = report.notes.equipment.trim();
-    const usage = (scaffold: boolean) => {
-      const used = report.equipment.filter((row) => (row.kind === "scaffold" || row.kind === "mobile") === scaffold && (row.count || Object.values(row.days).some(Boolean))).map((row) => `${Math.max(row.count, ...Object.values(row.days))} ${row.label.toLowerCase()}`);
-      return used.length ? `Tháng ${mm}, nhà thầu TNM sử dụng ${used.join(", ")} tại dự án.` : `Tháng ${mm}, nhà thầu TNM chưa sử dụng ${scaffold ? "giàn giáo" : "xe nâng"} tại dự án.`;
-    };
-    para(s, [
-      head("Mục tiêu: "), line(`Nhà thầu kiểm tra xe nâng và giàn giáo hàng tháng và gửi báo cáo cho ${client}.`),
-      line(" "),
-      { ...head("1. Đối với xe nâng người:"), options: { bold: true, color: BLUE, breakLine: true } },
-      line(`Kết quả thực hiện: ${note || usage(false)}`),
-      line(" "), line(" "),
-      { ...head("2. Đối với giàn giáo."), options: { bold: true, color: BLUE, breakLine: true } },
-      ...(note ? [] : [line(`Kết quả thực hiện: ${usage(true)}`)]),
-      line("+ Đối với giàn giáo, nhân viên lắp dựng giàn giáo phải có chứng chỉ lắp dựng giàn giáo do bộ phận an toàn AZ cấp mới được tham gia lắp dựng giàn giáo."),
-      line(`+ Trước khi thao tác trên giàn giáo công nhân phải kiểm tra giàn giáo bằng check list hằng ngày, kiểm tra giàn giáo lắp dựng đúng tiêu chuẩn ${client} mới được phép thi công.`),
-    ], { x: 0.3, y: 0.55, w: 9.4, h: B - 0.7 }, 12);
-  }
-  // ── IV.2 Bảng xe nâng / giàn giáo theo ngày ──
-  equipmentSlides(input, M, slide);
-  if (next.equipment) equipmentSlides(input, N, slide);
+    // ── I. Tổng quan: phạm vi bên trái, mặt bằng bên phải ──
+    overview: () => {
+      const s = slide("I. TỔNG QUAN DỰ ÁN");
+      const plan = profile.sitePlan ? input.images.get(profile.sitePlan) : undefined;
+      const scope = profile.scope.length ? profile.scope : ["(Chưa khai phạm vi công việc)"];
+      para(s, [
+        { text: "-  Phạm vi công việc của TNM:", options: { bold: true, breakLine: true, color: BLUE } },
+        ...scope.map((text, index) => line(`${index + 1}. ${text}`)),
+      ], { x: 0.2, y: 0.5, w: plan ? 3.4 : 9.4, h: B - 0.55 }, scope.length > 14 ? 9 : 11);
+      if (plan) s.addImage({ data: raw(plan), ...fit(plan, { x: 3.7, y: 0.55, w: 6.15, h: B - 0.65 }) });
+    },
 
-  // ── IV.3 Thiết bị mới ──
-  {
-    const s = slide("IV.3. KIỂM TRA THIẾT BỊ TRƯỚC KHI NHẬP VÀO DỰ ÁN, KIỂM SOÁT THIẾT BỊ TẠI DỰ ÁN");
-    const fresh = newToolsIn(input.toolChecks, M);
-    const result = report.notes.newEquipment.trim()
-      || (fresh.length ? `Tháng ${mm}/${year}, nhà thầu TNM nhập thêm ${fresh.length} thiết bị vào dự án: ${fresh.join(", ")}. Các thiết bị đã được kiểm tra, đo và dán tem trước khi đưa vào sử dụng.` : `Tháng ${mm}/${year}, nhà thầu TNM không có thiết bị mới nhập vào dự án.`);
-    para(s, [head("1. KẾT QUẢ THỰC HIỆN: "), line(result)], { x: 0.4, y: 0.75, w: 9.2, h: 2.4 }, 13);
-    para(s, [
-      line("Nếu có thiết bị mới chuyển xuống công trình, Thiên Nhật Minh sẽ:"),
-      line(`+ Lập danh sách gửi ${client} trước 1 ngày trước khi đến công trường.`),
-      line("+ Được kiểm tra, dán tem TNM trước khi tới công trường."),
-      line(`+ Phải được AT TNM kiểm tra đo thiết bị, duyệt bởi ${client} và dán tem trước khi đưa vào công trường sử dụng.`),
-    ], { x: 1, y: 3.4, w: 8.6, h: 2.1 }, 13);
-  }
+    // ── II. Sơ đồ tổ chức ──
+    orgChart: () => {
+      const period = project.start || project.end ? `(Công trình bắt đầu từ: ${project.start || "…"} dự kiến đến ${project.end || "…"} là kết thúc công trình).` : "";
+      const s = slide("II. SƠ ĐỒ TỔ CHỨC", period);
+      if (input.orgChart) s.addImage({ data: raw(input.orgChart), ...fit(input.orgChart, { x: 0.3, y: 0.45, w: W - 0.6, h: B - 0.5 }) });
+      else para(s, "Chưa có sơ đồ tổ chức đã lưu của dự án (mục Sơ đồ & thành viên).", { x: 0.6, y: 1, w: 8.8, h: 1 }, 14, "7F7F7F");
+    },
 
-  // ── IV.4 Đo thiết bị điện định kỳ ──
-  toolSlides(input, slide, para, { month: `${mm}/${year}`, next: `${nn}/${N.slice(0, 4)}`, client });
+    // ── III. Kế hoạch nhân sự ──
+    manpower: () => manpowerSlides(input, input.manpower, slide, para, `III.1. KẾ HOẠCH NHÂN SỰ THÁNG ${mm}`, mm),
+    manpowerNext: () => { if (next.people) manpowerSlides(input, input.manpowerNext ?? null, slide, para, `III.2. KẾ HOẠCH NHÂN SỰ THÁNG ${nn}`, nn); },
 
-  // ── IV.5 Tỷ lệ thiết bị pin ──
-  {
-    const s = slide(`IV.5. THỐNG KÊ THIẾT BỊ DÙNG PIN HÀNG THÁNG${ratio === null ? "" : ` (${percentText(ratio)})`}`);
-    para(s, `Dưới đây là bảng liệt kê thiết bị dùng pin của nhà thầu Thiên Nhật Minh trong tháng ${mm}.`, { x: 0.1, y: 0.45, w: 9.6, h: 0.3 }, 12);
-    const info = [`Project: ${project.name}`, `PM: ${project.pmName || "…"}`, "Nội dung: Thống kê tỷ lệ dùng thiết bị pin cầm tay", `Date: ${dmy(input.today)}`, "Nhà thầu: THIÊN NHẬT MINH"];
-    s.addText(info.map(line), { x: 3.4, y: 0.76, w: 5.8, h: 0.95, fontFace: HEAD_FONT, fontSize: 10, valign: "top", margin: 1 });
-    const orange = { color: "FFC000" };
-    const columns = ["STT", "Tên thiết bị", "Tổng số thiết bị cầm tay điện", "Tổng số thiết bị cầm tay pin", "Tổng số thiết bị", "Tỷ lệ thiết bị cầm tay dùng pin (%)"]
-      .map((text) => ({ text, options: { bold: true, fill: orange, align: "center" as const, valign: "middle" as const } }));
-    const body = report.battery.map((row, index) => [String(index + 1), row.name, String(row.electric), String(row.battery), String(row.electric + row.battery), percentText(row.percent)]
-      .map((text, col) => ({ text, options: { align: (col === 1 ? "left" : "center") as "left" | "center", valign: "middle" as const } })));
-    const electric = report.battery.reduce((sum, row) => sum + row.electric, 0);
-    const battery = report.battery.reduce((sum, row) => sum + row.battery, 0);
-    const verdict = ratio === null ? "—" : `${percentText(ratio)}${ratio >= BATTERY_TARGET ? " (Đạt)" : " (Chưa đạt)"}`;
-    const total = [{ text: "TỔNG", options: { colspan: 2, bold: true, align: "center" as const, fill: orange } }, ...[String(electric), String(battery), String(electric + battery), verdict].map((text, index) => ({ text, options: { bold: true, align: "center" as const, fill: orange, color: index === 3 ? RED : "000000" } }))];
-    const rowH = Math.min(0.36, (B - 1.85) / (body.length + 2));
-    s.addTable([columns, ...body, total], { x: 0.8, y: 1.75, w: 8.4, colW: [0.45, 2.75, 1.4, 1.4, 1.1, 1.3], fontFace: HEAD_FONT, fontSize: rowH < 0.25 ? 8 : 10, border: { type: "solid", pt: 0.5, color: "000000" }, rowH, margin: 0.03 });
-  }
+    // ── IV. Mục lục phần thiết bị ──
+    equipmentIndex: () => {
+      const s = slide("IV. KẾ HOẠCH DỰ KIẾN VẬT TƯ THIẾT BỊ VỀ DỰ ÁN");
+      const items = [
+        "IV1. Kế hoạch dự kiến thiết bị, dụng cụ và vật tư lắp đặt cho dự án.",
+        "IV2. Kiểm tra thiết bị vật tư trước khi nhập vào dự án.",
+        "IV3. Kiểm tra thiết bị điện trước khi nhập vào dự án.",
+        "IV4. Đo thiết bị điện định kỳ hàng tháng.",
+        `IV5. Thống kê thiết bị dùng pin hàng tháng${ratio === null ? "" : ` ${percentText(ratio)}`}.`,
+        "IV6. Huấn luyện định kỳ hàng tháng cho công nhân.",
+        "IV7. BGĐ kiểm tra định kỳ 1-2 lần hàng tháng.",
+      ];
+      s.addText(items.map(line), { x: 0.7, y: 0.75, w: 8.8, h: 3.4, fontFace: FONT, fontSize: 14, bold: true, color: BLUE, valign: "top", paraSpaceAfter: 7 });
+    },
 
-  // ── IV.6 Huấn luyện ──
-  trainingSlides(input, slide, para, { client, month: `${mm}/${year}` });
+    // ── IV.1 Xe nâng, giàn giáo ──
+    equipmentPlan: () => {
+      const s = slide("IV.1. KẾ HOẠCH DỰ KIẾN THIẾT BỊ, DỤNG CỤ & VẬT TƯ LẮP ĐẶT CHO DỰ ÁN");
+      const note = report.notes.equipment.trim();
+      const usage = (scaffold: boolean) => {
+        const used = report.equipment.filter((row) => (row.kind === "scaffold" || row.kind === "mobile") === scaffold && (row.count || Object.values(row.days).some(Boolean))).map((row) => `${Math.max(row.count, ...Object.values(row.days))} ${row.label.toLowerCase()}`);
+        return used.length ? `Tháng ${mm}, nhà thầu TNM sử dụng ${used.join(", ")} tại dự án.` : `Tháng ${mm}, nhà thầu TNM chưa sử dụng ${scaffold ? "giàn giáo" : "xe nâng"} tại dự án.`;
+      };
+      para(s, [
+        head("Mục tiêu: "), line(`Nhà thầu kiểm tra xe nâng và giàn giáo hàng tháng và gửi báo cáo cho ${client}.`),
+        line(" "),
+        { ...head("1. Đối với xe nâng người:"), options: { bold: true, color: BLUE, breakLine: true } },
+        line(`Kết quả thực hiện: ${note || usage(false)}`),
+        line(" "), line(" "),
+        { ...head("2. Đối với giàn giáo."), options: { bold: true, color: BLUE, breakLine: true } },
+        ...(note ? [] : [line(`Kết quả thực hiện: ${usage(true)}`)]),
+        line("+ Đối với giàn giáo, nhân viên lắp dựng giàn giáo phải có chứng chỉ lắp dựng giàn giáo do bộ phận an toàn AZ cấp mới được tham gia lắp dựng giàn giáo."),
+        line(`+ Trước khi thao tác trên giàn giáo công nhân phải kiểm tra giàn giáo bằng check list hằng ngày, kiểm tra giàn giáo lắp dựng đúng tiêu chuẩn ${client} mới được phép thi công.`),
+      ], { x: 0.3, y: 0.55, w: 9.4, h: B - 0.7 }, 12);
+    },
+    // ── IV.2 Bảng xe nâng / giàn giáo theo ngày ──
+    equipmentTable: () => {
+      equipmentSlides(input, M, slide);
+      if (next.equipment) equipmentSlides(input, N, slide);
+    },
 
-  // ── IV.7 Ban Giám đốc kiểm tra ──
-  inspectionSlides(input, slide, para, { client, month: `${mm}/${year}` });
+    // ── IV.3 Thiết bị mới ──
+    newTools: () => {
+      const s = slide("IV.3. KIỂM TRA THIẾT BỊ TRƯỚC KHI NHẬP VÀO DỰ ÁN, KIỂM SOÁT THIẾT BỊ TẠI DỰ ÁN");
+      const fresh = newToolsIn(input.toolChecks, M);
+      const result = report.notes.newEquipment.trim()
+        || (fresh.length ? `Tháng ${mm}/${year}, nhà thầu TNM nhập thêm ${fresh.length} thiết bị vào dự án: ${fresh.join(", ")}. Các thiết bị đã được kiểm tra, đo và dán tem trước khi đưa vào sử dụng.` : `Tháng ${mm}/${year}, nhà thầu TNM không có thiết bị mới nhập vào dự án.`);
+      para(s, [head("1. KẾT QUẢ THỰC HIỆN: "), line(result)], { x: 0.4, y: 0.75, w: 9.2, h: 2.4 }, 13);
+      para(s, [
+        line("Nếu có thiết bị mới chuyển xuống công trình, Thiên Nhật Minh sẽ:"),
+        line(`+ Lập danh sách gửi ${client} trước 1 ngày trước khi đến công trường.`),
+        line("+ Được kiểm tra, dán tem TNM trước khi tới công trường."),
+        line(`+ Phải được AT TNM kiểm tra đo thiết bị, duyệt bởi ${client} và dán tem trước khi đưa vào công trường sử dụng.`),
+      ], { x: 1, y: 3.4, w: 8.6, h: 2.1 }, 13);
+    },
 
-  // ── V. Công việc đã thực hiện trong tháng báo cáo, rồi kế hoạch tháng sau ──
-  progressSlides(input, slide, para, mm);
-  if (next.plan) planSlides(input, slide, para, report.planNext, nn, { list: "V.2. KẾ HOẠCH THI CÔNG THÁNG", detail: "V.2. KẾ HOẠCH CÔNG VIỆC THÁNG" });
+    // ── IV.4 Đo thiết bị điện định kỳ ──
+    toolChecks: () => toolSlides(input, slide, para, { month: `${mm}/${year}`, next: `${nn}/${N.slice(0, 4)}`, client }),
 
-  // ── VI. IWP: mỗi ảnh (mặt bằng, chi tiết biện pháp) một trang, ảnh to hết mức ──
-  {
-    const title = `VI. LẬP IWP ${span(both)}`;
-    const note = report.iwp.note.trim();
-    const value = note || (report.iwp.needed ? `${span(both).replace("THÁNG", "Tháng")} TNM lập biện pháp IWP theo danh sách kỹ sư ${client} đề ra.` : `Theo danh sách làm IWP kỹ sư ${client} đề ra, thì ${span(both).replace("THÁNG", "tháng")} TNM không có lập biện pháp IWP.`);
-    const shown = report.iwp.photos.map((path) => input.images.get(path)).filter((image): image is DeckImage => Boolean(image));
-    const first = shown[0] && note ? besideText(shown[0], note, 12) : null;
-    let count = 0;
-    const page = () => slide(count++ ? `${title} (TT)` : title);
-    // Không có ảnh, hoặc chữ dài tới mức ảnh bị nhỏ: chữ một trang riêng
-    if (!shown.length || (note && !first)) para(page(), value, { x: 0.5, y: 0.7, w: 9, h: B - 0.9 }, 14);
-    shown.forEach((image, index) => {
-      const s = page();
-      if (index || !first) { s.addImage({ data: raw(image), ...fit(image, FULL) }); return; }
-      para(s, value, first.text, 12);
-      s.addImage({ data: raw(image), ...first.image });
-    });
-  }
+    // ── IV.5 Tỷ lệ thiết bị pin ──
+    battery: () => {
+      const s = slide(`IV.5. THỐNG KÊ THIẾT BỊ DÙNG PIN HÀNG THÁNG${ratio === null ? "" : ` (${percentText(ratio)})`}`);
+      para(s, `Dưới đây là bảng liệt kê thiết bị dùng pin của nhà thầu Thiên Nhật Minh trong tháng ${mm}.`, { x: 0.1, y: 0.45, w: 9.6, h: 0.3 }, 12);
+      const info = [`Project: ${project.name}`, `PM: ${project.pmName || "…"}`, "Nội dung: Thống kê tỷ lệ dùng thiết bị pin cầm tay", `Date: ${dmy(input.today)}`, "Nhà thầu: THIÊN NHẬT MINH"];
+      s.addText(info.map(line), { x: 3.4, y: 0.76, w: 5.8, h: 0.95, fontFace: HEAD_FONT, fontSize: 10, valign: "top", margin: 1 });
+      const orange = { color: "FFC000" };
+      const columns = ["STT", "Tên thiết bị", "Tổng số thiết bị cầm tay điện", "Tổng số thiết bị cầm tay pin", "Tổng số thiết bị", "Tỷ lệ thiết bị cầm tay dùng pin (%)"]
+        .map((text) => ({ text, options: { bold: true, fill: orange, align: "center" as const, valign: "middle" as const } }));
+      const body = report.battery.map((row, index) => [String(index + 1), row.name, String(row.electric), String(row.battery), String(row.electric + row.battery), percentText(row.percent)]
+        .map((text, col) => ({ text, options: { align: (col === 1 ? "left" : "center") as "left" | "center", valign: "middle" as const } })));
+      const electric = report.battery.reduce((sum, row) => sum + row.electric, 0);
+      const battery = report.battery.reduce((sum, row) => sum + row.battery, 0);
+      const verdict = ratio === null ? "—" : `${percentText(ratio)}${ratio >= BATTERY_TARGET ? " (Đạt)" : " (Chưa đạt)"}`;
+      const total = [{ text: "TỔNG", options: { colspan: 2, bold: true, align: "center" as const, fill: orange } }, ...[String(electric), String(battery), String(electric + battery), verdict].map((text, index) => ({ text, options: { bold: true, align: "center" as const, fill: orange, color: index === 3 ? RED : "000000" } }))];
+      const rowH = Math.min(0.36, (B - 1.85) / (body.length + 2));
+      s.addTable([columns, ...body, total], { x: 0.8, y: 1.75, w: 8.4, colW: [0.45, 2.75, 1.4, 1.4, 1.1, 1.3], fontFace: HEAD_FONT, fontSize: rowH < 0.25 ? 8 : 10, border: { type: "solid", pt: 0.5, color: "000000" }, rowH, margin: 0.03 });
+    },
+
+    // ── IV.6 Huấn luyện ──
+    training: () => trainingSlides(input, slide, para, { client, month: `${mm}/${year}` }),
+
+    // ── IV.7 Ban Giám đốc kiểm tra ──
+    inspections: () => inspectionSlides(input, slide, para, { client, month: `${mm}/${year}` }),
+
+    // ── V. Công việc đã thực hiện trong tháng báo cáo, rồi kế hoạch tháng sau ──
+    progress: () => progressSlides(input, slide, para, mm),
+    planNext: () => { if (next.plan) planSlides(input, slide, para, report.planNext, nn, { list: "V.2. KẾ HOẠCH THI CÔNG THÁNG", detail: "V.2. KẾ HOẠCH CÔNG VIỆC THÁNG" }); },
+
+    // ── VI. IWP: mỗi ảnh (mặt bằng, chi tiết biện pháp) một trang, ảnh to hết mức ──
+    iwp: () => {
+      const title = `VI. LẬP IWP ${span(both)}`;
+      const note = report.iwp.note.trim();
+      const value = note || (report.iwp.needed ? `${span(both).replace("THÁNG", "Tháng")} TNM lập biện pháp IWP theo danh sách kỹ sư ${client} đề ra.` : `Theo danh sách làm IWP kỹ sư ${client} đề ra, thì ${span(both).replace("THÁNG", "tháng")} TNM không có lập biện pháp IWP.`);
+      const shown = report.iwp.photos.map((path) => input.images.get(path)).filter((image): image is DeckImage => Boolean(image));
+      const first = shown[0] && note ? besideText(shown[0], note, 12) : null;
+      let count = 0;
+      const page = () => slide(count++ ? `${title} (TT)` : title);
+      // Không có ảnh, hoặc chữ dài tới mức ảnh bị nhỏ: chữ một trang riêng
+      if (!shown.length || (note && !first)) para(page(), value, { x: 0.5, y: 0.7, w: 9, h: B - 0.9 }, 14);
+      shown.forEach((image, index) => {
+        const s = page();
+        if (index || !first) { s.addImage({ data: raw(image), ...fit(image, FULL) }); return; }
+        para(s, value, first.text, 12);
+        s.addImage({ data: raw(image), ...first.image });
+      });
+    },
+  };
+  for (const name of input.template.blocks) blocks[name]();
 
   const out = await pptx.write({ outputType: "uint8array" });
   return out as Uint8Array;
