@@ -574,6 +574,59 @@ function splitLines(text: string, width: number, count: number): string[] {
   return out;
 }
 
+/** Bề rộng gần đúng của chữ Arial, tính theo cỡ chữ (1 = một em). */
+const arialWidth = (text: string) => [...text.normalize("NFC")].reduce((sum, char) =>
+  sum + (/[\silj.,;:'|!()/tfrI-]/.test(char) ? 0.33 : /[mwMW@%]/.test(char) ? 0.9 : char !== char.toLowerCase() ? 0.72 : 0.56), 0);
+/** Số dòng khi chữ Arial tự xuống dòng theo từ (từ dài hơn cả dòng thì bị ngắt), trừ hao 4% bề rộng. */
+function arialLines(text: string, sizePt: number, widthPx: number): number {
+  const limit = widthPx * 0.96 / (sizePt * 4 / 3);
+  const space = arialWidth(" ");
+  return text.split("\n").reduce((total, paragraph) => {
+    let lines = 1, used = 0;
+    for (const word of paragraph.split(" ")) {
+      const width = arialWidth(word);
+      if (used > 0 && used + space + width > limit) { lines += 1; used = 0; }
+      used += (used > 0 ? space : 0) + width;
+      while (used > limit) { lines += 1; used -= limit; }
+    }
+    return total + lines;
+  }, 0);
+}
+
+/**
+ * Lưu ý (E50): vừa một dòng thì giữ nguyên các dòng kẻ của mẫu; dài hơn (hoặc có xuống dòng) thì gộp E50:W53 thành một khung
+ * tự xuống dòng và nới hàng. Không để chữ tràn khỏi ô: mẫu in vừa một trang nên chữ tràn ngang làm cả phiếu bị thu nhỏ.
+ */
+function fillContractNote(ws: ExcelJS.Worksheet, note: string) {
+  const text = note.replace(/\r\n?/g, "\n").trim();
+  if (!text) return;
+  const top = 50, bottom = 53, size = 10;
+  let width = 0;
+  for (let col = ws.getColumn("E").number; col <= ws.getColumn("W").number; col += 1) width += colPx(ws, col);
+  const lines = arialLines(text, size, width);
+  merge(ws, lines === 1 ? "E50:W50" : "E50:W53");
+  const cell = ws.getCell("E50");
+  cell.value = text;
+  cell.alignment = { horizontal: "left", vertical: "top", wrapText: true };
+  ws.getCell("C50").alignment = { ...ws.getCell("C50").alignment, vertical: "top" };
+  if (lines === 1) return;
+  // Chỉ còn một đường kẻ ở đáy khung
+  for (let row = top; row <= bottom; row += 1) {
+    for (let col = ws.getColumn("C").number; col <= ws.getColumn("W").number; col += 1) {
+      const edge = ws.getCell(row, col);
+      edge.style = { ...edge.style, border: row === bottom ? { bottom: { style: "thin" } } : {} };
+    }
+  }
+  // Phiếu cao hết trang thì đường kẻ đáy không đè lên chân trang
+  ws.pageSetup.margins = { ...ws.pageSetup.margins!, bottom: 0.4 };
+  // Chia đều phần cao thêm cho 4 hàng (Excel giới hạn 409 điểm mỗi hàng)
+  const needed = lines * size * 1.3 + 6;
+  let current = 0;
+  for (let row = top; row <= bottom; row += 1) current += ws.getRow(row).height ?? 15;
+  const extra = Math.max(0, needed - current) / (bottom - top + 1);
+  for (let row = top; row <= bottom; row += 1) ws.getRow(row).height = Math.min(409, (ws.getRow(row).height ?? 15) + extra);
+}
+
 export async function fillContract(template: ArrayBuffer | Uint8Array, input: ContractFormInput): Promise<Uint8Array> {
   // Ô ký theo người ký; bước Lập phiếu và bước Lãnh đạo giữ nguyên ô
   input = { ...input, steps: (await prepareSteps(input.steps)).map((step) => step.box && step.role !== "pic" && step.role !== "leader" ? { ...step, role: step.box } : step) };
@@ -612,7 +665,7 @@ export async function fillContract(template: ArrayBuffer | Uint8Array, input: Co
   mark("G46", "Thông tin hướng dẫn từ khách hàng", attach.customerInstruction, !confirmed);
   mark("G48", "Tiến độ tổng", attach.masterSchedule, !confirmed);
   mark("G49", "Bản vẽ", attach.drawings, !confirmed);
-  if (contract.note) put(ws, "E50", contract.note);
+  fillContractNote(ws, contract.note);
   // Ô ký: HC, Kế toán (KT), Lãnh đạo, VT-Kho, P. Kỹ thuật, Phụ trách. Trong ô chỉ ghi tên người ký,
   // ô "Ngày:" bên dưới (hàng 10) ghi ngày giờ ký
   const boxes: [ApprovalRole, string][] = [["admin_office", "L"], ["accounting", "N"], ["leader", "P"], ["material", "R"], ["technical", "T"], ["pic", "V"]];
@@ -937,7 +990,7 @@ export async function parseContractWorkbook(bytes: ArrayBuffer | Uint8Array): Pr
     const owner = text("Q35"); if (owner) fields.ownerName = owner.slice(0, 200);
     const start = dateOf(ws.getCell("G37").value); if (start) fields.startOn = start;
     const end = dateOf(ws.getCell("P37").value); if (end) fields.endOn = end;
-    const note = text("E50"); if (note) fields.note = note.slice(0, 500);
+    const note = text("E50"); if (note) fields.note = note.slice(0, 2000);
     const count = Object.keys(fields).length;
     if (count > bestCount) { bestCount = count; best = { fields, projectCode: text("E14"), projectName: text("K14") }; }
   }

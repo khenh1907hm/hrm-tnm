@@ -205,7 +205,7 @@ export function ContractTab({ store: projectStore, data, viewer, setNotice }: Ta
               ))}
             </fieldset>
             {missing.length > 0 && <p className="warn-text">Còn thiếu hồ sơ: {missing.map((key) => CONTRACT_ATTACHMENT_LABELS[key]).join("; ")}.{" Vẫn gửi ký được, người ký sẽ thấy."}</p>}
-            <label className="field"><span>Lưu ý</span><input disabled={!editable} value={body.note} onChange={(event) => set({ note: event.target.value })} /></label>
+            <label className="field"><span>Lưu ý</span><textarea rows={3} maxLength={2000} disabled={!editable} value={body.note} onChange={(event) => set({ note: event.target.value })} /></label>
             {current.status === "approved" && <p className="muted">Đã duyệt: giá trị hợp đồng {formatVnd(current.confirmedValue)} được gợi ý khi lập ngân sách P-COST-03 (tab Ngân sách).</p>}
           </>
         )}

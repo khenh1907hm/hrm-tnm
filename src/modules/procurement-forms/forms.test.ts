@@ -171,6 +171,47 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
   });
 });
 
+describe("Lưu Ý của Confirm Contract", () => {
+  const contract = (note: string): ProjectContract => ({
+    id: "c1", projectId: "p1", revision: 1, status: "draft", confirmation: "confirmed", issuedOn: "2026-12-14", description: "Demo", quoteNo: "", quoteDate: null, quoteValue: 0, confirmedValue: 1, customerDocNo: "", customerDocDate: null,
+    paymentTerms: "", customerName: "A", ownerName: "", startOn: null, endOn: null, attachments: noContractAttachments(), note, createdAt: "2026-12-14T01:00:00Z", submittedAt: null, approvedAt: null,
+  });
+  const fill = async (note: string) => {
+    const bytes = await fillContract(template("P-COST-01"), { contract: contract(note), project, steps: [] });
+    const sheet = (await reopen(bytes)).worksheets[0]!;
+    return { bytes, sheet, height: [50, 51, 52, 53].reduce((sum, row) => sum + (sheet.getRow(row).height ?? 0), 0) };
+  };
+
+  it("ngắn: một dòng, giữ các dòng kẻ và chiều cao của mẫu", async () => {
+    const { sheet, height } = await fill("Giao hàng trong giờ hành chính.");
+    expect(sheet.getCell("W50").master.address).toBe("E50");
+    expect(sheet.getCell("E51").isMerged).toBe(false);
+    expect(sheet.getCell("E51").border?.bottom?.style).toBe("thin");
+    expect(height).toBeCloseTo(12.75 + 3 * 20.1, 1);
+  });
+
+  it("dài: gộp khung trong khổ in, tự xuống dòng, càng dài hàng càng cao", async () => {
+    const sentence = "Khối lượng thanh toán theo thực tế nghiệm thu, khách hàng cung cấp điện nước thi công. ";
+    const medium = await fill(sentence.repeat(8)), long = await fill(sentence.repeat(22));
+    for (const { sheet } of [medium, long]) {
+      expect(sheet.getCell("W53").master.address).toBe("E50");
+      expect(sheet.getCell("E50").alignment).toMatchObject({ wrapText: true, vertical: "top" });
+      expect(sheet.getCell("W53").border?.bottom?.style).toBe("thin");
+      expect(sheet.pageSetup.fitToWidth).toBe(1);
+    }
+    // 8 câu 88 ký tự cần ít nhất 7 dòng, mỗi dòng Arial 10 cao 12,75 điểm
+    expect(medium.height).toBeGreaterThan(7 * 12.75);
+    expect(long.height).toBeGreaterThan(medium.height * 2);
+  });
+
+  it("giữ các dòng người dùng tự xuống; nhập lại từ Excel không mất chữ", async () => {
+    const { bytes, sheet } = await fill("Dòng 1\r\nDòng 2\nDòng 3");
+    expect(sheet.getCell("E50").value).toBe("Dòng 1\nDòng 2\nDòng 3");
+    const { parseContractWorkbook } = await import("./forms");
+    expect((await parseContractWorkbook(bytes)).fields.note).toBe("Dòng 1 Dòng 2 Dòng 3");
+  });
+});
+
 describe("ô ký Confirm Contract", () => {
   it("PRC_78 xếp ô theo phòng ban người ký: đầu vào vào KT, hai kỹ sư chung ô Kỹ thuật; đủ viền, không nền vàng", async () => {
     const contract: ProjectContract = {

@@ -116,5 +116,40 @@ describe("createFromCover (tạo dự án + Confirm Contract nháp + ngân sách
     const [sheet] = await purchase.listBudgetSheets(project.id);
     expect(sheet).toMatchObject({ number: "Pr2026-147-01", status: "draft", exchangeRate: 25_000, offerPrice: 10_000_000, contractValue: 10_000_000, confirmation: contract!.confirmation });
     expect(sheet!.lines.map((line) => [line.code, line.budget, line.supplier])).toEqual([["182", 6_000_000, "6.000.000"], ["399", 2_000_000, "2.000.000"]]);
+    // Không có kho tệp (demo): không báo đã đính kèm
+    expect(steps.some((step) => step.label.startsWith("Đính kèm"))).toBe(false);
+  });
+
+  const run = async (attachCover: (contractId: string, kind: string) => Promise<void>, failContract = false) => {
+    let seq = 0;
+    const clock = fixedClock("2026-12-17T09:00:00+07:00");
+    const projects = createMemoryProjectStore({ clock, newId: () => `p${++seq}` });
+    const purchase = createMemoryPurchaseStore({ clock, newId: () => `id${++seq}`, projects });
+    const calls: string[] = [];
+    const store = { ...purchase, newContract: async (id: string) => { if (failContract) throw new Error("FORBIDDEN"); return purchase.newContract(id); }, saveContract: async (...args: Parameters<typeof purchase.saveContract>) => { calls.push("save"); await purchase.saveContract(...args); } };
+    const cover = await parseCoverWorkbook(await buildCover());
+    const { project, steps } = await createFromCover({ store: projects, purchase: store, cover, today: "2026-12-17", code: cover.project.code, name: cover.project.name, address: "Đồng Nai", pm: null, selfPm: null,
+      extras: { ownerName: "", confirmation: "tentative", site: { siteLat: null, siteLng: null, workStart: "08:00", workEnd: "17:00", lunchStart: "12:00", lunchEnd: "13:00" }, members: [] },
+      attachCover: async (id, kind) => { calls.push(`attach:${id}:${kind}`); await attachCover(id, kind); } });
+    return { steps, calls, contracts: await purchase.listContracts(project.id), sheets: await purchase.listBudgetSheets(project.id) };
+  };
+  const attachStep = (steps: readonly { label: string }[]) => steps.find((step) => step.label === "Đính kèm cover file vào Confirm Contract");
+
+  it("tự đính kèm cover file vào ô bắt buộc của Confirm Contract vừa lập, sau khi đã lưu nháp", async () => {
+    const { steps, calls, contracts } = await run(async () => undefined);
+    expect(calls).toEqual(["save", `attach:${contracts[0]!.id}:signedQuoteOrPo`]);
+    expect(attachStep(steps)).toMatchObject({ ok: true, detail: 'Ô "Báo giá có ký xác nhận hoặc PO / Hợp đồng"' });
+  });
+
+  it("tải tệp lỗi: báo rõ ở bước đính kèm, vẫn còn Confirm Contract và ngân sách nháp", async () => {
+    const { steps, contracts, sheets } = await run(async () => { throw new Error("Không tải được tệp cover.xlsx: mất mạng"); });
+    expect(attachStep(steps)).toMatchObject({ ok: false });
+    expect([contracts.length, sheets.length]).toEqual([1, 1]);
+  });
+
+  it("không lập được Confirm Contract thì không tải tệp", async () => {
+    const { steps, calls } = await run(async () => undefined, true);
+    expect(calls).toEqual([]);
+    expect(attachStep(steps)).toBeUndefined();
   });
 });

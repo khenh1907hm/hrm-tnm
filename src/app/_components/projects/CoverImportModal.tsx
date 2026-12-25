@@ -6,6 +6,7 @@ import { systemClock, todayVN } from "../../../lib/clock";
 import { COVER_SECTION_LABELS, type CoverImport, type CoverItem, type CoverSection } from "../../../modules/procurement-forms/coverImport";
 import type { ProjectStore } from "../../../modules/projects/store";
 import { ADD_MEMBER_ROLES, DEFAULT_SITE_SETTINGS, MEMBER_ROLE_LABELS, type MemberRole, type Project, type ProjectInput } from "../../../modules/projects/types";
+import { contractFiles, filesAvailable } from "../purchases/purchaseFiles";
 import { getPurchaseStore } from "../purchases/usePurchaseStore";
 import { createFromCover, type CoverPm, type CoverStep } from "./coverCreate";
 import { SubmitForSigning } from "./SubmitForSigning";
@@ -20,7 +21,7 @@ const STATUS_PILL = (item: CoverItem) => item.status === "ok" ? <span className=
 
 /**
  * Nút "Import cover file" ở trang Dự án: một file Excel 3 sheet (báo giá, BoQ, Budget Sheet) → xem trước phần đọc được / phần phải nhập tay
- * → tạo dự án + Confirm Contract nháp + ngân sách nháp. Các nút "Nhập từ Excel" riêng của từng tab vẫn giữ nguyên.
+ * → tạo dự án + Confirm Contract nháp (kèm chính file này ở ô đính kèm bắt buộc) + ngân sách nháp. Các nút "Nhập từ Excel" riêng của từng tab vẫn giữ nguyên.
  */
 export function CoverImportModal(props: {
   store: ProjectStore; selfPm: OwnProjectCreator | null; setNotice: Notify; onClose: () => void; onOpenProject: (project: Project) => void;
@@ -30,7 +31,7 @@ export function CoverImportModal(props: {
   const { store, selfPm } = props;
   const today = todayVN(systemClock);
   const purchase = useMemo(() => getPurchaseStore(store.mode), [store.mode]);
-  const [fileName, setFileName] = useState("");
+  const [coverFile, setCoverFile] = useState<File | null>(null);
   const [cover, setCover] = useState<CoverImport | null>(null);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
@@ -64,7 +65,7 @@ export function CoverImportModal(props: {
     try {
       const { parseCoverWorkbook } = await import("../../../modules/procurement-forms/coverImport");
       const result = await parseCoverWorkbook(await file.arrayBuffer(), await purchase.costCodes());
-      setCover(result); setFileName(file.name); setCode(result.project.code); setName(result.project.name); setAddress(result.project.address);
+      setCover(result); setCoverFile(file); setCode(result.project.code); setName(result.project.name); setAddress(result.project.address);
     } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
   };
 
@@ -78,7 +79,8 @@ export function CoverImportModal(props: {
     if ((site.siteLat === null) !== (site.siteLng === null)) { setError("Nhập đủ cả vĩ độ và kinh độ của công trường, hoặc để trống cả hai."); setBusy(false); return; }
     try {
       const { siteLat, siteLng, workStart, workEnd, lunchStart, lunchEnd } = site;
-      setDone(await createFromCover({ store, purchase, cover, today, code, name, address, pm, selfPm, extras: { ownerName: owner, confirmation, site: { siteLat, siteLng, workStart, workEnd, lunchStart, lunchEnd }, members } }));
+      setDone(await createFromCover({ store, purchase, cover, today, code, name, address, pm, selfPm, extras: { ownerName: owner, confirmation, site: { siteLat, siteLng, workStart, workEnd, lunchStart, lunchEnd }, members },
+        attachCover: coverFile && store.mode === "live" && filesAvailable() ? (contractId, kind) => contractFiles.upload(contractId, kind, coverFile) : undefined }));
     } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
   };
 
@@ -122,7 +124,7 @@ export function CoverImportModal(props: {
         <div className="ci-body">
           {!cover && (
             <>
-              <p className="muted">Chọn file Excel gồm 3 sheet: báo giá TNM gửi khách (cover), BoQ chi tiết và Budget Sheet (P-COST-03). Hệ thống đọc, cho bạn xem phần nào đã điền được và phần nào phải nhập tay, rồi mới tạo dự án, Confirm Contract nháp và ngân sách nháp. Chưa lưu gì khi chưa bấm Tạo.</p>
+              <p className="muted">Chọn file Excel gồm 3 sheet: báo giá TNM gửi khách (cover), BoQ chi tiết và Budget Sheet (P-COST-03). Hệ thống đọc, cho bạn xem phần nào đã điền được và phần nào phải nhập tay, rồi mới tạo dự án, Confirm Contract nháp (tự đính kèm chính file này) và ngân sách nháp. Chưa lưu gì khi chưa bấm Tạo.</p>
               <label className="button primary"><FileUp className="ico" size={16} aria-hidden="true" /> {busy ? "Đang đọc…" : "Chọn file .xlsx"}
                 <input type="file" accept=".xlsx" hidden disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void read(file); }} />
               </label>
@@ -130,7 +132,7 @@ export function CoverImportModal(props: {
           )}
           {cover && counts && !done && (
             <>
-              <p className="muted"><b>{fileName}</b>: báo giá <b>{cover.sheets.quote ?? "—"}</b> · BoQ <b>{cover.sheets.boq ?? "—"}</b> · budget <b>{cover.sheets.budget ?? "—"}</b></p>
+              <p className="muted"><b>{coverFile?.name}</b>: báo giá <b>{cover.sheets.quote ?? "—"}</b> · BoQ <b>{cover.sheets.boq ?? "—"}</b> · budget <b>{cover.sheets.budget ?? "—"}</b></p>
               <div className="ci-counts">
                 <span className="pill ok">{counts.ok} đã có</span><span className="pill warn">{counts.check} cần kiểm tra</span><span className="pill bad">{counts.required} phải nhập tay</span><span className="pill">{counts.optional} tùy chọn</span>
               </div>

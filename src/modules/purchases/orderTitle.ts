@@ -25,10 +25,10 @@ export function podNameOf(order: { id: string; projectId: string | null; budgetC
  * Tên file các phiếu xuất Excel / PDF: chỉ mã phiếu, không thêm tên biểu mẫu ở đầu hay tên NCC / dự án ở cuối.
  *  - PO: PO-<mã dự án>-<mã vật tư>-<lần đặt> (cùng lần đặt với POD của đơn); chưa có mã vật tư thì dùng số PO.
  *  - Đề nghị thanh toán: <số RFP>-<mã vật tư>.
- *  - Xác nhận dự án: CC-<mã dự án>-<lần>; Ngân sách: NS-<số ngân sách> (số ngân sách đã là <mã dự án>-<lần>).
+ *  - Confirm Contract (xác nhận dự án): CFC-<mã dự án>-<lần>; Ngân sách: NS-<số ngân sách> (số ngân sách đã là <mã dự án>-<lần>).
  */
 export const poFileName = (pod: string | null, poNo: string): string => (pod ? pod.trim().replace(/^POD-/i, "PO-") : poNo.trim());
 export const paymentFileName = (rfpNo: string, fallback: string, budgetCode: string | null): string =>
   [rfpNo.trim() || fallback.trim(), budgetCode?.trim()].filter(Boolean).join("-");
-export const contractFileName = (projectCode: string, revision: number): string => `CC-${projectCode.trim()}-${String(revision).padStart(2, "0")}`;
+export const contractFileName = (projectCode: string, revision: number): string => `CFC-${projectCode.trim()}-${String(revision).padStart(2, "0")}`;
 export const budgetFileName = (number: string): string => `NS-${number.trim()}`;

@@ -41,7 +41,7 @@ describe("tên file phiếu xuất: chỉ mã phiếu", () => {
   it("đề nghị thanh toán, xác nhận dự án, ngân sách", () => {
     expect(paymentFileName("RFP-2612-0005", "DH-1", "182")).toBe("RFP-2612-0005-182");
     expect(paymentFileName("", "DH-1", null)).toBe("DH-1");
-    expect(contractFileName("Pr2026-149", 1)).toBe("CC-Pr2026-149-01");
+    expect(contractFileName("Pr2026-149", 1)).toBe("CFC-Pr2026-149-01");
     expect(budgetFileName("Pr2026-149-02")).toBe("NS-Pr2026-149-02");
   });
 });

@@ -187,7 +187,7 @@ Mỗi mã quy tắc liên kết với tối thiểu một test có tên chứa m
 | PRC-73 | Xuất P-CC-08: số PO, ngày phát hành, giữ logo công ty, kèm danh mục hàng và điều khoản PO. | Đã chốt | `PRC_73` |
 | PRC-74 | Xuất P-CF-03: dòng thanh toán theo PO + hóa đơn (trước thuế, VAT), lịch sử các khoản đã chi của PO. | Đã chốt | `PRC_74` |
 | PRC-75 | Xuất P-COST-05: loại báo cáo, bảng A–E có công thức, diễn giải, hồ sơ kèm Có / Không. | Đã chốt | `PRC_75` |
-| PRC-76 | Xuất P-COST-01: xác nhận / xác nhận tạm, giá trị, điều khoản thanh toán, đánh dấu hồ sơ theo trường hợp. | Đã chốt | `PRC_76` |
+| PRC-76 | Xuất P-COST-01: xác nhận / xác nhận tạm, giá trị, điều khoản thanh toán, đánh dấu hồ sơ theo trường hợp; Lưu ý dài tự xuống dòng, hàng cao theo; tên file CFC-<mã dự án>-<lần>. | Đã chốt | `PRC_76` |
 | PRC-77 | P-COST-08 dựng mẫu mới (file .xls gốc có virus macro), kèm sheet bảng so sánh báo giá khi có. | Đã chốt | `PRC_77` |
 | PRC-78 | Nhập ngân sách từ file Excel P-COST-03 cũ (kể cả file đã xuất từ web) vào lần nháp; mã ngoài danh mục bỏ qua; file không có mã nào thì báo lỗi. | Đã chốt | `PRC_78` |
 | PRC-79 | Lịch thanh toán nhiều đợt: mỗi đợt thuộc một mốc (tạm ứng / trước nhận hàng / sau nhận hàng), 1–12 đợt, mỗi đợt > 0%, tổng đúng 100%; số tiền từng đợt làm tròn cộng dồn để tổng bằng giá trị đơn; tiền đã chi / đang chờ của mốc dồn lần lượt vào các đợt của mốc. | Đã chốt | `PRC_79` |
