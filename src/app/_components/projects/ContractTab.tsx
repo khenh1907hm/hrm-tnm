@@ -47,7 +47,7 @@ export function ContractTab({ store: projectStore, data, viewer, reload, setNoti
   const live = filesAvailable();
   const [files, setFiles] = useState<{ id: string; items: Attachment[] } | null>(null);
   const [filesKey, setFilesKey] = useState(0);
-  const [withCover, setWithCover] = useState(false);
+  const [withCover, setWithCover] = useState(true);
   const [reading, setReading] = useState(false);
   const onFiles = useCallback((items: Attachment[], id: string) => setFiles({ id, items }), []);
   const load = useCallback(() => store.listContracts(projectId), [store, projectId]);
@@ -168,7 +168,7 @@ export function ContractTab({ store: projectStore, data, viewer, reload, setNoti
             {current && body && <FormExportButtons code="P-COST-01" fileBase={contractFileName(data.project.code, current.revision)} setNotice={setNotice} build={async (forms, template) => forms.fillContract(template!, {
               contract: { ...current, ...body }, project: { code: data.project.code, name: data.project.name },
               steps: current.status === "draft" ? [] : await withSignBoxes(await store.listSteps("contract", current.id)),
-            })} withCover={withCover} attachments={async () => {
+            })} attachments={async () => {
               const { own, cover } = await splitCover(projectId, await contractFiles.list(current.id));
               return { api: contractFiles, items: withoutRepeats(own), cover: withCover ? cover : undefined };
             }} />}

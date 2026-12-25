@@ -94,7 +94,7 @@ const safeName = (text: string) => text.normalize("NFC").replace(/[\\/:*?"<>|]+/
  * Hai nút "Excel <tên biểu mẫu>" và "PDF": điền dữ liệu đang xem vào đúng mẫu công ty rồi tải về.
  * PDF chuyển từ chính file Excel đó trên máy chủ (cần máy chuyển PDF đã cài; chưa có thì báo rõ).
  */
-export function FormExportButtons(props: { code: FormCode; fileBase: string; build: (forms: FormsModule, template: ArrayBuffer | null) => Promise<Uint8Array>; setNotice: Notify; compact?: boolean; attachments?: (() => Promise<{ api: AttachmentApi; items: Attachment[]; cover?: CoverSource | undefined }>) | undefined; /** Đang chọn kèm Cover & Detail: ghi rõ trên nút. */ withCover?: boolean; fileName?: (() => Promise<string | null>) | undefined }) {
+export function FormExportButtons(props: { code: FormCode; fileBase: string; build: (forms: FormsModule, template: ArrayBuffer | null) => Promise<Uint8Array>; setNotice: Notify; compact?: boolean; attachments?: (() => Promise<{ api: AttachmentApi; items: Attachment[]; cover?: CoverSource | undefined }>) | undefined; fileName?: (() => Promise<string | null>) | undefined }) {
   const [busy, setBusy] = useState<"xlsx" | "pdf" | "print" | null>(null);
   const run = async (format: "xlsx" | "pdf" | "print") => {
     setBusy(format);
@@ -134,7 +134,7 @@ export function FormExportButtons(props: { code: FormCode; fileBase: string; bui
         <FileSpreadsheet className="ico" size={16} aria-hidden="true" /> {busy === "xlsx" ? "Đang tạo…" : props.compact ? "Excel" : `Excel ${FORM_TITLES[props.code]}`}
       </button>
       <button type="button" className="button" disabled={busy !== null} onClick={() => void run("pdf")} title="Tải bản PDF (chuyển từ file Excel theo mẫu)">
-        <FileDown className="ico" size={16} aria-hidden="true" /> {busy === "pdf" ? "Đang tạo…" : props.withCover ? "PDF kèm Cover & Detail" : "PDF"}
+        <FileDown className="ico" size={16} aria-hidden="true" /> {busy === "pdf" ? "Đang tạo…" : "PDF"}
       </button>
       <button type="button" className="button" disabled={busy !== null} onClick={() => void run("print")} title="Bản in để ký tay: để trống chỗ ký, chỉ ghi họ tên người ký">
         <Printer className="ico" size={16} aria-hidden="true" /> {busy === "print" ? "Đang tạo…" : props.compact ? "In" : "Bản in"}

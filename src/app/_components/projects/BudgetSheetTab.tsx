@@ -47,7 +47,7 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
   const [codes, setCodes] = useState<CostCode[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ id: string; header: BudgetSheetHeader; lines: BudgetLine[] } | null>(null);
-  const [withCover, setWithCover] = useState(false);
+  const [withCover, setWithCover] = useState(true);
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -142,7 +142,7 @@ export function BudgetSheetTab({ store: projectStore, data, viewer, setNotice, r
               sheet: { ...current, ...working.header, lines: working.lines }, codes,
               project: { code: data.project.code, name: data.project.name, site: data.project.site, plannedStart: data.project.plannedStart ?? contract?.startOn, plannedEnd: data.project.plannedEnd ?? contract?.endOn },
               steps: current.status === "draft" ? [] : await store.listSteps("budget", current.id),
-            })} withCover={withCover} attachments={withCover ? async () => ({ api: contractFiles, items: [], cover: (await splitCover(projectId, [])).cover }) : undefined} />}
+            })} attachments={withCover ? async () => ({ api: contractFiles, items: [], cover: (await splitCover(projectId, [])).cover }) : undefined} />}
           </div>
         </div>
         {working && contract && <p className="muted">Loại, số báo giá, giá báo khách và giá trị hợp đồng lấy theo Confirm Contract lần {contract.revision} đã duyệt (sửa ở tab Confirm Contract).</p>}
