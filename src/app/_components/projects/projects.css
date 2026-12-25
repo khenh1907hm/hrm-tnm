@@ -372,3 +372,19 @@
 /* Ô chọn dài không đẩy trang tràn ngang trên điện thoại */
 .pj-toolbar { min-width: 0; max-width: 100%; }
 .pj-toolbar select { max-width: 100%; }
+
+/* Cover file của dự án */
+.ci-existing { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 10px; background: var(--info-bg); }
+.ci-existing p { flex: 1 1 320px; }
+.ci-pick { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.ci-table th { text-align: left; }
+.cv-current { display: flex; gap: 12px; align-items: flex-start; }
+.cv-current > svg { flex: none; color: var(--ok); }
+.cv-current > div { min-width: 0; flex: 1; }
+.cv-current p { margin: 0; overflow-wrap: anywhere; }
+.cv-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 16px; margin: 10px 0 0; }
+.cv-facts dt { color: var(--muted); font-size: 12px; }
+.cv-facts dd { margin: 0; overflow-wrap: anywhere; }
+.cv-drop { min-height: 76px; padding: 12px 16px; margin-top: 12px; }
+.cv-older { margin-top: 10px; }
+.cv-older ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }

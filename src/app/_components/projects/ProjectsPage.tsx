@@ -122,7 +122,7 @@ export function ProjectsPage(props: Props) {
       <div className="page-head">
         <div><h1>Dự án</h1><p>Ngày bắt đầu, kết thúc, sơ đồ nhân sự, chấm công và ngân sách của từng dự án.</p></div>
         {mayCreate && <div className="button-row">
-          <button type="button" className="button" onClick={() => setCoverOpen(true)} title="Tạo dự án từ file Excel 3 sheet: báo giá, BoQ, Budget Sheet"><FileUp className="ico" size={16} aria-hidden="true" /> Import cover file</button>
+          <button type="button" className="button" onClick={() => setCoverOpen(true)} title="Tạo dự án, hoặc cập nhật dự án đã có, từ file Excel 3 sheet: báo giá, BoQ, Budget Sheet"><FileUp className="ico" size={16} aria-hidden="true" /> Import cover file</button>
           <button type="button" className="button primary" onClick={() => setForm("new")}><Plus className="ico" size={16} aria-hidden="true" /> Tạo dự án</button>
         </div>}
       </div>
@@ -178,7 +178,7 @@ export function ProjectsPage(props: Props) {
         </div>
       )}
       {form && <ProjectFormModal store={store} employees={props.employees} selfPm={form === "new" ? selfPm : null} initial={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={(saved) => { setForm(null); setNotice("Đã tạo dự án.", "success"); void reloadAll(); props.onOpen(saved.id); }} />}
-      {coverOpen && <CoverImportModal store={store} selfPm={selfPm} setNotice={setNotice}
+      {coverOpen && <CoverImportModal store={store} selfPm={selfPm} canEditProject={manages} setNotice={setNotice}
         onClose={() => { setCoverOpen(false); void reloadAll(); }}
         onOpenProject={(saved) => { setCoverOpen(false); void reloadAll(); props.onOpen(saved.id); }}
         employeePicker={(label, onPick, exclude) => <EmployeePicker label={label} source={coverPmSource} {...(exclude ? { exclude } : {})} onPick={(option) => onPick(option ? { id: option.id, code: option.code, name: option.name } : null)} />} />}

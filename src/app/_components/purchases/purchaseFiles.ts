@@ -57,8 +57,10 @@ export function attachmentApi(bucket: string, table: string, parentColumn: strin
     async remove(item) {
       const client = getSupabaseClient();
       if (!client) return;
-      const { error } = await client.from(table).delete().eq("id", item.id);
+      // Không có quyền thì máy chủ xóa 0 dòng mà không báo lỗi: phải dừng ở đây, không được xóa tệp trong kho
+      const { data, error } = await client.from(table).delete().eq("id", item.id).select("id");
       if (error) throw new Error(error.message);
+      if (!data?.length) throw new Error(`Chỉ người tải lên hoặc Admin xóa được tệp ${item.fileName}.`);
       await client.storage.from(bucket).remove([item.path]);
     },
     async download(item) {

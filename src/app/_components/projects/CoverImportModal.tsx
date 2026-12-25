@@ -6,8 +6,10 @@ import { systemClock, todayVN } from "../../../lib/clock";
 import { COVER_SECTION_LABELS, type CoverImport, type CoverItem, type CoverSection } from "../../../modules/procurement-forms/coverImport";
 import type { ProjectStore } from "../../../modules/projects/store";
 import { ADD_MEMBER_ROLES, DEFAULT_SITE_SETTINGS, MEMBER_ROLE_LABELS, type MemberRole, type Project, type ProjectInput } from "../../../modules/projects/types";
-import { contractFiles, filesAvailable } from "../purchases/purchaseFiles";
 import { getPurchaseStore } from "../purchases/usePurchaseStore";
+import { coverInfo } from "../../../modules/procurement-forms/coverUpdate";
+import { coverFiles } from "./coverFiles";
+import { CoverUpdateModal } from "./CoverUpdateModal";
 import { createFromCover, type CoverPm, type CoverStep } from "./coverCreate";
 import { SubmitForSigning } from "./SubmitForSigning";
 import type { Notify } from "../Toast";
@@ -24,7 +26,7 @@ const STATUS_PILL = (item: CoverItem) => item.status === "ok" ? <span className=
  * → tạo dự án + Confirm Contract nháp (kèm chính file này ở ô đính kèm bắt buộc) + ngân sách nháp. Các nút "Nhập từ Excel" riêng của từng tab vẫn giữ nguyên.
  */
 export function CoverImportModal(props: {
-  store: ProjectStore; selfPm: OwnProjectCreator | null; setNotice: Notify; onClose: () => void; onOpenProject: (project: Project) => void;
+  store: ProjectStore; selfPm: OwnProjectCreator | null; canEditProject: boolean; setNotice: Notify; onClose: () => void; onOpenProject: (project: Project) => void;
   /** Ô chọn một nhân sự (dùng lại bộ chọn của form Tạo dự án). */
   employeePicker: (label: string, onPick: (person: CoverPm | null) => void, exclude?: ReadonlySet<string>) => ReactNode;
 }) {
@@ -52,13 +54,15 @@ export function CoverImportModal(props: {
   const [done, setDone] = useState<{ project: Project; steps: CoverStep[] } | null>(null);
 
   // Báo trùng mã ngay khi đọc file / gõ mã (máy chủ vẫn chặn lần cuối, kể cả dự án người này không nhìn thấy)
-  const [taken, setTaken] = useState<string[]>([]);
+  const [taken, setTaken] = useState<Project[]>([]);
+  const [updating, setUpdating] = useState<Project | null>(null);
   useEffect(() => {
     let active = true;
-    void store.listProjects().then((list) => { if (active) setTaken(list.map((project) => projectCodeKey(project.code))); }, () => undefined);
+    void store.listProjects().then((list) => { if (active) setTaken(list); }, () => undefined);
     return () => { active = false; };
   }, [store]);
-  const duplicate = Boolean(code.trim()) && taken.includes(projectCodeKey(code));
+  const existing = code.trim() ? taken.find((project) => projectCodeKey(project.code) === projectCodeKey(code)) : undefined;
+  const duplicate = Boolean(existing);
 
   const read = async (file: File) => {
     setBusy(true); setError("");
@@ -70,7 +74,7 @@ export function CoverImportModal(props: {
   };
 
   const create = async () => {
-    if (!cover) return;
+    if (!cover || !coverFile) return;
     if (!code.trim() || !name.trim()) { setError("Nhập mã và tên dự án."); return; }
     if (duplicate) { setError("Mã dự án đã tồn tại."); return; }
     if (!address.trim()) { setError("Nhập địa chỉ công trình (dùng làm nơi giao hàng của đơn mua cho dự án)."); return; }
@@ -80,7 +84,7 @@ export function CoverImportModal(props: {
     try {
       const { siteLat, siteLng, workStart, workEnd, lunchStart, lunchEnd } = site;
       setDone(await createFromCover({ store, purchase, cover, today, code, name, address, pm, selfPm, extras: { ownerName: owner, confirmation, site: { siteLat, siteLng, workStart, workEnd, lunchStart, lunchEnd }, members },
-        attachCover: coverFile && store.mode === "live" && filesAvailable() ? (contractId, kind) => contractFiles.upload(contractId, kind, coverFile) : undefined }));
+        storeCover: (projectId) => coverFiles.save(projectId, coverFile, coverInfo(cover)) }));
     } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
   };
 
@@ -117,6 +121,8 @@ export function CoverImportModal(props: {
     ...fileItems.filter((item) => item.status !== "ok").sort((a, b) => Number(Boolean(b.required)) - Number(Boolean(a.required)) || (a.status === "manual" ? 0 : 1) - (b.status === "manual" ? 0 : 1)),
   ] : [];
 
+  if (updating && cover && coverFile) return <CoverUpdateModal store={store} project={updating} canEditProject={props.canEditProject} setNotice={props.setNotice} initial={{ cover, file: coverFile }} onClose={props.onClose} onDone={() => props.onOpenProject(updating)} />;
+
   return (
     <div className="modal-backdrop" role="presentation" onKeyDown={(event) => { if (event.key === "Escape" && !busy) props.onClose(); }}>
       <section className="modal-card ci-card" role="dialog" aria-modal="true" aria-labelledby="ci-title">
@@ -124,7 +130,7 @@ export function CoverImportModal(props: {
         <div className="ci-body">
           {!cover && (
             <>
-              <p className="muted">Chọn hoặc kéo thả file Excel gồm 3 sheet: báo giá TNM gửi khách (cover), BoQ chi tiết và Budget Sheet (P-COST-03). Hệ thống đọc, cho bạn xem phần nào đã điền được và phần nào phải nhập tay, rồi mới tạo dự án, Confirm Contract nháp (tự đính kèm chính file này) và ngân sách nháp. Chưa lưu gì khi chưa bấm Tạo.</p>
+              <p className="muted">Chọn hoặc kéo thả file Excel gồm 3 sheet: báo giá TNM gửi khách (cover), BoQ chi tiết và Budget Sheet (P-COST-03). Hệ thống đọc, cho bạn xem phần nào đã điền được và phần nào phải nhập tay, rồi mới tạo dự án, Confirm Contract nháp (tự đính kèm chính file này) và ngân sách nháp. Dự án đã có thì cập nhật theo cover mới. Chưa lưu gì khi chưa bấm nút xác nhận.</p>
               <label className="drop-box"><FileUp size={30} aria-hidden="true" /><b>{busy ? "Đang đọc…" : "Kéo thả file Excel vào đây"}</b><small>hoặc bấm để chọn file .xlsx từ máy</small>
                 <input type="file" accept=".xlsx" hidden disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void read(file); }} />
               </label>
@@ -136,6 +142,10 @@ export function CoverImportModal(props: {
               <div className="ci-counts">
                 <span className="pill ok">{counts.ok} đã có</span><span className="pill warn">{counts.check} cần kiểm tra</span><span className="pill bad">{counts.required} phải nhập tay</span><span className="pill">{counts.optional} tùy chọn</span>
               </div>
+              {existing && <div className="ci-existing" role="status">
+                <p><b>{existing.code} · {existing.name}</b> đã có trên hệ thống. Cập nhật cover cho dự án này, không cần tạo dự án thứ hai.</p>
+                <button type="button" className="button primary" disabled={busy} onClick={() => setUpdating(existing)}>Cập nhật dự án này</button>
+              </div>}
               <div className="ci-box"><h3>Thông tin dự án</h3><div className="form-grid ci-form">
                 <label className="field"><span>Mã dự án *</span><input value={code} maxLength={40} aria-invalid={duplicate} onChange={(event) => setCode(event.target.value)} />{duplicate && <small className="form-error" role="alert">Mã dự án đã tồn tại.</small>}</label>
                 <label className="field"><span>Tên dự án *</span><input value={name} maxLength={300} onChange={(event) => setName(event.target.value)} /></label>
