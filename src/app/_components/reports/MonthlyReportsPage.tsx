@@ -12,6 +12,7 @@ import type { Notify } from "../Toast";
 import { ManpowerCharts } from "./ManpowerCharts";
 import { MonthFolderDownload, MonthlyFolder } from "./MonthlyFolder";
 import { MonthlyPart, MonthlyPicker, MonthlySummary, stepsOf } from "./MonthlyReportBuilder";
+import { SiteExcel } from "./PartExcel";
 import { ToolGroups } from "./QbbParts";
 import { useMonthlyReport, type Part } from "./useMonthlyReport";
 import { SiteInspections, type InspectionViewer } from "./SiteInspections";
@@ -161,7 +162,7 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
         })}
       </ol></nav>}
       {!live ? <p className="muted">Báo cáo hằng tháng cần đăng nhập (chế độ thật).</p>
-        : tab === "site" ? (viewer ? <SiteInspections key={`${m.month}|${m.revision}`} viewer={viewer} projectId={projectId} month={m.month} onMonth={(value) => void m.pickMonth(value)} openId={openId} onOpen={(id) => go("site", id)} onSaved={refresh} setNotice={setNotice} /> : <SkeletonTable rows={4} />)
+        : tab === "site" ? (viewer ? <>{!openId && <SiteExcel m={m} />}<SiteInspections key={`${m.month}|${m.revision}`} viewer={viewer} projectId={projectId} month={m.month} onMonth={(value) => void m.pickMonth(value)} openId={openId} onOpen={(id) => go("site", id)} onSaved={refresh} setNotice={setNotice} /></> : <SkeletonTable rows={4} />)
           : tab === "tools" ? <>{props.toolsSlot ? props.toolsSlot(refresh) : <ToolReports setNotice={setNotice} />}{qbb && <ToolGroups m={m} />}</>
             : tab === "manpower" ? (m.projectId ? <ManpowerCharts key={m.revision} projectStore={props.projectStore} setNotice={setNotice} selection={{ projectId: m.projectId, month: m.month, pickProject: m.pickProject, pickMonth: m.pickMonth, onSaved: refresh, onDirty: m.setManpowerDirty }} /> : <SkeletonTable rows={4} />)
               : tab === "monthly" ? <MonthlySummary m={m} viewerName={viewer?.name ?? ""} go={open} />

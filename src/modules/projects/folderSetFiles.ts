@@ -7,7 +7,7 @@ import { ITEM_KEYS, parseToolCheckWorkbook, type ImportedPhoto, type LoadedImage
 import { FIRST_PERSON, FRAMES } from "./trainingWorkbook";
 
 /** Đọc lại các file Excel của bộ dùng chung (đúng mẫu web đã xuất), và file "Ke hoach, IWP, ghi chu". */
-function plain(value: ExcelJS.CellValue): string | number | Date | boolean | null {
+export function plain(value: ExcelJS.CellValue): string | number | Date | boolean | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== "object" || value instanceof Date) return value;
   if ("richText" in value) return value.richText.map((part) => part.text).join("");
@@ -25,7 +25,7 @@ function numberAt(ws: ExcelJS.Worksheet, row: number, col: number, max = 9999): 
   return value;
 }
 const whole = (ws: ExcelJS.Worksheet, row: number, col: number) => { const value = numberAt(ws, row, col); return value === null ? null : Math.floor(value); };
-async function open(bytes: ArrayBuffer) {
+export async function open(bytes: ArrayBuffer) {
   const wb = new ExcelJS.Workbook();
   try { await wb.xlsx.load(bytes); } catch { throw new Error("Không mở được file (đang lưu dở hoặc bị hỏng)."); }
   return wb;
@@ -65,7 +65,7 @@ async function readEquipment(bytes: ArrayBuffer, month: string): Promise<SetEqui
   return rows.map((row) => { const at = later.findIndex((item) => same(item.label) === same(row.label)); const found = at >= 0 ? later.splice(at, 1)[0]! : null; const next = found?.counts.filter((value) => value !== null) ?? []; return { label: row.label, ...commonOf(row.counts.map((value) => value ?? 0)), next: next.length ? commonOf(next).count : null, remark: row.remark }; });
 }
 
-async function readBattery(bytes: ArrayBuffer): Promise<SetBattery> {
+export async function readBattery(bytes: ArrayBuffer): Promise<SetBattery> {
   const wb = await loadCells(bytes);
   for (const ws of wb.worksheets) {
     let head = 0;
@@ -107,7 +107,7 @@ function placeOf(ws: ExcelJS.Worksheet, tl: ExcelJS.Anchor) {
   const width = (ws.getColumn(tl.nativeCol + 1).width ?? 9) * 7 + 5, height = (ws.getRow(tl.nativeRow + 1).height ?? 15) * 4 / 3;
   return { col: tl.nativeCol + Math.min(0.99, tl.nativeColOff / EMU / width), row: tl.nativeRow + Math.min(0.99, tl.nativeRowOff / EMU / height) };
 }
-async function imagesOf(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, token: PhotoToken, notes: string[]) {
+export async function imagesOf(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, token: PhotoToken, notes: string[]) {
   const out: { row: number; col: number; token: string }[] = [];
   const placed = ws.getImages().map((image) => ({ image, at: placeOf(ws, (image.range as { tl: ExcelJS.Anchor }).tl) })).sort((a, b) => Math.floor(a.at.row + 0.2) - Math.floor(b.at.row + 0.2) || a.at.col - b.at.col);
   for (const { image, at } of placed) {
@@ -243,7 +243,7 @@ export async function readCheckFile(bytes: ArrayBuffer, token: PhotoToken): Prom
   return { date: file.date ?? "", checkedBy: oneLine(file.checkedBy), rows };
 }
 
-const isoOf = (value: ExcelJS.CellValue): string => {
+export const isoOf = (value: ExcelJS.CellValue): string => {
   const raw = plain(value);
   if (raw instanceof Date) return raw.toISOString().slice(0, 10);
   // Ngày nằm trong ô chưa định dạng ngày: Excel lưu thành số ngày kể từ 30/12/1899

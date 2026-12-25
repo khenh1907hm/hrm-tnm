@@ -11,6 +11,7 @@ import { machineRatio } from "../../../modules/projects/qbbReport";
 import type { DeckBlock, QbbBlock, ReportTemplate } from "../../../modules/projects/reportTemplates";
 import { SkeletonTable } from "../Skeleton";
 import { Panel, Photos, StartPanel, whole } from "./monthlyShared";
+import { PartExcel, TrainingExcel } from "./PartExcel";
 import { isQbbPart, QbbPart } from "./QbbParts";
 import { monthLabel as label, uid, type MonthlyState, type Part } from "./useMonthlyReport";
 import "./manpower.css";
@@ -125,7 +126,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
 
   const period = m.project ? projectPeriod(m.project) : { start: "", end: "" };
   if (part === "profile") return (
-    <Panel title="I. Thông tin chung của dự án" hint="Khai một lần, dùng cho mọi tháng: bìa, I. Tổng quan dự án. Thời gian công trình tự lấy từ ngày của dự án.">
+    <Panel title="I. Thông tin chung của dự án" hint="Khai một lần, dùng cho mọi tháng: bìa, I. Tổng quan dự án. Thời gian công trình tự lấy từ ngày của dự án." actions={<PartExcel m={m} part="profile" />}>
       <div className="mrb-grid">
         <label className="field"><span>Tiêu đề bìa</span><input value={profile.coverTitle} maxLength={120} readOnly={!canEdit} onChange={(event) => editProfile({ coverTitle: event.target.value })} /></label>
         <label className="field"><span>Dòng dưới tiêu đề</span><input value={profile.coverSubtitle} maxLength={120} readOnly={!canEdit} onChange={(event) => editProfile({ coverSubtitle: event.target.value })} /></label>
@@ -146,7 +147,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
   if (!report) return <StartPanel m={m} />;
 
   if (part === "equipment") return (
-    <Panel title={`IV.1–2 Xe nâng, giàn giáo tháng ${mNo}`} hint={`Số lượng mặc định cả tháng; sửa riêng ngày nào thì ô đó tô đậm. Cột Tháng sau là số dự kiến tháng ${m.nNo}; để trống thì file không có bảng tháng ${m.nNo}.`}>
+    <Panel title={`IV.1–2 Xe nâng, giàn giáo tháng ${mNo}`} hint={`Số lượng mặc định cả tháng; sửa riêng ngày nào thì ô đó tô đậm. Cột Tháng sau là số dự kiến tháng ${m.nNo}; để trống thì file không có bảng tháng ${m.nNo}.`} actions={<PartExcel m={m} part="equipment" />}>
       <EquipmentGrid month={month} rows={report.equipment} canEdit={canEdit} onChange={(equipment) => edit({ equipment })} />
       {canEdit && <div className="button-row"><button type="button" className="button" onClick={() => edit({ equipment: [...report.equipment, { id: uid(), kind: "other", label: "", count: 0, days: {}, remark: "", nextCount: null }] })}><Plus size={15} aria-hidden="true" /> Thêm thiết bị</button></div>}
       <label className="field"><span>Kết quả thực hiện (để trống: tự viết theo bảng)</span><textarea rows={2} value={report.notes.equipment} readOnly={!canEdit} onChange={(event) => edit({ notes: { ...report.notes, equipment: event.target.value } })} /></label>
@@ -157,7 +158,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
     const ratio = overallRatio(report);
     const typed = (value: string) => (value === "" ? null : Math.min(100, Math.max(0, Number(value))));
     return (
-      <Panel title={`IV.5 Thiết bị cầm tay dùng pin${ratio === null ? "" : ` · ${percentText(ratio)}`}`} hint={`Mục tiêu tỷ lệ máy pin ≥ ${BATTERY_TARGET}%. Bạn nhập tỷ lệ từng thiết bị; ô Tổng là trung bình các ô đã nhập.`}>
+      <Panel title={`IV.5 Thiết bị cầm tay dùng pin${ratio === null ? "" : ` · ${percentText(ratio)}`}`} hint={`Mục tiêu tỷ lệ máy pin ≥ ${BATTERY_TARGET}%. Bạn nhập tỷ lệ từng thiết bị; ô Tổng là trung bình các ô đã nhập.`} actions={<PartExcel m={m} part="battery" />}>
         <div className="mp-scroll"><table className="mr-table">
           <thead><tr><th>STT</th><th>Tên thiết bị</th><th>Cầm tay điện</th><th>Cầm tay pin</th><th>Tổng</th><th>Tỷ lệ pin (%)</th><th /></tr></thead>
           <tbody>
@@ -182,7 +183,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
   }
 
   if (part === "training") return (
-    <Panel title={`${qbb ? "8." : "IV.6"} Huấn luyện tháng ${mNo}`} hint="Mỗi buổi thành một trang PowerPoint và một file Báo cáo huấn luyện BC-04-F07 (Excel). Ảnh 1–2 thuộc đề mục 1, 3–4 đề mục 2, 5–8 đề mục 3.">
+    <Panel title={`${qbb ? "8." : "IV.6"} Huấn luyện tháng ${mNo}`} hint="Mỗi buổi thành một trang PowerPoint và một file Báo cáo huấn luyện BC-04-F07 (Excel). Ảnh 1–2 thuộc đề mục 1, 3–4 đề mục 2, 5–8 đề mục 3." actions={<TrainingExcel m={m} />}>
       {report.trainings.map((item) => <TrainingItem key={item.id} m={m} item={item} employees={props.employees} onChange={(patch) => edit({ trainings: report.trainings.map((row) => (row.id === item.id ? { ...row, ...patch } : row)) })} onRemove={() => edit({ trainings: report.trainings.filter((row) => row.id !== item.id) })} />)}
       {!report.trainings.length && <p className="muted">Chưa có buổi huấn luyện nào trong tháng {mNo}.</p>}
       {canEdit && <div className="button-row"><button type="button" className="button" onClick={() => edit({ trainings: [...report.trainings, newTraining(uid(), `${month}-01`)] })}><Plus size={15} aria-hidden="true" /> Thêm buổi huấn luyện</button></div>}
@@ -191,7 +192,7 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
 
   const source = ready.manpower;
   if (part === "progress") return (
-    <Panel title={`V.1 Công việc đã thực hiện tháng ${mNo}`} hint={`Tự lấy từ Manpower Chart tháng ${mNo}, sửa lại cho đúng thực tế. Khu vực nào có ảnh thì có một trang ảnh riêng trong file.`}>
+    <Panel title={`V.1 Công việc đã thực hiện tháng ${mNo}`} hint={`Tự lấy từ Manpower Chart tháng ${mNo}, sửa lại cho đúng thực tế. Khu vực nào có ảnh thì có một trang ảnh riêng trong file.`} actions={<PartExcel m={m} part="progress" />}>
       {canEdit && source?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={async () => { if (!report.progress.length || await confirmDialog("Thay danh sách việc đã làm bằng dữ liệu Manpower Chart? Ảnh đã thêm sẽ bỏ.")) edit({ progress: progressFromManpower(source, uid) }); }}><Wand2 size={15} aria-hidden="true" /> Lấy lại từ Manpower Chart tháng {mNo}</button></div> : canEdit && blank(report.progress) && !blank(report.plan) ? <div className="button-row"><button type="button" className="button" onClick={() => edit({ progress: progressFromPlan(report.plan, uid) })}><Wand2 size={15} aria-hidden="true" /> Lấy từ kế hoạch đã đặt cho tháng {mNo}</button></div> : null}
       {report.progress.map((item) => {
         const set = (patch: Partial<typeof item>) => edit({ progress: report.progress.map((row) => (row.id === item.id ? { ...row, ...patch } : row)) });
@@ -225,7 +226,7 @@ function PlanPanel(props: { m: MonthlyState; title: string; month: number; items
   const { m, items, chart, onChange } = props;
   const { canEdit, urls, upload } = m;
   return (
-    <Panel title={props.title} hint="Mỗi công việc kèm bản vẽ khu vực; mỗi bản vẽ một trang trong file.">
+    <Panel title={props.title} hint="Mỗi công việc kèm bản vẽ khu vực; mỗi bản vẽ một trang trong file." actions={<PartExcel m={m} part="plan" />}>
       {canEdit && chart?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={async () => { if (!items.length || await confirmDialog(`Thay kế hoạch tháng ${props.month} bằng Manpower Chart? Ảnh bản vẽ đã thêm sẽ bỏ.`)) onChange(planFromManpower(chart, uid)); }}><Wand2 size={15} aria-hidden="true" /> Lấy từ Manpower Chart tháng {props.month}</button></div> : null}
       {items.map((item, index) => {
         const set = (patch: Partial<PlanItem>) => onChange(items.map((row) => (row.id === item.id ? { ...row, ...patch } : row)));

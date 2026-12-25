@@ -13,6 +13,8 @@ import type { OrgChart } from "../../../modules/projects/orgChart";
 import type { ProjectStore } from "../../../modules/projects/store";
 import type { Project } from "../../../modules/projects/types";
 import type { ReportTemplate } from "../../../modules/projects/reportTemplates";
+import type { ExcelPart, PartData } from "../../../modules/projects/partExcel";
+import { staffMonths, toolKey } from "../../../modules/projects/qbbReport";
 import { ITEM_KEYS, type ImportedPhoto, type LoadedImage, type ToolCheck } from "../../../modules/projects/toolCheck";
 import { orgChartPdfBytes, signatureOf } from "../projects/OrgChartTab";
 import type { EmployeeSource } from "../projects/projectShared";
@@ -40,6 +42,11 @@ export type OutFile = { name: string; type: string; bytes: Uint8Array };
 export type MonthFile = OutFile & { kind: SetKind; check?: ToolCheck; training?: Training; inspection?: Inspection; photos?: ReadonlyMap<string, LoadedImage> };
 /** Chỗ sửa lấy từ bộ file trong folder. images: ảnh mới theo mã "new:…". */
 export type SetTake = { data: Partial<SetData>; sections: SetSection[]; checks: SetCheck[]; trainings: { id?: string | undefined; training: SetTraining }[]; inspection: SetInspection | null; images: ReadonlyMap<string, ImportedPhoto> };
+/** Phiếu Ban Giám đốc kiểm tra trống, để tạo file mẫu. */
+function emptyInspection(projectId: string): Inspection {
+  const item: Inspection["items"][number] = { id: "b", seq: 1, location: "", foundTime: "", problem: "", countermeasure: "", targetDate: null, beforePhoto: null, beforeMarks: [], afterPhoto: null, afterMarks: [], comment: "", finishDate: null, fixedByName: "", fixedAt: null };
+  return { id: "", projectId, number: "", checkDate: "", reporterId: "", reporterName: "", attentionEmployeeId: null, attentionName: "", cc: "", status: "draft", note: "", submittedAt: null, fixedAt: null, closedAt: null, createdAt: "", leftLogoId: null, showCertLogo: true, items: [item] };
+}
 function uniqueNames(files: MonthFile[]): MonthFile[] {
   const used = new Set<string>();
   return files.map((file) => {
@@ -192,6 +199,21 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     setReport(fillFromManpower(emptyReport(month, uid), ready.manpower, uid).report);
     setDirty((value) => ({ ...value, report: true }));
   };
+
+  const latest = useRef({ profile, report });
+  useEffect(() => { latest.current = { profile, report }; });
+  /** Đưa dữ liệu vừa đọc từ Excel vào màn hình (chưa lưu). Trong lúc đọc file mà đổi tháng, đổi dự án thì dừng. */
+  const change = (make: (now: { profile: MonthlyProfile; report: MonthlyReport }) => { profile: MonthlyProfile; report: MonthlyReport }) => {
+    const now = latest.current;
+    if (wanted.current !== key || !ready || !now.profile) throw new Error("Bạn đã chuyển sang tháng khác nên web chưa lấy file. Chọn lại đúng tháng rồi nhập lại.");
+    const base = now.report ?? fillFromManpower(emptyReport(month, uid), ready.manpower, uid).report;
+    const next = make({ profile: now.profile, report: base });
+    if (next.profile !== now.profile) setProfile(next.profile);
+    if (next.report !== base) setReport(next.report);
+    setDirty((value) => ({ profile: value.profile || next.profile !== now.profile, report: value.report || next.report !== base }));
+  };
+  const takePart = async (data: PartData) => { const { applyPart } = await import("../../../modules/projects/partExcel"); change((now) => applyPart(data, now, uid)); };
+  const takeTraining = (id: string | undefined, training: SetTraining) => change((now) => ({ ...now, report: applyTraining(now.report, id, training, uid) }));
 
   /** Phần còn trống lấy được từ tháng trước. Không tự lấy: chỉ để hiện nút. */
   const pullable = useMemo(() => {
@@ -419,8 +441,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       for (const item of trainings.length ? trainings : [null]) out.push({ ...await makeTraining(item), kind: "training", ...(item ? { training: item } : {}) });
 
       const [leftLogo, certLogo] = await Promise.all([logoImage("/org-chart/taikisha.png").catch(() => undefined), logoImage("/report-logos/iso-certified.png").catch(() => undefined)]);
-      const blankItem: Inspection["items"][number] = { id: "b", seq: 1, location: "", foundTime: "", problem: "", countermeasure: "", targetDate: null, beforePhoto: null, beforeMarks: [], afterPhoto: null, afterMarks: [], comment: "", finishDate: null, fixedByName: "", fixedAt: null };
-      const blankInspection: Inspection = { id: "", projectId: project.id, number: "", checkDate: "", reporterId: "", reporterName: "", attentionEmployeeId: null, attentionName: "", cc: "", status: "draft", note: "", submittedAt: null, fixedAt: null, closedAt: null, createdAt: "", leftLogoId: null, showCertLogo: true, items: [blankItem] };
+      const blankInspection = emptyInspection(project.id);
       const inspections = blank ? [] : shownInspections;
       for (const inspection of inspections.length ? inspections : [blankInspection]) {
         setBusy("Đang tạo báo cáo Ban Giám Đốc kiểm tra…");
@@ -446,7 +467,24 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     try { const file = await make(); downloadBytes(file.bytes, file.name, file.type); } catch (error) { setNotice(message(error, failed), "error"); } finally { setBusy(""); }
   };
   const exportDeck = () => download(() => makeDeck(), "Chưa xuất được PowerPoint.");
-  const exportTraining = (item: Training) => download(() => makeTraining(item), "Chưa xuất được Báo cáo huấn luyện.");
+  /** File Excel của một tab, kèm dữ liệu đang có, để sửa rồi nhập lại. */
+  const exportPart = (part: ExcelPart, label: string) => download(async () => {
+    if (!project || !ready || !profile) throw new Error("Chưa tải xong báo cáo tháng.");
+    const now = report ?? emptyReport(month, uid);
+    const make = async () => {
+      if (part === "equipment") return (await import("../../../modules/projects/monthlyFolderWorkbooks")).buildEquipmentWorkbook(now);
+      const { buildPartWorkbook } = await import("../../../modules/projects/partExcel");
+      const tools = [...new Map((["new", "old"] as const).flatMap((group) => toolSplit[group].map(({ row }) => [toolKey(row.serial), { serial: row.serial, group }] as const))).values()].filter((item) => item.serial.trim());
+      return buildPartWorkbook(part, { profile, report: now, staffMonths: staffMonths(profile.qbb.staff, project, N), tools, qbb: ready.template.layout === "qbb" });
+    };
+    return { name: monthFileName(month, project.code, label, "xlsx"), type: XLSX, bytes: await make() };
+  }, "Chưa tạo được file Excel.");
+  const exportBlankInspection = () => download(async () => {
+    if (!project) throw new Error("Chưa chọn dự án.");
+    const [{ buildInspectionWorkbook }, leftLogo, certLogo] = await Promise.all([import("../../../modules/inspections/export"), logoImage("/org-chart/taikisha.png").catch(() => undefined), logoImage("/report-logos/iso-certified.png").catch(() => undefined)]);
+    return { name: monthFileName(month, project.code, "Báo cáo Ban Giám Đốc kiểm tra công trình (mẫu trống)", "xlsx"), type: XLSX, bytes: await buildInspectionWorkbook({ inspection: emptyInspection(project.id), project: { code: project.code, name: project.name }, photos: {}, leftLogo, certLogo }) };
+  }, "Chưa tạo được file Excel.");
+  const exportTraining = (item: Training | null) => download(() => makeTraining(item), "Chưa xuất được Báo cáo huấn luyện.");
   /** Thành viên đang ở dự án (để thêm nhanh vào danh sách huấn luyện). */
   const members = () => projectStore.listMembers(projectId).then((list) => [...new Map(list.filter((item) => !item.leftOn || item.leftOn >= today()).map((item) => [item.employeeId, item])).values()]);
 
@@ -480,7 +518,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
   return {
     projects, project, projectId, month, mNo: monthNo(month), ready, canEdit, profile, report, isDirty, busy, urls, N, nNo: monthNo(N),
     monthChecks, shownInspections, freshTools, toolSplit, done, saved, missing, autoFilled, pullable, pullPrevious, warnings, revision, setManpowerDirty, setNow, checkOf, takeSet, loadPhotos, toolUrls, siteUrls, inspectionBlock,
-    pickProject, pickMonth, editProfile, edit, upload, start, save, confirm, unconfirm, exportDeck, exportTraining, monthFiles, members, refresh,
+    pickProject, pickMonth, editProfile, edit, upload, start, save, confirm, unconfirm, exportDeck, exportTraining, exportPart, exportBlankInspection, takePart, takeTraining, setNotice, monthFiles, members, refresh,
   };
 }
 export type MonthlyState = ReturnType<typeof useMonthlyReport>;

@@ -9,6 +9,7 @@ import {
   type QbbMonth, type QbbProfile, type Requirement, type StaffDays, type StaffRole, type ToolGroup,
 } from "../../../modules/projects/qbbReport";
 import { Panel, Photos, StartPanel, whole } from "./monthlyShared";
+import { PartExcel } from "./PartExcel";
 import { monthLabel, uid, type MonthlyState } from "./useMonthlyReport";
 
 type QbbInput = "profile" | "staff" | "requirements" | "visit" | "battery";
@@ -38,7 +39,7 @@ export function QbbPart(props: { m: MonthlyState; part: QbbInput }) {
   if (part === "battery") return <MachinePart m={m} />;
   const { report } = m;
   return (
-    <Panel title={`6. BGĐ nhà thầu đi check site tháng ${m.mNo}`} hint="Mẫu này chỉ dùng một ảnh, hiện lớn hết trang.">
+    <Panel title={`6. BGĐ nhà thầu đi check site tháng ${m.mNo}`} hint="Mẫu này chỉ dùng một ảnh, hiện lớn hết trang." actions={<PartExcel m={m} part="visit" />}>
       <Photos label="BGĐ đi check site" large max={1} paths={report.qbb.visitPhoto ? [report.qbb.visitPhoto] : []} urls={m.urls} canEdit={m.canEdit} upload={m.upload} onChange={(list) => m.edit({ qbb: { ...report.qbb, visitPhoto: list[0] ?? null } })} />
     </Panel>
   );
@@ -59,7 +60,7 @@ function CoverPart({ m }: { m: MonthlyState }) {
   const meeting = (patch: Partial<QbbMonth["meeting"]>) => { if (report) m.edit({ qbb: { ...report.qbb, meeting: { ...report.qbb.meeting, ...patch } } }); };
   return (
     <>
-      <Panel title="Trang bìa" hint="Hai ảnh và tên công trình khai một lần, dùng cho mọi tháng. Ngày giờ họp nhập riêng từng tháng.">
+      <Panel title="Trang bìa" hint="Hai ảnh và tên công trình khai một lần, dùng cho mọi tháng. Ngày giờ họp nhập riêng từng tháng." actions={<PartExcel m={m} part="profile" />}>
         <div className="mrb-grid qbb-cover">{image("mainImage", "Main Image (ảnh lớn giữa bìa)")}{image("productImage", "Product (ảnh góc dưới bên phải)")}</div>
         <div className="mrb-grid">
           <label className="field"><span>Tên công trình trên bìa</span><input value={profile.coverSubtitle} maxLength={120} readOnly={!canEdit} onChange={(event) => editProfile({ coverSubtitle: event.target.value })} /></label>
@@ -99,7 +100,7 @@ function StaffPart({ m }: { m: MonthlyState }) {
   const past = months.filter((value) => value <= month);
   return (
     <>
-      <Panel title="3. Nhân sự của công trình" hint="Nhập số ở cột Mọi tháng thì cả hàng kế hoạch tự điền; tháng nào khác thì sửa riêng, ô đó tô đậm. Tổng nhân công tự cộng.">
+      <Panel title="3. Nhân sự của công trình" hint="Nhập số ở cột Mọi tháng thì cả hàng kế hoạch tự điền; tháng nào khác thì sửa riêng, ô đó tô đậm. Tổng nhân công tự cộng. File Excel có cả bảng theo tháng và bảng theo ngày." actions={<PartExcel m={m} part="staff" />}>
         <div className="mrb-row">
           <label className="field"><span>Từ tháng</span><input type="month" value={staff.from || months[0]} readOnly={!canEdit} onChange={(event) => setStaff({ from: event.target.value })} /></label>
           <label className="field"><span>Đến tháng</span><input type="month" value={staff.to || months.at(-1)} readOnly={!canEdit} onChange={(event) => setStaff({ to: event.target.value })} /></label>
@@ -174,19 +175,23 @@ function RequirementPart({ m }: { m: MonthlyState }) {
     // Xóa dòng chính còn dòng phụ: dòng phụ đầu tiên thành dòng chính, giữ tên và thời điểm
     save(rows.filter((_, at) => at !== index).map((item) => (!row.joined && after?.joined && item === after ? { ...item, joined: false, name: row.name, timing: row.timing } : item)));
   };
+  /** Yêu cầu có dòng phụ: STT, Yêu cầu, Thời điểm gộp ô xuống hết các dòng phụ. */
+  const spanAt = (index: number) => { let end = index + 1; while (rows[end]?.joined) end += 1; return end - index; };
   const numbers = rows.map((_, index) => rows.slice(0, index + 1).filter((item) => !item.joined).length);
   return (
-    <Panel title={`5. Báo cáo đáp ứng về yêu cầu của ${m.profile?.qbb.contractor || "nhà thầu chính"}`} hint="Nhập % từng ô, hoặc bấm nút ở đầu cột để điền các ô còn trống bằng chỉ tiêu rồi sửa chỗ khác. Thực tế thấp hơn chỉ tiêu thì chữ đỏ trong file.">
+    <Panel title={`5. Báo cáo đáp ứng về yêu cầu của ${m.profile?.qbb.contractor || "nhà thầu chính"}`} hint="Nhập % từng ô, hoặc bấm nút ở đầu cột để điền các ô còn trống bằng chỉ tiêu rồi sửa chỗ khác. Thực tế thấp hơn chỉ tiêu thì chữ đỏ trong file." actions={<PartExcel m={m} part="requirements" />}>
       <div className="mp-scroll"><table className="mr-table qbb-table">
         <thead><tr><th>STT</th><th>Yêu cầu</th><th>Thời điểm</th><th>Dòng phụ</th><th>Chỉ tiêu (%)</th>
           {([["actual", `Tháng ${m.mNo} thực tế (%)`], ["next", `Tháng ${m.nNo} kế hoạch (%)`]] as const).map(([key, text]) => <th key={key}>{text}{canEdit && <button type="button" className="link-button" onClick={() => fill(key)}><Wand2 size={12} aria-hidden="true" /> = chỉ tiêu</button>}</th>)}
           <th>Remark</th><th /></tr></thead>
         <tbody>{rows.map((row, index) => (
           <tr key={row.id}>
-            <td>{row.joined ? "" : numbers[index]}</td>
-            <td>{!row.joined && <textarea rows={2} aria-label="Yêu cầu" value={row.name} maxLength={300} readOnly={!canEdit} onChange={(event) => set(row.id, { name: event.target.value })} />}</td>
-            <td>{!row.joined && <textarea rows={2} aria-label="Thời điểm" value={row.timing} maxLength={200} readOnly={!canEdit} onChange={(event) => set(row.id, { timing: event.target.value })} />}</td>
-            <td>{(row.joined || rows[index + 1]?.joined || row.sub) && <input aria-label="Dòng phụ" value={row.sub} maxLength={80} placeholder="Khu vực mới" readOnly={!canEdit} onChange={(event) => set(row.id, { sub: event.target.value })} />}</td>
+            {!row.joined && <>
+              <td rowSpan={spanAt(index)}>{numbers[index]}</td>
+              <td rowSpan={spanAt(index)} className="qbb-name"><textarea rows={2} aria-label="Yêu cầu" value={row.name} maxLength={300} readOnly={!canEdit} onChange={(event) => set(row.id, { name: event.target.value })} /></td>
+              <td rowSpan={spanAt(index)}><textarea rows={2} aria-label="Thời điểm" value={row.timing} maxLength={200} readOnly={!canEdit} onChange={(event) => set(row.id, { timing: event.target.value })} /></td>
+            </>}
+            <td className="qbb-sub">{(row.joined || rows[index + 1]?.joined || row.sub) && <input aria-label="Dòng phụ" value={row.sub} maxLength={80} placeholder="Khu vực mới" readOnly={!canEdit} onChange={(event) => set(row.id, { sub: event.target.value })} />}</td>
             {(["target", "actual", "next"] as const).map((key) => <td key={key} className="qbb-num"><Num percent label={`${row.name || row.sub}: ${key === "target" ? "chỉ tiêu" : key === "actual" ? "thực tế" : "kế hoạch"} (%)`} value={row[key]} canEdit={canEdit} onChange={(value) => set(row.id, { [key]: value })} /></td>)}
             <td><textarea rows={2} aria-label="Remark" value={row.remark} maxLength={300} readOnly={!canEdit} onChange={(event) => set(row.id, { remark: event.target.value })} /></td>
             <td>{canEdit && <span className="mp-actions">
@@ -210,14 +215,14 @@ function MachinePart({ m }: { m: MonthlyState }) {
     <input aria-label={`${row.name}: ${name}`} value={row[key] ?? ""} maxLength={max} placeholder={placeholder} readOnly={!canEdit} onChange={(event) => set(row.id, { [key]: event.target.value })} />;
   const total = (key: "electric" | "battery") => rows.reduce((sum, row) => sum + row[key], 0);
   return (
-    <Panel title={`8. Bảng thiết bị pin${ratio === null ? "" : ` · ${percentText(ratio)}`}`} hint="Nhập số máy điện và máy pin, web tự tính số lượng và tỷ lệ; gõ % pin khi muốn khác số tự tính. Dòng chưa có số thì không vào file.">
+    <Panel title={`8. Bảng thiết bị pin${ratio === null ? "" : ` · ${percentText(ratio)}`}`} hint="Nhập số máy điện và máy pin, web tự tính số lượng và tỷ lệ; gõ % pin khi muốn khác số tự tính. Dòng chưa có số thì không vào file." actions={<PartExcel m={m} part="battery" />}>
       <div className="mrb-row"><label className="field"><span>Tỷ lệ pin phải đạt (%)</span><input type="number" min={0} max={100} value={target} readOnly={!canEdit} onChange={(event) => m.editProfile({ qbb: { ...profile.qbb, batteryTarget: Math.min(100, Math.max(0, Number(event.target.value) || 0)) } })} /></label></div>
       <div className="mp-scroll"><table className="mr-table qbb-table">
         <thead><tr><th>STT</th><th>Máy, thiết bị thi công</th><th>Mã hiệu</th><th>Đơn vị</th><th title="Thiết bị cần kiểm soát nghiêm ngặt">Kiểm soát nghiêm ngặt</th><th>Dùng điện</th><th>Dùng pin</th><th>Số lượng</th><th>% điện</th><th>% pin</th><th>Nhà thầu</th><th>Ghi chú</th><th /></tr></thead>
         <tbody>{rows.map((row, index) => {
           const auto = machinePercent({ ...row, percent: null }), battery = machinePercent(row);
           return <tr key={row.id}>
-            <td>{index + 1}</td><td>{text(row, "name", "tên", 200)}</td><td>{text(row, "type", "mã hiệu", 80)}</td><td>{text(row, "unit", "đơn vị", 30, "Máy")}</td>
+            <td>{index + 1}</td><td className="qbb-name">{text(row, "name", "tên", 200)}</td><td>{text(row, "type", "mã hiệu", 80)}</td><td>{text(row, "unit", "đơn vị", 30, "Máy")}</td>
             <td><input type="checkbox" aria-label={`${row.name}: kiểm soát nghiêm ngặt`} checked={Boolean(row.strict)} disabled={!canEdit} onChange={(event) => set(row.id, { strict: event.target.checked })} /></td>
             <td className="qbb-num"><Num label={`${row.name}: số máy điện`} value={row.electric || null} canEdit={canEdit} onChange={(value) => set(row.id, { electric: value ?? 0 })} /></td>
             <td className="qbb-num"><Num label={`${row.name}: số máy pin`} value={row.battery || null} canEdit={canEdit} onChange={(value) => set(row.id, { battery: value ?? 0 })} /></td>
@@ -244,7 +249,7 @@ export function ToolGroups({ m }: { m: MonthlyState }) {
   const shown = [...new Map(list.map((item) => [toolKey(item.row.serial), item])).values()].filter((item) => item.row.serial.trim());
   const move = (group: ToolGroup | null) => { if (report) m.edit({ qbb: { ...report.qbb, toolGroup: group ? Object.fromEntries(shown.map((item) => [toolKey(item.row.serial), group])) : {} } }); };
   return (
-    <Panel title={`7. Thiết bị mới và cũ tháng ${m.mNo}`} hint="Thiết bị lần đầu có trong Báo cáo thiết bị được tính là mới, còn lại là cũ. Sai thì đổi ở đây rồi bấm Lưu.">
+    <Panel title={`7. Thiết bị mới và cũ tháng ${m.mNo}`} hint="Thiết bị lần đầu có trong Báo cáo thiết bị được tính là mới, còn lại là cũ. Sai thì đổi ở đây rồi bấm Lưu." actions={shown.length > 0 && <PartExcel m={m} part="toolGroups" />}>
       {!shown.length ? <p className="muted">Chưa có thiết bị nào được đo trong tháng {m.mNo}.</p> : <>
         {canEdit && <div className="button-row">
           <button type="button" className="button" onClick={() => move("new")}>Tất cả là mới</button>

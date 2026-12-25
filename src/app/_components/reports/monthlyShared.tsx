@@ -37,10 +37,10 @@ export function Photos(props: { paths: readonly string[]; urls: Record<string, s
   );
 }
 
-export function Panel(props: { title: string; hint?: string; children: React.ReactNode }) {
+export function Panel(props: { title: string; hint?: string; /** Nút ở góc phải tiêu đề. */ actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="panel pj-section">
-      <div className="pj-section-head"><h2>{props.title}</h2></div>
+      <div className="pj-section-head"><h2>{props.title}</h2>{props.actions}</div>
       {props.hint && <p className="muted mr-note">{props.hint}</p>}
       <div className="mr-body">{props.children}</div>
     </section>

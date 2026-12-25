@@ -161,10 +161,18 @@
 .qbb-table th .link-button { display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%; font-size: 12px; }
 .qbb-table textarea { width: 100%; min-width: 150px; border: 0; background: none; font: inherit; resize: vertical; padding: 3px 2px; }
 .qbb-table td input:not([type="checkbox"]) { min-width: 76px; width: 100%; }
-.qbb-table td:nth-child(2) input { min-width: 190px; }
+.qbb-table .qbb-name { text-align: left; }
+.qbb-table td.qbb-sub input { min-width: 112px; }
+.qbb-table td.qbb-name input { min-width: 190px; }
 .qbb-table .qbb-num input { text-align: center; }
 .qbb-table input[type="checkbox"] { width: auto; }
 .qbb-groups select { border: 1px solid var(--line); border-radius: 5px; background: var(--surface); padding: 3px 5px; font: inherit; }
 .qbb-cover .mr-cards { grid-template-columns: minmax(0, 1fr); }
 .qbb-cover .mr-photo img { object-fit: contain; }
-.qbb-table td:nth-child(2) textarea { min-width: 230px; }
+.qbb-table td.qbb-name textarea { min-width: 230px; }
+
+/* Nút nhập, tải Excel ở đầu từng mục */
+.mr-excel { display: flex; flex-wrap: wrap; gap: 8px; }
+.mr-excel label { position: relative; }
+.mr-excel label[aria-disabled="true"] { opacity: .6; pointer-events: none; }
+.mr-site-excel { display: flex; justify-content: flex-end; margin-bottom: 8px; }
