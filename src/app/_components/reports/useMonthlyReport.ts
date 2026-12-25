@@ -5,7 +5,7 @@ import { applyDetails } from "../../../modules/projects/manpowerDetail";
 import { DEFAULT_SUBCONTRACTOR, chartFromPrevious, newArea, type ManpowerChart, type ManpowerSetup } from "../../../modules/projects/manpowerChart";
 import { monthFileName } from "../../../modules/projects/monthlyFolder";
 import {
-  takePrevious, emptyProfile, emptyReport, fillFromManpower, monthNo, projectPeriod, newToolsIn, nextMonth, partsDone, partsMissing, reportWarnings,
+  takePrevious, emptyProfile, emptyReport, fillFromManpower, monthNo, projectPeriod, newToolsIn, nextMonth, partsDone, partsMissing, qbbWarnings, reportWarnings, splitTools,
   type InputPart, type MonthlyProfile, type MonthlyReport, type Training,
 } from "../../../modules/projects/monthlyReport";
 import type { Inspection } from "../../../modules/inspections/types";
@@ -162,7 +162,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
   }, [isDirty]);
 
   // Link xem ảnh (ảnh báo cáo tháng) cho những ảnh chưa có link
-  const paths = useMemo(() => [profile?.sitePlan ?? "", ...(report ? [...[...report.trainings, ...report.progress, ...report.plan, ...report.planNext].flatMap((item) => item.photos), ...report.iwp.photos] : [])].filter(Boolean), [profile, report]);
+  const paths = useMemo(() => [profile?.sitePlan ?? "", profile?.qbb.mainImage ?? "", profile?.qbb.productImage ?? "", report?.qbb.visitPhoto ?? "", ...(report ? [...[...report.trainings, ...report.progress, ...report.plan, ...report.planNext].flatMap((item) => item.photos), ...report.iwp.photos] : [])].filter(Boolean), [profile, report]);
   useEffect(() => {
     const missing = paths.filter((path) => !urls[path]);
     if (!missing.length) return;
@@ -304,6 +304,16 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
   /** Phiếu BGĐ đưa vào file: phiếu nháp cũng lấy, miễn đã có lỗi. */
   const shownInspections = (ready?.inspections ?? []).filter((item) => item.items.length > 0 || item.status !== "draft");
 
+  /** Ảnh sơ đồ tổ chức đã lưu của dự án; null: chưa có hoặc không vẽ được. */
+  const drawOrgChart = async (): Promise<DeckImage | null> => {
+    if (!ready?.orgChart) return null;
+    setBusy("Đang vẽ sơ đồ tổ chức…");
+    try {
+      const signature = ready.orgChart.header.stamped && ready.orgChart.header.signerName ? await signatureOf(ready.orgChart.header.signerName) : null;
+      return await api.pdfToImage(await orgChartPdfBytes(ready.orgChart, signature));
+    } catch { setNotice("Không vẽ được sơ đồ tổ chức; file vẫn xuất, trang sơ đồ để trống.", "info"); return null; }
+  };
+
   /** Dựng file PowerPoint. blank: file mẫu trống (không lấy dữ liệu, ảnh của dự án). */
   const makeDeck = async (blank = false): Promise<OutFile> => {
     if (!project || !ready || (!blank && (!profile || !report))) throw new Error("Chưa tải xong báo cáo tháng.");
@@ -311,8 +321,21 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     const [left, right] = await Promise.all([api.publicImage("/org-chart/taikisha.png"), api.publicImage("/org-chart/bsi.png")]);
     const name = `${monthlyDeckFileName(month, project.code, project.name)}.pptx`;
     const base = { code: project.code, name: project.name, customerName: project.customerName, pmName: ready.pmName, ...projectPeriod(project) };
+    const { template } = ready;
+    if (template.layout === "qbb") {
+      const { buildQbbDeck } = await import("../../../modules/projects/qbbDeck");
+      const common = { template, project, logos: { left, right } };
+      if (blank) return { name, type: PPTX, bytes: await buildQbbDeck({ ...common, profile: emptyProfile(project), report: emptyReport(month, uid), chartNext: null, orgChart: null, toolChecks: [], images: new Map() }) };
+      const wantedPaths = [profile!.qbb.mainImage, profile!.qbb.productImage, report!.qbb.visitPhoto, ...[...report!.planNext, ...report!.trainings].flatMap((item) => item.photos)].filter((path): path is string => Boolean(path));
+      const images = await api.loadImages(wantedPaths.map((path) => ({ bucket: api.PHOTO_BUCKET, path })), 1400, (done, total) => setBusy(`Đang tải ảnh ${done}/${total}…`));
+      const small = ready.toolChecks.filter((check) => check.date.slice(0, 7) === month).flatMap((check) => check.rows.flatMap((row) => row.items.flatMap((key) => row.photos[key] ?? [])));
+      for (const [path, image] of await api.loadImages(small.map((path) => ({ bucket: api.TOOL_BUCKET, path })), 480, (done, total) => setBusy(`Đang tải ảnh đo thiết bị ${done}/${total}…`))) images.set(path, image);
+      const orgChart = await drawOrgChart();
+      setBusy("Đang tạo file PowerPoint…");
+      return { name, type: PPTX, bytes: await buildQbbDeck({ ...common, profile: profile!, report: report!, chartNext: ready.manpowerNext, orgChart, toolChecks: ready.toolChecks, images }) };
+    }
     if (blank) {
-      return { name, type: PPTX, bytes: await buildMonthlyDeck({ template: ready.template, project: base, profile: emptyProfile(project), report: emptyReport(month, uid), manpower: null, orgChart: null, toolChecks: [], inspections: [], images: new Map(), logos: { left, right }, today: today() }) };
+      return { name, type: PPTX, bytes: await buildMonthlyDeck({ template, project: base, profile: emptyProfile(project), report: emptyReport(month, uid), manpower: null, orgChart: null, toolChecks: [], inspections: [], images: new Map(), logos: { left, right }, today: today() }) };
     }
     const toolPaths = toolPhotoItems(ready.toolChecks, month).map((item) => item.path);
     const inspectionPaths = shownInspections.flatMap((item) => item.items.flatMap((row) => [row.beforePhoto, row.afterPhoto])).filter((path): path is string => Boolean(path));
@@ -334,17 +357,10 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
         } catch { /* không vẽ được: giữ ảnh gốc */ }
       }
     }
-    setBusy("Đang vẽ sơ đồ tổ chức…");
-    let orgChart = null;
-    if (ready.orgChart) {
-      try {
-        const signature = ready.orgChart.header.stamped && ready.orgChart.header.signerName ? await signatureOf(ready.orgChart.header.signerName) : null;
-        orgChart = await api.pdfToImage(await orgChartPdfBytes(ready.orgChart, signature));
-      } catch { setNotice("Không vẽ được sơ đồ tổ chức; file vẫn xuất, trang sơ đồ để trống.", "info"); }
-    }
+    const orgChart = await drawOrgChart();
     setBusy("Đang tạo file PowerPoint…");
     const bytes = await buildMonthlyDeck({
-      template: ready.template, project: base, profile: profile!, report: report!, manpower: ready.manpower ? { chart: ready.manpower, actual: ready.actual } : null,
+      template, project: base, profile: profile!, report: report!, manpower: ready.manpower ? { chart: ready.manpower, actual: ready.actual } : null,
       manpowerNext: ready.manpowerNext ? { chart: ready.manpowerNext, actual: {} } : null, manpowerSetup: ready.manpowerSetup, orgChart,
       toolChecks: ready.toolChecks, inspections: shownInspections, images, logos: { left, right }, today: today(),
     });
@@ -436,6 +452,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
 
   const monthChecks = ready ? ready.toolChecks.filter((check) => check.date.slice(0, 7) === month) : [];
   const freshTools = ready ? newToolsIn(ready.toolChecks, month) : [];
+  const toolSplit = splitTools(ready?.toolChecks ?? [], month, report?.qbb.toolGroup ?? {});
   const parts = partsDone(report, profile, Boolean(ready?.profileSaved));
   const done: Record<Part, boolean> | null = ready ? {
     site: shownInspections.length > 0, tools: monthChecks.length > 0, manpower: Boolean(ready.manpower?.areas.length),
@@ -458,11 +475,11 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       ...count(areas.filter((area) => !area.tasks.some((task) => task.name.trim())).length, "khu vực chưa có công việc"),
     ],
   };
-  const warnings = report && profile && canEdit ? reportWarnings(report, profile) : [];
+  const warnings = report && profile && canEdit ? (ready?.template.layout === "qbb" ? qbbWarnings : reportWarnings)(report, profile) : [];
 
   return {
     projects, project, projectId, month, mNo: monthNo(month), ready, canEdit, profile, report, isDirty, busy, urls, N, nNo: monthNo(N),
-    monthChecks, shownInspections, freshTools, done, saved, missing, autoFilled, pullable, pullPrevious, warnings, revision, setManpowerDirty, setNow, checkOf, takeSet, loadPhotos, toolUrls, siteUrls, inspectionBlock,
+    monthChecks, shownInspections, freshTools, toolSplit, done, saved, missing, autoFilled, pullable, pullPrevious, warnings, revision, setManpowerDirty, setNow, checkOf, takeSet, loadPhotos, toolUrls, siteUrls, inspectionBlock,
     pickProject, pickMonth, editProfile, edit, upload, start, save, confirm, unconfirm, exportDeck, exportTraining, monthFiles, members, refresh,
   };
 }

@@ -23,7 +23,7 @@ describe("mẫu báo cáo tháng", () => {
   });
 
   it("file chỉ có các phần của mẫu, đúng thứ tự của mẫu", async () => {
-    const out = await slides({ id: "thu", name: "Thử", description: "", blocks: ["cover", "battery", "overview"] });
+    const out = await slides({ id: "thu", layout: "mega", name: "Thử", description: "", blocks: ["cover", "battery", "overview"] });
     expect(out).toHaveLength(3);
     expect(out[1]).toContain("IV.5. THỐNG KÊ THIẾT BỊ DÙNG PIN");
     expect(out[2]).toContain("I. TỔNG QUAN DỰ ÁN");

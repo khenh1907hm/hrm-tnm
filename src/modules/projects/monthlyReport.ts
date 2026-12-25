@@ -5,7 +5,8 @@
  */
 import { addMonths } from "../../lib/dates";
 import { countOn, monthDays, type ManpowerChart } from "./manpowerChart";
-import type { ToolCheck } from "./toolCheck";
+import { emptyQbbMonth, emptyQbbProfile, parseQbbMonth, parseQbbProfile, toolKey, type QbbMonth, type QbbProfile, type ToolGroup } from "./qbbReport";
+import type { ToolCheck, ToolCheckRow } from "./toolCheck";
 
 /** Phần khai một lần của dự án. */
 export type MonthlyProfile = {
@@ -16,6 +17,8 @@ export type MonthlyProfile = {
   scope: string[];
   /** Ảnh mặt bằng tổng quan (đường dẫn trong kho monthly-report-photos). */
   sitePlan: string | null;
+  /** Phần khai riêng của Mẫu QBB. */
+  qbb: QbbProfile;
 };
 
 export type EquipmentKind = "scissorlift" | "mobile" | "scaffold" | "other";
@@ -23,7 +26,9 @@ export type EquipmentRow = { id: string; kind: EquipmentKind; label: string; cou
   /** Số lượng dự kiến tháng sau (M+1); null = chưa nhập. */
   nextCount: number | null };
 /** percent: tỷ lệ pin (%) người lập gõ, không tự tính từ số máy; null = chưa nhập. */
-export type BatteryRow = { id: string; name: string; electric: number; battery: number; percent: number | null };
+export type BatteryRow = { id: string; name: string; electric: number; battery: number; percent: number | null;
+  /** Các cột chỉ có ở bảng của Mẫu QBB. strict: thiết bị cần kiểm soát nghiêm ngặt. */
+  type?: string; unit?: string; strict?: boolean; contractor?: string; remark?: string };
 /** Người dự huấn luyện. Người trong hồ sơ: ngày sinh lấy từ hồ sơ lúc xuất file (theo quyền người xuất), không chép vào báo cáo. */
 export type TrainingPerson = { employeeId: string | null; code: string; name: string; dob: string; contractor: string };
 /**
@@ -62,6 +67,8 @@ export type MonthlyReport = {
   notes: MonthlyNotes;
   /** Người lập xác nhận báo cáo đã đủ, sẵn sàng xuất; sửa bất kỳ mục nào thì bỏ xác nhận. */
   confirmed: { by: string; at: string } | null;
+  /** Phần theo tháng riêng của Mẫu QBB. */
+  qbb: QbbMonth;
 };
 
 export const BATTERY_TARGET = 81;
@@ -91,7 +98,7 @@ export function projectPeriod(project: { plannedStart: string; plannedEnd: strin
 }
 
 export function emptyProfile(project: { name: string; customerName: string }): MonthlyProfile {
-  return { coverTitle: "SAFETY COMMITTEE", coverSubtitle: `${project.name.toUpperCase()} PROJECT`, clientShort: "TVE", scope: [], sitePlan: null };
+  return { coverTitle: "SAFETY COMMITTEE", coverSubtitle: `${project.name.toUpperCase()} PROJECT`, clientShort: "TVE", scope: [], sitePlan: null, qbb: emptyQbbProfile() };
 }
 
 export function emptyReport(month: string, newId: () => string): MonthlyReport {
@@ -101,7 +108,7 @@ export function emptyReport(month: string, newId: () => string): MonthlyReport {
     battery: DEFAULT_BATTERY.map((name) => ({ id: newId(), name, electric: 0, battery: 0, percent: null })),
     trainings: [], progress: [], plan: [], planNext: [], iwp: { needed: false, note: "", photos: [] },
     notes: { equipment: "", newEquipment: "", measureNext: "", trainingNext: "", inspectionNext: "" },
-    confirmed: null,
+    confirmed: null, qbb: emptyQbbMonth(newId),
   };
 }
 
@@ -137,6 +144,7 @@ export function parseProfile(value: unknown, project: { name: string; customerNa
     clientShort: text(raw.clientShort, 40) || base.clientShort,
     scope: Array.isArray(raw.scope) ? raw.scope.map((line) => text(line, 300)).filter((line) => line.trim()).slice(0, 30) : [],
     sitePlan: typeof raw.sitePlan === "string" && raw.sitePlan ? raw.sitePlan : null,
+    qbb: parseQbbProfile(raw.qbb),
   };
 }
 
@@ -153,7 +161,7 @@ export function parseReport(value: unknown, month: string, newId: () => string):
       nextCount: typeof row.nextCount === "number" ? whole(row.nextCount) : null,
       days: Object.fromEntries(Object.entries((row.days ?? {}) as Record<string, unknown>).filter(([day]) => Number.isInteger(Number(day)) && Number(day) >= 1 && Number(day) <= last).map(([day, count]) => [day, whole(count)])),
     })) : base.equipment,
-    battery: Array.isArray(raw.battery) ? list(raw.battery).map((row) => ({ id: text(row.id, 60) || newId(), name: text(row.name, 200), electric: whole(row.electric), battery: whole(row.battery), percent: percentOf(row.percent) })) : base.battery,
+    battery: Array.isArray(raw.battery) ? list(raw.battery).map((row) => ({ id: text(row.id, 60) || newId(), name: text(row.name, 200), electric: whole(row.electric), battery: whole(row.battery), percent: percentOf(row.percent), ...machineExtra(row) })) : base.battery,
     trainings: list(raw.trainings).map((row) => ({ id: text(row.id, 60) || newId(), date: text(row.date, 10), topic: text(row.topic, 500), attendees: whole(row.attendees), photos: photos(row.photos, MAX_TRAINING_PHOTOS),
       presenter: text(row.presenter, 200), timeFrom: clockText(text(row.timeFrom, 8)), timeTo: clockText(text(row.timeTo, 8)), agenda: text(row.agenda),
       subjects: [0, 1, 2].map((index) => text(Array.isArray(row.subjects) ? row.subjects[index] : "", 200)),
@@ -166,7 +174,14 @@ export function parseReport(value: unknown, month: string, newId: () => string):
     iwp: { needed: iwp.needed === true, note: text(iwp.note, 1000), photos: photos(iwp.photos, MAX_IWP_PHOTOS) },
     notes: { equipment: text(notes.equipment), newEquipment: text(notes.newEquipment), measureNext: text(notes.measureNext), trainingNext: text(notes.trainingNext), inspectionNext: text(notes.inspectionNext) },
     confirmed: confirmedOf(raw.confirmed),
+    qbb: parseQbbMonth(raw.qbb, newId),
   };
+}
+
+/** Các cột thêm của bảng thiết bị pin Mẫu QBB; không có thì không ghi khóa. */
+function machineExtra(row: Record<string, unknown>): Partial<BatteryRow> {
+  const type = text(row.type, 80), unit = text(row.unit, 30), contractor = text(row.contractor, 80), remark = text(row.remark, 200);
+  return { ...(type ? { type } : {}), ...(unit ? { unit } : {}), ...(row.strict === true ? { strict: true } : {}), ...(contractor ? { contractor } : {}), ...(remark ? { remark } : {}) };
 }
 
 /** "8:00", "8h30", "8:00:00" → "08:00", "08:30": ô giờ trên web chỉ hiện đúng dạng này. Không phải giờ thì giữ nguyên chữ. */
@@ -188,7 +203,7 @@ function confirmedOf(value: unknown): MonthlyReport["confirmed"] {
 }
 
 /** Các phần nhập của báo cáo tháng (mỗi phần một tab); `true` = đã có dữ liệu. */
-export type InputPart = "profile" | "equipment" | "battery" | "training" | "progress" | "plan";
+export type InputPart = "profile" | "equipment" | "battery" | "training" | "progress" | "plan" | "staff" | "requirements" | "visit";
 export function partsDone(report: MonthlyReport | null, profile: MonthlyProfile | null, profileSaved: boolean): Record<InputPart, boolean> {
   return {
     profile: Boolean(profile && profileSaved && profile.scope.length),
@@ -197,6 +212,9 @@ export function partsDone(report: MonthlyReport | null, profile: MonthlyProfile 
     training: Boolean(report?.trainings.length),
     progress: Boolean(report?.progress.some((item) => item.text.trim())),
     plan: Boolean(report && (report.planNext.some((item) => item.text.trim() || item.area.trim()) || report.iwp.photos.length || report.iwp.note.trim())),
+    staff: Boolean(profile && profileSaved && profile.qbb.staff.roles.some((role) => role.plan !== null || Object.keys(role.months).length)),
+    requirements: Boolean(report?.qbb.requirements.some((row) => row.actual !== null || row.next !== null)),
+    visit: Boolean(report?.qbb.visitPhoto),
   };
 }
 
@@ -235,6 +253,12 @@ export function partsMissing(report: MonthlyReport | null, profile: MonthlyProfi
     plan: report ? [
       ...(report.planNext.length ? planMissing(report.planNext) : [`chưa có kế hoạch tháng ${monthNo(nextMonth(report.month))}`]), ...iwpMissing(report.iwp),
     ] : [],
+    staff: lacking(profile?.qbb.staff.roles ?? [], "vị trí", "số người", (role) => role.plan === null && !Object.keys(role.months).length),
+    requirements: report ? [
+      ...lacking(report.qbb.requirements, "yêu cầu", `% thực tế tháng ${monthNo(report.month)}`, (row) => row.actual === null),
+      ...lacking(report.qbb.requirements, "yêu cầu", `% kế hoạch tháng ${monthNo(nextMonth(report.month))}`, (row) => row.next === null),
+    ] : [],
+    visit: [],
   };
 }
 
@@ -287,11 +311,15 @@ export function takePrevious(report: MonthlyReport, previous: MonthlyReport, new
   const noEquipment = (rows: readonly EquipmentRow[]) => rows.every((row) => !row.count && !row.nextCount && !row.remark.trim() && !Object.keys(row.days).length);
   const noBattery = (rows: readonly BatteryRow[]) => rows.every((row) => row.percent === null && !row.electric && !row.battery);
   const equipment = noEquipment(report.equipment) && !noEquipment(from.equipment), battery = noBattery(report.battery) && !noBattery(from.battery);
+  // Bảng đáp ứng yêu cầu của Mẫu QBB: lấy danh sách và % kế hoạch, % thực tế phải nhập mới
+  const filled = (value: MonthlyReport) => value.qbb.requirements.some((row) => row.actual !== null || row.next !== null);
+  const requirements = !filled(report) && filled(previous);
   const iwp = !report.iwp.needed && !report.iwp.note.trim() && !report.iwp.photos.length;
   const notes = Object.fromEntries(Object.entries(report.notes).map(([key, value]) => [key, value.trim() ? value : from.notes[key as keyof MonthlyNotes]])) as MonthlyNotes;
   return {
-    report: { ...report, confirmed: null, notes, ...(equipment ? { equipment: from.equipment } : {}), ...(battery ? { battery: from.battery } : {}), ...(blank(report.plan) ? { plan: from.plan } : {}), ...(iwp ? { iwp: from.iwp } : {}) },
-    parts: [...(equipment ? ["xe nâng, giàn giáo"] : []), ...(battery ? ["thiết bị pin"] : [])],
+    report: { ...report, confirmed: null, notes, ...(equipment ? { equipment: from.equipment } : {}), ...(battery ? { battery: from.battery } : {}), ...(blank(report.plan) ? { plan: from.plan } : {}), ...(iwp ? { iwp: from.iwp } : {}),
+      ...(requirements ? { qbb: { ...report.qbb, requirements: previous.qbb.requirements.map((row) => ({ ...row, id: newId(), actual: null })) } } : {}) },
+    parts: [...(equipment ? ["xe nâng, giàn giáo"] : []), ...(battery ? ["thiết bị pin"] : []), ...(requirements ? ["bảng đáp ứng yêu cầu"] : [])],
   };
 }
 
@@ -306,7 +334,24 @@ export function newToolsIn(checks: readonly ToolCheck[], month: string): string[
   return [...found.values()];
 }
 
+/** Thiết bị đã đo trong tháng, chia cũ / mới (Mẫu QBB): mới = lần đầu có trong Báo cáo thiết bị, trừ thiết bị người lập đã đổi nhóm. */
+export function splitTools(checks: readonly ToolCheck[], month: string, own: Record<string, ToolGroup>): Record<ToolGroup, { check: ToolCheck; row: ToolCheckRow }[]> {
+  const fresh = new Set(newToolsIn(checks, month).map(toolKey));
+  const out: Record<ToolGroup, { check: ToolCheck; row: ToolCheckRow }[]> = { old: [], new: [] };
+  for (const check of checks.filter((item) => item.date.slice(0, 7) === month).sort((a, b) => a.date.localeCompare(b.date))) {
+    for (const row of check.rows) out[own[toolKey(row.serial)] ?? (fresh.has(toolKey(row.serial)) ? "new" : "old")].push({ check, row });
+  }
+  return out;
+}
+
 /** Những phần còn thiếu trước khi xuất PowerPoint (chỉ nhắc, vẫn xuất được). */
+export function qbbWarnings(report: MonthlyReport, profile: MonthlyProfile): string[] {
+  return [
+    ...(profile.qbb.mainImage ? [] : ["Bìa: chưa có Main Image"]), ...(profile.qbb.productImage ? [] : ["Bìa: chưa có ảnh Product"]),
+    ...(report.qbb.meeting.date ? [] : ["Bìa: chưa có ngày họp"]),
+    ...(report.planNext.some((item) => !item.photos.length) ? ["Có khu vực ở phần Tiến độ chưa có ảnh bản vẽ"] : []),
+  ];
+}
 export function reportWarnings(report: MonthlyReport, profile: MonthlyProfile): string[] {
   const out: string[] = [];
   if (!profile.scope.length) out.push("Tổng quan dự án: chưa có phạm vi công việc");

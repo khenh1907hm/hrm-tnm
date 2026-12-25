@@ -13,7 +13,7 @@ import {
   attendeeCount, BATTERY_TARGET, blank, overallRatio, equipmentIn, monthNo, newToolsIn, nextMonth, percentText, subjectOf,
   type EquipmentRow, type MonthlyProfile, type MonthlyReport, type PlanItem, type Training,
 } from "./monthlyReport";
-import type { DeckBlock, ReportTemplate } from "./reportTemplates";
+import type { DeckBlock, MegaTemplate } from "./reportTemplates";
 import { ITEM_KEYS, ITEM_LABEL, type ToolCheck, type ToolCheckRow } from "./toolCheck";
 
 /** Đo thiết bị, BGĐ kiểm tra: chỉ lấy của tháng báo cáo. */
@@ -27,7 +27,7 @@ export function toolPhotoItems(checks: readonly ToolCheck[], month: string): { p
 /** Ảnh đã tải: data URL và kích thước (để giữ tỷ lệ). */
 export type DeckImage = { data: string; width: number; height: number };
 export type DeckInput = {
-  template: ReportTemplate;
+  template: MegaTemplate;
   /** start / end: thời gian công trình "10/2026" lấy từ ngày của dự án (projectPeriod). */
   project: { code: string; name: string; customerName: string; pmName: string; start: string; end: string };
   profile: MonthlyProfile;

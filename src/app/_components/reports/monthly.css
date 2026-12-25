@@ -150,3 +150,21 @@
   .mr-summary td:first-child { white-space: normal; }
   .mr-confirm p { align-items: flex-start; }
 }
+
+/* Mẫu QBB: bảng nhân sự, đáp ứng yêu cầu, thiết bị pin */
+.qbb-staff .mp-day { min-width: 34px; }
+.qbb-staff .qbb-kind { padding: 0 8px; white-space: nowrap; color: var(--muted); }
+.qbb-staff .qbb-all { background: var(--soft); min-width: 72px; text-align: center; }
+.qbb-staff th { padding: 0 6px; white-space: nowrap; }
+.qbb-staff tfoot td { text-align: center; height: 28px; font-weight: 600; background: var(--soft); }
+.qbb-staff .mr-eq-name { min-width: 170px; }
+.qbb-table th .link-button { display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%; font-size: 12px; }
+.qbb-table textarea { width: 100%; min-width: 150px; border: 0; background: none; font: inherit; resize: vertical; padding: 3px 2px; }
+.qbb-table td input:not([type="checkbox"]) { min-width: 76px; width: 100%; }
+.qbb-table td:nth-child(2) input { min-width: 190px; }
+.qbb-table .qbb-num input { text-align: center; }
+.qbb-table input[type="checkbox"] { width: auto; }
+.qbb-groups select { border: 1px solid var(--line); border-radius: 5px; background: var(--surface); padding: 3px 5px; font: inherit; }
+.qbb-cover .mr-cards { grid-template-columns: minmax(0, 1fr); }
+.qbb-cover .mr-photo img { object-fit: contain; }
+.qbb-table td:nth-child(2) textarea { min-width: 230px; }

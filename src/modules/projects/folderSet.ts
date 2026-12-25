@@ -429,7 +429,7 @@ export function applySet(data: Partial<SetData>, sections: readonly SetSection[]
   }
   if (wanted("battery") && file.battery) {
     const old = pair(report.battery, file.battery.rows, (item) => item.name, (item) => item.name);
-    report = { ...report, battery: file.battery.rows.map((row, index) => ({ id: old[index]?.id ?? newId(), ...row })) };
+    report = { ...report, battery: file.battery.rows.map((row, index) => ({ ...old[index], id: old[index]?.id ?? newId(), ...row })) };
   }
   if (wanted("plan") && file.plan) {
     const build = (items: readonly PlanItem[], rows: { area: string; workers: number; text: string; photos: string[] }[]) => {
