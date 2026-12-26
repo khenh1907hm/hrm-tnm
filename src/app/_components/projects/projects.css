@@ -416,7 +416,7 @@
 .pj-dock > header small { margin-right: auto; opacity: .9; }
 .pj-dock > header button { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
 .pj-dock > header button:hover { background: rgba(255, 255, 255, .16); }
-.pj-dock-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
+.pj-dock-body { flex: 1; min-height: 0; overflow: hidden; }
 @media (max-width: 640px) { .pj-dock { inset: 0; width: auto; height: auto; border: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); } }
 @media print { .pj-dock, .pj-dock-button { display: none; } }
 @media (max-width: 768px) { body:has(.emp-tabbar) .pj-dock-button { bottom: calc(76px + env(safe-area-inset-bottom)); } }
