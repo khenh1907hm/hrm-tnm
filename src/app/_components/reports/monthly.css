@@ -166,6 +166,16 @@
 .qbb-table td.qbb-name input { min-width: 190px; }
 .qbb-table .qbb-num input { text-align: center; }
 .qbb-table input[type="checkbox"] { width: auto; }
+.qbb-machines th small { display: block; font-weight: 500; font-size: 12px; }
+.qbb-machines th { line-height: 1.3; }
+.qbb-machines tfoot td { text-align: center; }
+.qbb-machines .qbb-plug { color: var(--bad); }
+.qbb-machines .qbb-pin, .qbb-machines .qbb-pin input::placeholder { color: var(--info); opacity: 1; }
+.qbb-machines td.qbb-mark { width: 56px; padding: 0; }
+.qbb-mark button { width: 100%; min-height: 32px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.qbb-mark button:disabled { cursor: default; }
+.qbb-mark button:not(:disabled):hover { background: var(--soft); }
+.qbb-machines .qbb-tool { width: 36px; }
 .qbb-groups select { border: 1px solid var(--line); border-radius: 5px; background: var(--surface); padding: 3px 5px; font: inherit; }
 .qbb-cover .mr-cards { grid-template-columns: minmax(0, 1fr); }
 .qbb-cover .mr-photo img { object-fit: contain; }

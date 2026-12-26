@@ -146,7 +146,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
         pmName: pm?.name ?? "",
       });
       setProfile(profileValue.profile);
-      const auto = canEditValue ? fillFromManpower(saved ?? emptyReport(value, uid), manpower, uid) : { report: saved, filled: false };
+      const auto = canEditValue ? fillFromManpower(saved ?? emptyReport(value, uid, profileValue.template.layout === "qbb"), manpower, uid) : { report: saved, filled: false };
       setReport(auto.filled ? auto.report : saved);
       setAutoFilled(auto.filled);
       setDirty({ profile: false, report: false });
@@ -196,7 +196,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
 
   const start = () => {
     if (!ready) return;
-    setReport(fillFromManpower(emptyReport(month, uid), ready.manpower, uid).report);
+    setReport(fillFromManpower(emptyReport(month, uid, ready?.template.layout === "qbb"), ready.manpower, uid).report);
     setDirty((value) => ({ ...value, report: true }));
   };
 
@@ -206,7 +206,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
   const change = (make: (now: { profile: MonthlyProfile; report: MonthlyReport }) => { profile: MonthlyProfile; report: MonthlyReport }) => {
     const now = latest.current;
     if (wanted.current !== key || !ready || !now.profile) throw new Error("Bạn đã chuyển sang tháng khác nên web chưa lấy file. Chọn lại đúng tháng rồi nhập lại.");
-    const base = now.report ?? fillFromManpower(emptyReport(month, uid), ready.manpower, uid).report;
+    const base = now.report ?? fillFromManpower(emptyReport(month, uid, ready?.template.layout === "qbb"), ready.manpower, uid).report;
     const next = make({ profile: now.profile, report: base });
     if (next.profile !== now.profile) setProfile(next.profile);
     if (next.report !== base) setReport(next.report);
@@ -220,7 +220,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     if (!ready?.canEdit) return null;
     const { previous, lastChart } = ready;
     const chart = !ready.chart?.areas.length && lastChart?.areas.length ? lastChart : null;
-    const parts = [...(chart ? ["Manpower Chart"] : []), ...(previous ? takePrevious(report ?? emptyReport(month, uid), previous, uid).parts : [])];
+    const parts = [...(chart ? ["Manpower Chart"] : []), ...(previous ? takePrevious(report ?? emptyReport(month, uid, ready?.template.layout === "qbb"), previous, uid).parts : [])];
     return parts.length ? { month: previous?.month ?? lastChart!.month, parts, chart } : null;
   }, [ready, report, month]);
   /** Người dùng bấm lấy dữ liệu tháng trước: điền phần còn trống rồi lưu luôn. */
@@ -230,7 +230,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     if (!await confirmDialog(`Lấy dữ liệu tháng ${monthLabel(pullable.month)} vào tháng ${monthLabel(month)}? Lấy: ${pullable.parts.join(", ")}, kèm IWP và ghi chú nếu đang trống. Phần đã nhập giữ nguyên.`)) return;
     setBusy("save");
     try {
-      const now = report ?? emptyReport(month, uid);
+      const now = report ?? emptyReport(month, uid, ready?.template.layout === "qbb");
       if (dirty.profile) await api.saveProfile(projectId, profile);
       if (pullable.chart && !(await mp.getChart(projectId, month))?.areas.length) await mp.saveChart(projectId, chartFromPrevious(month, pullable.chart, today()));
       if (ready.previous || report) await api.saveReport(projectId, ready.previous ? takePrevious(now, ready.previous, uid).report : now);
@@ -264,7 +264,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     if (!ready || !profile) throw new Error("Chưa tải xong báo cáo tháng.");
     if (!canEdit) throw new Error("Bạn chỉ có quyền xem báo cáo của dự án này.");
     if (manpowerDirty) throw new Error("Manpower Chart đang sửa chưa lưu. Lưu lại rồi làm tiếp.");
-    return setFrom(report ?? emptyReport(month, uid), ready.manpower);
+    return setFrom(report ?? emptyReport(month, uid, ready?.template.layout === "qbb"), ready.manpower);
   };
   /** Phiếu Tool check cùng ngày, không có thì cùng tháng (mỗi tháng một phiếu). */
   const checkOf = (date: string): ToolCheck | null => ready?.toolChecks.find((check) => check.date === date) ?? ready?.toolChecks.find((check) => check.date.slice(0, 7) === date.slice(0, 7)) ?? null;
@@ -295,7 +295,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       if (dirty.profile) await api.saveProfile(projectId, profile);
       if (sections.length || lessons.length || pendingWeb) {
         const chart = ready.chart ?? { month, issuedOn: today(), rev: "00", areas: [] };
-        const now = { report: report ?? emptyReport(month, uid), chart, shown: ready.manpower ?? chart };
+        const now = { report: report ?? emptyReport(month, uid, ready?.template.layout === "qbb"), chart, shown: ready.manpower ?? chart };
         const next = sections.length ? applySet(data, sections, now, uid) : now;
         if (sections.includes("people")) await mp.saveChart(projectId, next.chart);
         await api.saveReport(projectId, lessons.reduce((value, item) => applyTraining(value, item.id, item.training, uid), next.report));
@@ -347,7 +347,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
     if (template.layout === "qbb") {
       const { buildQbbDeck } = await import("../../../modules/projects/qbbDeck");
       const common = { template, project, logos: { left, right } };
-      if (blank) return { name, type: PPTX, bytes: await buildQbbDeck({ ...common, profile: emptyProfile(project), report: emptyReport(month, uid), chartNext: null, orgChart: null, toolChecks: [], images: new Map() }) };
+      if (blank) return { name, type: PPTX, bytes: await buildQbbDeck({ ...common, profile: emptyProfile(project), report: emptyReport(month, uid, ready?.template.layout === "qbb"), chartNext: null, orgChart: null, toolChecks: [], images: new Map() }) };
       const wantedPaths = [profile!.qbb.mainImage, profile!.qbb.productImage, report!.qbb.visitPhoto, ...[...report!.planNext, ...report!.trainings].flatMap((item) => item.photos)].filter((path): path is string => Boolean(path));
       const images = await api.loadImages(wantedPaths.map((path) => ({ bucket: api.PHOTO_BUCKET, path })), 1400, (done, total) => setBusy(`Đang tải ảnh ${done}/${total}…`));
       const small = ready.toolChecks.filter((check) => check.date.slice(0, 7) === month).flatMap((check) => check.rows.flatMap((row) => row.items.flatMap((key) => row.photos[key] ?? [])));
@@ -357,7 +357,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
       return { name, type: PPTX, bytes: await buildQbbDeck({ ...common, profile: profile!, report: report!, chartNext: ready.manpowerNext, orgChart, toolChecks: ready.toolChecks, images }) };
     }
     if (blank) {
-      return { name, type: PPTX, bytes: await buildMonthlyDeck({ template, project: base, profile: emptyProfile(project), report: emptyReport(month, uid), manpower: null, orgChart: null, toolChecks: [], inspections: [], images: new Map(), logos: { left, right }, today: today() }) };
+      return { name, type: PPTX, bytes: await buildMonthlyDeck({ template, project: base, profile: emptyProfile(project), report: emptyReport(month, uid, ready?.template.layout === "qbb"), manpower: null, orgChart: null, toolChecks: [], inspections: [], images: new Map(), logos: { left, right }, today: today() }) };
     }
     const toolPaths = toolPhotoItems(ready.toolChecks, month).map((item) => item.path);
     const inspectionPaths = shownInspections.flatMap((item) => item.items.flatMap((row) => [row.beforePhoto, row.afterPhoto])).filter((path): path is string => Boolean(path));
@@ -416,7 +416,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
         import("../../../modules/projects/manpowerWorkbook"), import("../../../modules/projects/monthlyFolderWorkbooks"),
         import("../../../modules/projects/toolCheck"), import("../../../modules/inspections/export"),
       ]);
-      const data = blank || !report ? emptyReport(month, uid) : report;
+      const data = blank || !report ? emptyReport(month, uid, ready?.template.layout === "qbb") : report;
       const out: MonthFile[] = [{ ...await makeDeck(blank || !report), kind: "deck" }];
 
       setBusy("Đang tạo Manpower Chart…");
@@ -470,7 +470,7 @@ export function useMonthlyReport(projectStore: ProjectStore, employees: Employee
   /** File Excel của một tab, kèm dữ liệu đang có, để sửa rồi nhập lại. */
   const exportPart = (part: ExcelPart, label: string) => download(async () => {
     if (!project || !ready || !profile) throw new Error("Chưa tải xong báo cáo tháng.");
-    const now = report ?? emptyReport(month, uid);
+    const now = report ?? emptyReport(month, uid, ready?.template.layout === "qbb");
     const make = async () => {
       if (part === "equipment") return (await import("../../../modules/projects/monthlyFolderWorkbooks")).buildEquipmentWorkbook(now);
       const { buildPartWorkbook } = await import("../../../modules/projects/partExcel");

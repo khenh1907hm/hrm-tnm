@@ -70,6 +70,17 @@ describe("nhập Excel từng mục báo cáo tháng", () => {
     expect(rows).toMatchObject([{ name: "Máy khoan", electric: 2, battery: 8, percent: null, strict: true, type: "GSB", remark: "ok" }, { name: "Máy cắt", electric: 1, battery: 3, percent: 90, strict: false }]);
   });
 
+  it("file thiết bị pin tải ra có cùng khung cột với trang 8, đổi số lượng thì tỷ lệ cũ không bị giữ", async () => {
+    const now = start();
+    now.report.battery = [{ id: "a", name: "Đèn chiếu sáng tạm", electric: 0, battery: 9, percent: null }, { id: "b", name: "Máy hàn điện", electric: 1, battery: 0, percent: null }, { id: "c", name: "Máy khoan", electric: 1, battery: 2, percent: null }];
+    expect((await roundTrip("battery", now)).report.battery).toEqual(now.report.battery.map((row) => ({ ...row, strict: false })));
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf(await buildPartWorkbook("battery", source(now))));
+    const ws = wb.worksheets[0]!, line = (row: number) => Array.from({ length: 13 }, (_, index) => { const cell = ws.getCell(row, index + 1); return cell.isMerged && cell.master.address !== cell.address ? "" : cell.text.split("\n").at(-1); });
+    expect(line(4)).toEqual(["NO.", "(Máy, Tbị thi công)", "Mã hiệu", "Đơn vị", "Thiết bị cần kiểm soát nghiêm ngặt", "", "Nov-26", "", "", "", "", "Nhà thầu", "Ghi chú"]);
+    expect(line(5).slice(4, 11)).toEqual(["YES", "NO", "Số lượng", "dùng điện", "dùng pin", "dùng điện", "dùng pin"]);
+    expect(line(17).slice(6, 13)).toEqual(["13", "2", "11", "0.1538", "0.8462", "", "Đạt"]);
+  });
+
   it("kế hoạch, tiến độ: lấy ảnh đúng dòng, không có ảnh thì giữ ảnh cũ, IWP để trống thì giữ", async () => {
     const now = start();
     now.report.planNext = [{ id: "a", area: "Tầng 1", workers: 5, text: "Kéo dây\nLắp máng", photos: ["cu.jpg"] }, { id: "b", area: "Mái", workers: 0, text: "Đi ống", photos: [] }];

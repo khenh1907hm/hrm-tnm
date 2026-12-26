@@ -3,9 +3,9 @@
 import { useMemo, useState } from "react";
 import { Copy, Plus, Trash2, Wand2 } from "lucide-react";
 import { monthDays } from "../../../modules/projects/manpowerChart";
-import { percentText, type BatteryRow, type InputPart } from "../../../modules/projects/monthlyReport";
+import { percentText, QBB_MACHINES, type BatteryRow, type InputPart } from "../../../modules/projects/monthlyReport";
 import {
-  actualOnDay, blankDays, emptyStaffDays, machinePercent, machineRatio, planInMonth, planOnDay, qbbInfo, staffMonths, sumOf, toolKey,
+  actualOnDay, blankDays, emptyStaffDays, machinePercent, machineRatio, planInMonth, planOnDay, qbbInfo, shortMonth, staffMonths, sumOf, toolKey,
   type QbbMonth, type QbbProfile, type Requirement, type StaffDays, type StaffRole, type ToolGroup,
 } from "../../../modules/projects/qbbReport";
 import { Panel, Photos, StartPanel, whole } from "./monthlyShared";
@@ -213,28 +213,36 @@ function MachinePart({ m }: { m: MonthlyState }) {
   const set = (id: string, patch: Partial<BatteryRow>) => m.edit({ battery: rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) });
   const text = (row: BatteryRow, key: "name" | "type" | "unit" | "contractor" | "remark", name: string, max: number, placeholder?: string) =>
     <input aria-label={`${row.name}: ${name}`} value={row[key] ?? ""} maxLength={max} placeholder={placeholder} readOnly={!canEdit} onChange={(event) => set(row.id, { [key]: event.target.value })} />;
+  // Chưa nhập gì và khác danh sách của mẫu: cho đổi sang danh sách trên trang 8
+  const untouched = rows.every((row) => !row.electric && !row.battery && row.percent === null && !row.type && !row.remark) && rows.map((row) => row.name).join("|") !== QBB_MACHINES.join("|");
   const total = (key: "electric" | "battery") => rows.reduce((sum, row) => sum + row[key], 0);
   return (
-    <Panel title={`8. Bảng thiết bị pin${ratio === null ? "" : ` · ${percentText(ratio)}`}`} hint="Nhập số máy điện và máy pin, web tự tính số lượng và tỷ lệ; gõ % pin khi muốn khác số tự tính. Dòng chưa có số thì không vào file." actions={<PartExcel m={m} part="battery" />}>
+    <Panel title={`8. Bảng thiết bị pin${ratio === null ? "" : ` · ${percentText(ratio)}`}`} hint="Bảng này giống trang 8 của file báo cáo. Nhập số lượng dùng điện và dùng pin, web tự tính tổng và tỷ lệ; gõ ô Plan dùng pin khi muốn khác số tự tính. Dòng chưa có số thì không vào file." actions={<PartExcel m={m} part="battery" />}>
       <div className="mrb-row"><label className="field"><span>Tỷ lệ pin phải đạt (%)</span><input type="number" min={0} max={100} value={target} readOnly={!canEdit} onChange={(event) => m.editProfile({ qbb: { ...profile.qbb, batteryTarget: Math.min(100, Math.max(0, Number(event.target.value) || 0)) } })} /></label></div>
-      <div className="mp-scroll"><table className="mr-table qbb-table">
-        <thead><tr><th>STT</th><th>Máy, thiết bị thi công</th><th>Mã hiệu</th><th>Đơn vị</th><th title="Thiết bị cần kiểm soát nghiêm ngặt">Kiểm soát nghiêm ngặt</th><th>Dùng điện</th><th>Dùng pin</th><th>Số lượng</th><th>% điện</th><th>% pin</th><th>Nhà thầu</th><th>Ghi chú</th><th /></tr></thead>
+      <div className="mp-scroll"><table className="mr-table qbb-table qbb-machines">
+        <thead>
+          <tr><th rowSpan={2}>NO.</th><th rowSpan={2}>MACHINE / TOOL<small>Máy, thiết bị thi công</small></th><th rowSpan={2}>Type<small>Mã hiệu</small></th><th rowSpan={2}>Unit<small>Đơn vị</small></th>
+            <th colSpan={2}>Equipment for strictly control<small>Thiết bị cần kiểm soát nghiêm ngặt</small></th><th colSpan={5}>{shortMonth(report.month)}</th><th rowSpan={2}>Nhà thầu</th><th rowSpan={2}>REMARKS<small>Ghi chú</small></th><th rowSpan={2} className="qbb-tool" aria-label="Xóa" /></tr>
+          <tr><th>YES</th><th>NO</th><th>Q&apos;TY<small>Số lượng</small></th><th>Q&apos;TY<small>Số lượng dùng điện</small></th><th>Q&apos;TY<small>Số lượng dùng pin</small></th><th className="qbb-plug">Plan<small>dùng điện</small></th><th className="qbb-pin">Plan<small>dùng pin</small></th></tr>
+        </thead>
         <tbody>{rows.map((row, index) => {
           const auto = machinePercent({ ...row, percent: null }), battery = machinePercent(row);
           return <tr key={row.id}>
             <td>{index + 1}</td><td className="qbb-name">{text(row, "name", "tên", 200)}</td><td>{text(row, "type", "mã hiệu", 80)}</td><td>{text(row, "unit", "đơn vị", 30, "Máy")}</td>
-            <td><input type="checkbox" aria-label={`${row.name}: kiểm soát nghiêm ngặt`} checked={Boolean(row.strict)} disabled={!canEdit} onChange={(event) => set(row.id, { strict: event.target.checked })} /></td>
+            {([true, false] as const).map((strict) => <td key={String(strict)} className="qbb-mark"><button type="button" aria-pressed={Boolean(row.strict) === strict} aria-label={`${row.name}: ${strict ? "cần" : "không cần"} kiểm soát nghiêm ngặt`} disabled={!canEdit} onClick={() => set(row.id, { strict })}>{Boolean(row.strict) === strict ? "O" : ""}</button></td>)}
+            <td>{row.electric + row.battery || ""}</td>
             <td className="qbb-num"><Num label={`${row.name}: số máy điện`} value={row.electric || null} canEdit={canEdit} onChange={(value) => set(row.id, { electric: value ?? 0 })} /></td>
             <td className="qbb-num"><Num label={`${row.name}: số máy pin`} value={row.battery || null} canEdit={canEdit} onChange={(value) => set(row.id, { battery: value ?? 0 })} /></td>
-            <td>{row.electric + row.battery || ""}</td><td>{battery === null ? "" : percentText(Math.round((100 - battery) * 100) / 100)}</td>
-            <td className="qbb-num"><Num percent label={`${row.name}: tỷ lệ pin (%)`} value={row.percent} placeholder={auto === null ? "" : String(auto)} canEdit={canEdit} onChange={(percent) => set(row.id, { percent })} /></td>
+            <td className="qbb-plug">{battery === null || battery === 100 ? "" : percentText(Math.round((100 - battery) * 100) / 100)}</td>
+            <td className="qbb-num qbb-pin"><Num percent label={`${row.name}: tỷ lệ pin (%)`} value={row.percent} placeholder={auto ? percentText(auto) : ""} canEdit={canEdit} onChange={(percent) => set(row.id, { percent })} /></td>
             <td>{text(row, "contractor", "nhà thầu", 80, "TNM")}</td><td>{text(row, "remark", "ghi chú", 200)}</td>
-            <td>{canEdit && <span className="mp-actions"><button type="button" aria-label={`Xóa ${row.name}`} onClick={() => m.edit({ battery: rows.filter((item) => item.id !== row.id) })}><Trash2 size={14} aria-hidden="true" /></button></span>}</td>
+            <td className="qbb-tool">{canEdit && <span className="mp-actions"><button type="button" aria-label={`Xóa ${row.name}`} onClick={() => m.edit({ battery: rows.filter((item) => item.id !== row.id) })}><Trash2 size={14} aria-hidden="true" /></button></span>}</td>
           </tr>;
         })}</tbody>
-        <tfoot><tr><td colSpan={5}>Tỉ lệ</td><td>{total("electric")}</td><td>{total("battery")}</td><td>{total("electric") + total("battery")}</td><td>{ratio === null ? "" : percentText(Math.round((100 - ratio) * 100) / 100)}</td><td>{percentText(ratio)}</td><td /><td>{ratio !== null && <span className={`pill ${ratio >= target ? "ok" : "bad"}`}>{ratio >= target ? "Đạt" : "Chưa đạt"}</span>}</td><td /></tr></tfoot>
+        <tfoot><tr><td colSpan={6}>Tỉ lệ</td><td>{total("electric") + total("battery")}</td><td>{total("electric")}</td><td>{total("battery")}</td><td className="qbb-plug">{ratio === null ? "" : percentText(Math.round((100 - ratio) * 100) / 100)}</td><td className="qbb-pin">{ratio === null ? "" : percentText(ratio)}</td><td /><td>{ratio !== null && <span className={`pill ${ratio >= target ? "ok" : "bad"}`}>{ratio >= target ? "Đạt" : "Chưa đạt"}</span>}</td><td className="qbb-tool" /></tr></tfoot>
       </table></div>
-      {canEdit && <div className="button-row"><button type="button" className="button" onClick={() => m.edit({ battery: [...rows, { id: uid(), name: "", electric: 0, battery: 0, percent: null }] })}><Plus size={15} aria-hidden="true" /> Thêm thiết bị</button></div>}
+      {canEdit && <div className="button-row"><button type="button" className="button" onClick={() => m.edit({ battery: [...rows, { id: uid(), name: "", electric: 0, battery: 0, percent: null }] })}><Plus size={15} aria-hidden="true" /> Thêm thiết bị</button>
+        {untouched && <button type="button" className="button" onClick={() => m.edit({ battery: QBB_MACHINES.map((name) => ({ id: uid(), name, electric: 0, battery: 0, percent: null })) })}><Wand2 size={15} aria-hidden="true" /> Dùng danh sách máy của mẫu QBB</button>}</div>}
     </Panel>
   );
 }

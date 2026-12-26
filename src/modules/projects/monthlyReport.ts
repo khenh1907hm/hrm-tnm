@@ -82,6 +82,8 @@ export const newTraining = (id: string, date: string): Training => ({ id, date, 
 export const attendeeCount = (item: Training) => item.people.length || item.attendees;
 export const EQUIPMENT_LABEL: Record<EquipmentKind, string> = { scissorlift: "Xe nâng người (Scissorlift)", mobile: "Giàn giáo nâng", scaffold: "Giàn giáo", other: "Thiết bị khác" };
 const DEFAULT_BATTERY = ["Máy khoan thép đến phi 8", "Máy mài cầm tay đến phi 100", "Máy cưa sọc", "Máy khoan bê tông đến phi 16", "Máy cắt kim loại cầm tay đến phi 125", "Máy bắn vít (Impact screw driver)", "Máy xiết bu lông tới M30"];
+/** Danh sách máy trên trang 8 của file mẫu QBB. */
+export const QBB_MACHINES = ["Đèn chiếu sáng tạm", "Máy hàn điện", "Máy khoan sắt", "Máy mài cầm tay", "Máy cưa lọng", "Máy khoan bê tông"];
 
 export const monthNo = (month: string) => Number(month.slice(5, 7));
 export const previousMonth = (month: string) => addMonths(`${month}-01`, -1).slice(0, 7);
@@ -101,11 +103,11 @@ export function emptyProfile(project: { name: string; customerName: string }): M
   return { coverTitle: "SAFETY COMMITTEE", coverSubtitle: `${project.name.toUpperCase()} PROJECT`, clientShort: "TVE", scope: [], sitePlan: null, qbb: emptyQbbProfile() };
 }
 
-export function emptyReport(month: string, newId: () => string): MonthlyReport {
+export function emptyReport(month: string, newId: () => string, qbb = false): MonthlyReport {
   return {
     month,
     equipment: (["scissorlift", "mobile", "scaffold"] as const).map((kind) => ({ id: newId(), kind, label: EQUIPMENT_LABEL[kind], count: 0, days: {}, remark: "", nextCount: null })),
-    battery: DEFAULT_BATTERY.map((name) => ({ id: newId(), name, electric: 0, battery: 0, percent: null })),
+    battery: (qbb ? QBB_MACHINES : DEFAULT_BATTERY).map((name) => ({ id: newId(), name, electric: 0, battery: 0, percent: null })),
     trainings: [], progress: [], plan: [], planNext: [], iwp: { needed: false, note: "", photos: [] },
     notes: { equipment: "", newEquipment: "", measureNext: "", trainingNext: "", inspectionNext: "" },
     confirmed: null, qbb: emptyQbbMonth(newId),

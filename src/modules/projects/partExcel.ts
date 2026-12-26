@@ -4,7 +4,7 @@ import { imagesOf, isoOf, open, plain, readBattery, readSetFile, type PhotoToken
 import { loadCells } from "./manpowerImport";
 import { monthDays } from "./manpowerChart";
 import { MAX_IWP_PHOTOS, MAX_PHOTOS, clockText, nextMonth, type BatteryRow, type EquipmentRow, type MonthlyProfile, type MonthlyReport, type PlanItem, type ProgressItem } from "./monthlyReport";
-import { machinePercent, planInMonth, toolKey, type QbbMonth, type QbbProfile, type Requirement, type StaffRole, type ToolGroup } from "./qbbReport";
+import { machinePercent, machineRatio, planInMonth, shortMonth, toolKey, type QbbMonth, type QbbProfile, type Requirement, type StaffRole, type ToolGroup } from "./qbbReport";
 
 /**
  * Nhập, tải Excel riêng từng tab của Báo cáo họp tháng. Bảng được tìm theo TÊN CỘT (không theo vị trí ô), nên đọc được file mẫu web tạo,
@@ -115,6 +115,8 @@ function readRequirements(wb: ExcelJS.Workbook, notes: string[]): Omit<Requireme
   }));
 }
 
+/** Chữ trang 8 tự điền khi ô để trống. */
+const MACHINE_DEFAULTS: Partial<Record<keyof BatteryRow, string>> = { unit: "Máy", contractor: "TNM" };
 const MACHINE_COLUMNS: readonly Column<"name" | "type" | "unit" | "strict" | "electric" | "battery" | "percent" | "contractor" | "remark">[] = [
   { key: "name", test: /^(machine|máy|tên (máy|thiết bị))/i, need: true }, { key: "type", test: /mã hiệu|^type|^model/i }, { key: "unit", test: /đơn vị|^unit/i }, { key: "strict", test: /^yes|nghiêm ngặt/i },
   { key: "percent", test: /(%|tỷ lệ|tỉ lệ|plan).*\bpin\b/i }, { key: "battery", test: /^(?!.*(%|tỷ lệ|tỉ lệ|plan)).*\bpin\b/i, need: true }, { key: "electric", test: /^(?!.*(%|tỷ lệ|tỉ lệ|plan)).*(dùng|máy|tay) điện/i, need: true },
@@ -363,7 +365,7 @@ export function applyPart(data: PartData, now: { profile: MonthlyProfile; report
     case "requirements": { const old = matcher(report.qbb.requirements, (row) => `${row.name}|${row.sub}`); return inMonth({ requirements: data.rows.map((row) => ({ id: old(`${row.name}|${row.sub}`)?.id ?? newId(), ...row })) }); }
     case "visit": return inMonth({ visitPhoto: data.photos[0] ?? null });
     case "toolGroups": return inMonth({ toolGroup: { ...report.qbb.toolGroup, ...data.groups } });
-    case "battery": { const old = matcher(report.battery, (row) => row.name); return inReport({ battery: data.rows.map((row) => { const next: BatteryRow = { id: newId(), ...old(row.name), ...row }; /* Ô trống: dùng chữ mặc định của mẫu */ for (const key of ["type", "unit", "contractor", "remark"] as const) if (!next[key]) delete next[key]; return next; }) }); }
+    case "battery": { const old = matcher(report.battery, (row) => row.name); return inReport({ battery: data.rows.map((row) => { const before = old(row.name), next: BatteryRow = { id: newId(), ...before, ...row }; /* Ô trống hoặc đúng chữ mặc định của mẫu: không lưu riêng */ for (const key of ["type", "unit", "contractor", "remark"] as const) if (!next[key] || (!before?.[key] && next[key] === MACHINE_DEFAULTS[key])) delete next[key]; return next; }) }); }
     case "equipment": { const old = matcher(report.equipment, (row) => row.label); return inReport({ equipment: data.rows.map(({ next, ...row }) => { const own = old(row.label); return { id: own?.id ?? newId(), kind: own?.kind ?? kindOf(row.label), ...row, nextCount: next }; }) }); }
     case "progress": { const old = matcher(report.progress, (row) => row.area); return inReport({ progress: data.rows.map((row): ProgressItem => { const own = old(row.area); return { id: own?.id ?? newId(), area: row.area, text: row.text, photos: row.photos.length ? row.photos : own?.photos ?? [] }; }) }); }
     case "plan": {
@@ -413,15 +415,25 @@ const box = { top: thin, left: thin, bottom: thin, right: thin };
 const HEAD = 4;
 type Value = string | number | null;
 const PHOTO_HINT = "Thêm ảnh: Insert > Pictures > Place over Cells, đặt góc trên bên trái của ảnh vào đúng dòng. Không thêm ảnh thì web giữ ảnh đang có.";
-function addSheet(wb: ExcelJS.Workbook, input: { name: string; title: string; month: string; hint: string; columns: readonly [string, number][]; rows: Value[][]; blank?: number; height?: number }) {
-  const { columns } = input;
-  const ws = wb.addWorksheet(input.name, { views: [{ state: "frozen", ySplit: HEAD }], pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+function addSheet(wb: ExcelJS.Workbook, input: { /** Tiêu đề hai dòng: chữ dòng trên của các cột gộp chung; cột khác gộp hai dòng làm một. */ groups?: readonly { from: number; to: number; text: string }[]; name: string; title: string; month: string; hint: string; columns: readonly [string, number][]; rows: Value[][]; blank?: number; height?: number }) {
+  const { columns, groups } = input, first = HEAD + (groups ? 2 : 1);
+  const ws = wb.addWorksheet(input.name, { views: [{ state: "frozen", ySplit: first - 1 }], pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   Object.assign(ws.getCell(1, 1), { value: `${input.title} - báo cáo tháng ${input.month.slice(5)}/${input.month.slice(0, 4)}`, font: { bold: true, size: 13 } });
   Object.assign(ws.getCell(2, 1), { value: input.hint, font: { italic: true, color: { argb: "FF666666" } } });
-  columns.forEach(([text, width], index) => { ws.getColumn(index + 1).width = width; Object.assign(ws.getCell(HEAD, index + 1), { value: text, numFmt: "@", font: { bold: true }, border: box, fill: { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2F0D9" } }, alignment: { vertical: "middle", horizontal: "center", wrapText: true } }); });
+  const head = (row: number, col: number, text: string) => Object.assign(ws.getCell(row, col), { value: text, numFmt: "@", font: { bold: true }, border: box, fill: { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2F0D9" } }, alignment: { vertical: "middle", horizontal: "center", wrapText: true } });
+  columns.forEach(([text, width], index) => {
+    const col = index + 1, group = groups?.find((item) => col >= item.from && col <= item.to);
+    ws.getColumn(col).width = width;
+    head(HEAD, col, group ? (group.from === col ? group.text : "") : text);
+    if (!groups) return;
+    head(HEAD + 1, col, group ? text : "");
+    if (!group) ws.mergeCells(HEAD, col, HEAD + 1, col);
+  });
+  for (const group of groups ?? []) ws.mergeCells(HEAD, group.from, HEAD, group.to);
+  if (groups) { ws.getRow(HEAD).height = 64; ws.getRow(HEAD + 1).height = 48; }
   const rows = [...input.rows, ...Array.from({ length: input.blank ?? 0 }, () => columns.map((): Value => null))];
   rows.forEach((cells, at) => {
-    const row = HEAD + 1 + at;
+    const row = first + at;
     const height = Math.max(input.height ?? 0, ...cells.map((value, index) => (typeof value === "string" ? value.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / ((columns[index]?.[1] ?? 10) - 1))), 0) * 15 + 3 : 0)));
     if (height > 18) ws.getRow(row).height = Math.min(400, height);
     columns.forEach((_, index) => Object.assign(ws.getCell(row, index + 1), { value: cells[index] ?? null, border: box, alignment: { vertical: "middle", wrapText: true, horizontal: typeof cells[index] === "string" ? "left" : "center" } }));
@@ -444,11 +456,32 @@ export async function buildPartWorkbook(part: Exclude<ExcelPart, "equipment">, s
     });
     for (let index = 0; index < rows.length; index += 1) { let end = index; while (rows[end + 1]?.joined) end += 1; if (end > index) for (const col of [1, 2, 3]) ws.mergeCells(HEAD + 1 + index, col, HEAD + 1 + end, col); index = end; }
   } else if (part === "battery") {
-    addSheet(wb, {
-      name: "Thiet bi pin", title: "Bảng thiết bị pin", month, blank: 8, hint: "Số lượng và tỷ lệ web tự tính. Chỉ điền % pin khi muốn khác số tự tính. Kiểm soát nghiêm ngặt: ghi x.",
-      columns: [["STT", 6], ["Máy, thiết bị thi công", 46], ["Mã hiệu", 18], ["Đơn vị", 10], ["Kiểm soát nghiêm ngặt", 14], ["Dùng điện", 11], ["Dùng pin", 11], ["% pin", 10], ["Nhà thầu", 14], ["Ghi chú", 28]],
-      rows: report.battery.map((row, index) => [index + 1, row.name || null, row.type || null, row.unit || null, row.strict ? "x" : null, row.electric || null, row.battery || null, row.percent, row.contractor || null, row.remark || null]),
+    // Cùng khung với bảng trên trang 8 của file báo cáo
+    const rows = report.battery, blank = 8, target = profile.qbb.batteryTarget;
+    const ws = addSheet(wb, {
+      name: "Thiet bi pin", title: "Bảng thiết bị pin", month, blank, hint: "Nhập số lượng dùng điện, dùng pin; tổng và tỷ lệ tự tính. Chỉ gõ đè Plan dùng pin khi muốn khác số tự tính. Kiểm soát nghiêm ngặt: ghi O vào YES hoặc NO.",
+      groups: [{ from: 5, to: 6, text: "Equipment for strictly control\nThiết bị cần kiểm soát nghiêm ngặt" }, { from: 7, to: 11, text: shortMonth(month) }],
+      columns: [["NO.", 6], ["MACHINE/ TOOL\n(Máy, Tbị thi công)", 46], ["Type\nMã hiệu", 18], ["Unit\nĐơn vị", 10], ["YES", 13], ["NO", 13], ["Q'TY\nSố lượng", 11], ["Q'TY\nSố lượng\ndùng điện", 11], ["Q'TY\nSố lượng\ndùng pin", 11], ["Plan\ndùng điện", 11], ["Plan\ndùng pin", 11], ["Nhà thầu", 14], ["REMARKS\nGhi chú", 28]],
+      rows: rows.map((row, index) => [index + 1, row.name || null, row.type || null, row.unit || MACHINE_DEFAULTS.unit!, row.strict ? "O" : null, row.strict ? null : "O", null, row.electric || null, row.battery || null, null, null, row.contractor || MACHINE_DEFAULTS.contractor!, row.remark || null]),
     });
+    const first = HEAD + 2, last = first + rows.length + blank - 1, end = last + 1;
+    const put = (row: number, col: number, formula: string, result: number | string, color?: string) => { const cell = ws.getCell(row, col); cell.value = { formula, result }; if (col >= 10 && col <= 11) cell.numFmt = "0.0%;;"; cell.font = { ...cell.font, ...(color ? { color: { argb: color } } : {}) }; };
+    const RED = "FFFF0000", BLUE = "FF0000FF", share = (percent: number | null) => (percent === null ? "" : Math.round(percent * 100) / 10_000);
+    for (let row = first; row <= last; row += 1) {
+      const item = rows[row - first], count = item ? item.electric + item.battery : 0, percent = item ? machinePercent(item) : null;
+      put(row, 7, `IF(H${row}+I${row}=0,"",H${row}+I${row})`, count || "");
+      put(row, 10, `IF(K${row}="","",1-K${row})`, percent === null ? "" : share(100 - percent), RED);
+      put(row, 11, `IF(H${row}+I${row}=0,"",ROUND(I${row}/(H${row}+I${row}),4))`, share(percent), BLUE);
+      for (const col of [4, 5, 6, 12]) ws.getCell(row, col).alignment = { vertical: "middle", horizontal: "center" };
+      if (item && item.percent !== null) ws.getCell(row, 11).value = item.percent / 100;
+    }
+    const electric = rows.reduce((sum, row) => sum + row.electric, 0), battery = rows.reduce((sum, row) => sum + row.battery, 0), ratio = machineRatio(rows);
+    for (let col = 1; col <= 13; col += 1) Object.assign(ws.getCell(end, col), { border: box, font: { bold: true }, alignment: { vertical: "middle", horizontal: "center" } });
+    ws.getCell(end, 1).value = "Tỉ lệ"; ws.mergeCells(end, 1, end, 6);
+    put(end, 7, `SUM(G${first}:G${last})`, electric + battery); put(end, 8, `SUM(H${first}:H${last})`, electric); put(end, 9, `SUM(I${first}:I${last})`, battery);
+    put(end, 10, `IF(K${end}="","",1-K${end})`, ratio === null ? "" : share(100 - ratio), RED);
+    put(end, 11, `IF(G${end}>0,ROUND(I${end}/G${end},4),IF(COUNT(K${first}:K${last})=0,"",AVERAGE(K${first}:K${last})))`, share(ratio), BLUE);
+    put(end, 13, `IF(K${end}="","",IF(K${end}>=${target / 100},"Đạt","Chưa đạt"))`, ratio === null ? "" : ratio >= target ? "Đạt" : "Chưa đạt", RED);
   } else if (part === "plan" || part === "progress") {
     const next = part === "plan";
     addSheet(wb, {

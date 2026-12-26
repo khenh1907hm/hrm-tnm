@@ -8,7 +8,7 @@ import { monthDays } from "./manpowerChart";
 import type { DeckImage } from "./monthlyDeck";
 import { attendeeCount, blank, monthNo, nextMonth, percentText, splitTools, subjectOf, type MonthlyProfile, type MonthlyReport, type Training } from "./monthlyReport";
 import {
-  actualOnDay, blankDays, dateText, machinePercent, machineRatio, planInMonth, planOnDay, qbbInfo, requirementGroups, staffMonths, sumOf, timeText,
+  actualOnDay, blankDays, dateText, shortMonth, machinePercent, machineRatio, planInMonth, planOnDay, qbbInfo, requirementGroups, staffMonths, sumOf, timeText,
   type QbbProject,
 } from "./qbbReport";
 import type { QbbTemplate } from "./reportTemplates";
@@ -338,7 +338,7 @@ export async function buildQbbDeck(input: QbbInput): Promise<Uint8Array> {
         const last = index === all.length - 1;
         const table = [
           [h("NO.", { rowspan: 2 }), h("MACHINE/ TOOL\n(Máy, Tbị thi công)", { rowspan: 2 }), h("Type\nMã hiệu", { rowspan: 2 }), h("Unit\nĐơn vị", { rowspan: 2 }), h("Equipment for strictly control\nThiết bị cần kiểm soát nghiêm ngặt", { colspan: 2, fontSize: 8 }),
-            h(dateText(`${M}-01`, "-").slice(3, 7) + M.slice(2, 4), { colspan: 5 }), h("Nhà thầu", { rowspan: 2 }), h("REMARKS\nGhi chú", { rowspan: 2 })],
+            h(shortMonth(M), { colspan: 5 }), h("Nhà thầu", { rowspan: 2 }), h("REMARKS\nGhi chú", { rowspan: 2 })],
           [h("YES"), h("NO"), h("Q'TY\nSố lượng"), h("Q'TY\nSố lượng\ndùng điện"), h("Q'TY\nSố lượng\ndùng pin"), h("Plan\ndùng điện", { color: RED }), h("Plan\ndùng pin", { color: BLUE })],
           ...shown.map((row, at) => {
             const battery = machinePercent(row);

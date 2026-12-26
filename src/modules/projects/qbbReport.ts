@@ -102,6 +102,8 @@ export function parseQbbMonth(value: unknown, newId: () => string): QbbMonth {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-07-15" → "15.Jul.2026". */
 export const dateText = (iso: string, mark = ".") => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}${mark}${MONTHS[Number(iso.slice(5, 7)) - 1]}${mark}${iso.slice(0, 4)}` : "");
+/** "2026-11" → "Nov-26" (tiêu đề tháng trong bảng thiết bị pin). */
+export const shortMonth = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]}-${month.slice(2, 4)}`;
 /** "08:30" → "8h30". */
 export const timeText = (value: string) => { const found = /^(\d{1,2}):(\d{2})$/.exec(value); return found ? `${Number(found[1])}h${found[2]}` : ""; };
 
