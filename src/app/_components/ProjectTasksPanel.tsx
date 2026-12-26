@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ListTodo } from "lucide-react";
 import { systemClock, todayVN } from "../../lib/clock";
 import { isOverdue, TASK_STATUS_LABELS, TASK_TYPE_LABELS, type MyTask } from "../../modules/projects/chat";
@@ -32,13 +32,13 @@ export function ProjectTasksPanel(props: { title: string; tasks: readonly MyTask
   );
 }
 
-export function useProjectTasks(live: boolean): MyTask[] | null {
-  const [tasks, setTasks] = useState<MyTask[] | null>(live ? null : []);
+export function useProjectTasks(): { tasks: MyTask[] | null; reload: () => Promise<void> } {
+  const [tasks, setTasks] = useState<MyTask[] | null>(null);
+  const reload = useCallback(async () => { setTasks(await myProjectTasks().catch(() => [])); }, []);
   useEffect(() => {
-    if (!live) return;
     let active = true;
     void myProjectTasks().then((value) => { if (active) setTasks(value); }, () => { if (active) setTasks([]); });
     return () => { active = false; };
-  }, [live]);
-  return tasks;
+  }, []);
+  return { tasks, reload };
 }

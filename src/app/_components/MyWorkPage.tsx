@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import { BellRing, Banknote, Eye, FileSignature, Inbox, ListTodo, PackageCheck, Send, type LucideIcon } from "lucide-react";
 import type { Actor } from "../../modules/auth/permissions";
 import type { ProjectStore } from "../../modules/projects/store";
+import type { Project } from "../../modules/projects/types";
 import type { PurchaseStore } from "../../modules/purchases/store";
 import { ApprovalBoardPage } from "./ApprovalBoardPage";
+import { TaskFormModal } from "./projects/TaskFormModal";
 import { MyOrdersBoard } from "./purchases/MyOrdersBoard";
 import { SkeletonTiles } from "./Skeleton";
 import { ProjectTasksPanel, useProjectTasks } from "./ProjectTasksPanel";
@@ -34,7 +36,13 @@ export function MyWorkPage(props: { live: boolean; actor: Actor; store: Purchase
   const [tab, setTab] = useState<WorkTab>("todo");
   const [work, setWork] = useState<{ pay: number; po: number; stock: number; firstStock: string | null } | null>(null);
   const siteTasks = useSiteTasks(props.live);
-  const projectTasks = useProjectTasks(props.live);
+  const { tasks: projectTasks, reload: reloadTasks } = useProjectTasks();
+  const [assigning, setAssigning] = useState(false);
+  const [projects, setProjects] = useState<Project[] | null>(null);
+  const openAssign = () => {
+    setAssigning(true);
+    void props.projectStore?.listProjects().then((list) => setProjects(list.filter((project) => project.status !== "archived").sort((a, b) => a.code.localeCompare(b.code))), () => { setProjects([]); props.setNotice("Không tải được danh sách dự án.", "error"); });
+  };
   const assignedToMe = (projectTasks ?? []).filter((task) => task.mine);
   const assignedByMe = (projectTasks ?? []).filter((task) => !task.mine);
   useEffect(() => {
@@ -66,6 +74,7 @@ export function MyWorkPage(props: { live: boolean; actor: Actor; store: Purchase
     <>
       <div className="page-head">
         <div><h1><Inbox className="ico" size={22} aria-hidden="true" /> Việc của tôi</h1><p>Những việc đang chờ bạn. Bấm một ô để mở.</p></div>
+        {props.projectStore && <button type="button" className="button primary" onClick={openAssign}><ListTodo className="ico" size={16} aria-hidden="true" /> Giao việc</button>}
       </div>
       <div className="pc-tabs" role="tablist" aria-label="Việc của tôi">
         {WORK_TABS.map((item) => {
@@ -100,6 +109,7 @@ export function MyWorkPage(props: { live: boolean; actor: Actor; store: Purchase
       </>}
       {tab === "assigned" && <><ProjectTasksPanel title="Việc tôi giao trong dự án" tasks={assignedByMe} showPeople /><MyOrdersBoard key="mine" store={store} projectStore={props.projectStore} mode="mine" onOpenOrder={props.onOpenOrder} /></>}
       {tab === "follow" && <MyOrdersBoard key="follow" store={store} projectStore={props.projectStore} mode="follow" onOpenOrder={props.onOpenOrder} />}
+      {assigning && <TaskFormModal projects={projects} setNotice={props.setNotice} onClose={() => setAssigning(false)} onSent={async () => { setTab("assigned"); await reloadTasks(); }} />}
     </>
   );
 }

@@ -1,13 +1,12 @@
 "use client";
 import "./projectChat.css";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, AtSign, CalendarClock, Check, ExternalLink, ListTodo, Paperclip, Reply, RotateCcw, Search, Send, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, AtSign, CalendarClock, Check, ExternalLink, ListTodo, Paperclip, Reply, RotateCcw, Send, Trash2, UserRound, X } from "lucide-react";
 import { normalizeText } from "../../../lib/text";
 import {
   chatDraftIssue, defaultMentions, isOpenTask, isOverdue, mentionedIds, mentionQuery, splitMentions, taskActions, TASK_LINKS, TASK_STATUS_LABELS, TASK_TYPE_LABELS,
-  type ChatDraft, type ChatFile, type ChatFilter, type ChatMessage, type ChatPerson, type MentionOption, type TaskStatus, type TaskType,
+  type ChatDraft, type ChatFile, type ChatMessage, type ChatPerson, type MentionOption, type TaskStatus,
 } from "../../../modules/projects/chat";
-import { MEMBER_ROLE_LABELS, type MemberRole } from "../../../modules/projects/types";
 import { openAppLink } from "../accountApi";
 import { confirmDialog, promptDialog } from "../dialogs";
 import { AttachmentViewer, canPreview } from "../purchases/AttachmentViewer";
@@ -17,20 +16,15 @@ import { projectPath, VIEW_PATHS } from "../routes";
 import { SkeletonLines } from "../Skeleton";
 import type { Notify } from "../Toast";
 import type { TabProps } from "./ProjectDetail";
+import { noteLabel } from "./ChatPeople";
 import { CHAT_PAGE, chatApi } from "./projectChatApi";
+import { TaskFormModal } from "./TaskFormModal";
 
-const NOTE_LABELS: Record<string, string> = { leader: "Lãnh đạo", technical: "Kỹ thuật", material: "Vật tư", warehouse: "Kho", accounting: "Kế toán", intake: "Tiếp nhận", sales: "Kinh doanh", approver: "Người duyệt", director: "Giám đốc / Admin" };
-const noteLabel = (person: ChatPerson, members: TabProps["data"]["members"]) => {
-  // "leader" là Tổ trưởng trong dự án, hoặc phòng Lãnh đạo: xem người đó có trong tổ của dự án không
-  if (person.note === "leader" && members.some((member) => member.role === "leader" && member.displayName === person.name)) return MEMBER_ROLE_LABELS.leader;
-  return NOTE_LABELS[person.note] ?? MEMBER_ROLE_LABELS[person.note as MemberRole] ?? "";
-};
 const dmy = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const text = (error: unknown) => (error instanceof Error ? error.message : "Không thực hiện được, thử lại.");
 const STATUS_TONE: Record<TaskStatus, string> = { open: "warn", doing: "info", done: "ok", cancelled: "none" };
 const ACTION_LABELS: Record<TaskStatus, string> = { open: "Mở lại", doing: "Bắt đầu làm", done: "Đã xong", cancelled: "Hủy việc" };
-const emptyDraft = (kind: ChatDraft["kind"] = "message"): ChatDraft => ({ kind, taskType: "general", body: "", dueOn: null, people: [] });
 
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
@@ -46,28 +40,28 @@ export function ProjectChatTab({ data, viewer, setNotice, active = true }: Pick<
   const [people, setPeople] = useState<ChatPerson[] | null>(null);
   const [tags, setTags] = useState<{ tag: string; userId: string }[]>([]);
   const [me, setMe] = useState<string | null>(null);
-  const [filter, setFilter] = useState<ChatFilter>("all");
   const [limit, setLimit] = useState(CHAT_PAGE);
-  const [page, setPage] = useState<{ key: string; messages: ChatMessage[]; more: boolean } | null>(null);
+  const [page, setPage] = useState<{ messages: ChatMessage[]; more: boolean } | null>(null);
   const [failed, setFailed] = useState("");
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   // Tin cần cuộn tới: từ thông báo (?tin=<id>) hoặc bấm vào tin được trích
   const [target, setTarget] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tin")));
   const [marked, setMarked] = useState<string | null>(null);
   const [fresh, setFresh] = useState(false);
+  const [tasking, setTasking] = useState(false);
 
   const turn = useRef(0), readUpTo = useRef("");
   const load = useCallback(async () => {
     const mine = ++turn.current;
     try {
-      const next = await api.list(projectId, filter, limit);
+      const next = await api.list(projectId, limit);
       // Lượt tải cũ về sau lượt mới thì bỏ
       if (mine !== turn.current) return;
-      setPage({ key: filter, ...next }); setFailed("");
+      setPage(next); setFailed("");
       const last = next.messages.at(-1)?.id ?? "none";
-      if (filter === "all" && document.visibilityState === "visible" && readUpTo.current !== last) { readUpTo.current = last; void api.markRead(projectId).catch(() => { readUpTo.current = ""; }); }
+      if (document.visibilityState === "visible" && readUpTo.current !== last) { readUpTo.current = last; void api.markRead(projectId).catch(() => { readUpTo.current = ""; }); }
     } catch (error) { if (mine === turn.current) setFailed(text(error)); }
-  }, [api, projectId, filter, limit]);
+  }, [api, projectId, limit]);
   useEffect(() => {
     if (!active) return;
     const tick = () => { if (document.visibilityState === "visible") void load(); };
@@ -82,8 +76,7 @@ export function ProjectChatTab({ data, viewer, setNotice, active = true }: Pick<
     return () => { current = false; };
   }, [api, projectId]);
 
-  const shown = page?.key === filter ? page : null;
-  const messages = shown?.messages;
+  const messages = page?.messages;
 
   // Cuộn: đang ở cuối thì theo tin mới; đang đọc tin cũ thì giữ nguyên chỗ, chỉ hiện nút "Tin mới"
   const box = useRef<HTMLDivElement>(null);
@@ -116,7 +109,7 @@ export function ProjectChatTab({ data, viewer, setNotice, active = true }: Pick<
     if (!view) return;
     atEnd.current = view.scrollHeight - view.scrollTop - view.clientHeight < NEAR_END;
     if (atEnd.current && fresh) setFresh(false);
-    if (view.scrollTop < 60 && shown?.more && !target) loadOlder();
+    if (view.scrollTop < 60 && page?.more && !target) loadOlder();
   };
 
   useEffect(() => {
@@ -134,50 +127,46 @@ export function ProjectChatTab({ data, viewer, setNotice, active = true }: Pick<
       if (!current) return;
       if (depth === null || depth <= messages.length) { setTarget(null); setNotice("Tin này không còn.", "error"); }
       else if (depth > 990) { setTarget(null); setNotice("Tin này quá cũ, không mở lại được trong khung chat.", "error"); }
-      else if (filter !== "all") setFilter("all");
       else setLimit((value) => Math.max(value, depth + 10));
     })();
     return () => { current = false; };
-  }, [target, messages, active, api, projectId, filter, setNotice]);
+  }, [target, messages, active, api, projectId, setNotice]);
   useEffect(() => { if (!marked) return; const timer = window.setTimeout(() => setMarked(null), 2500); return () => window.clearTimeout(timer); }, [marked]);
-  const goTo = (id: string) => { if (filter !== "all") setFilter("all"); setTarget(id); };
 
   const act = async (action: () => Promise<unknown>, done?: string) => {
     try { await action(); if (done) setNotice(done, "success"); } catch (error) { setNotice(text(error), "error"); }
     await load();
   };
   const quick = useMemo(() => defaultMentions(people ?? [], tags, me), [people, tags, me]);
-  const itemProps = { me, isPm: viewer.isPm, isAdmin: viewer.isAdmin, today: data.today, projectId, setNotice, act, onReply: setReplyTo, onQuote: goTo };
+  const itemProps = { me, isPm: viewer.isPm, isAdmin: viewer.isAdmin, today: data.today, projectId, setNotice, act, onReply: setReplyTo, onQuote: setTarget };
 
   return (
     <div className="pc-chat">
       <div className="pc-top">
-        <div className="role-switch" role="group" aria-label="Lọc">
-          {([["all", "Tất cả"], ["tasks", "Việc đang mở"], ["mine", "Giao cho tôi"]] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); setLimit(CHAT_PAGE); setFresh(false); }}>{label}</button>)}
-        </div>
         {people && people.length > 0 && <span className="muted" title={people.map((person) => person.name).join(", ")}>{people.length} người trong nhóm</span>}
       </div>
       <div className="pc-scroll" ref={box} onScroll={onScroll} tabIndex={0} role="log" aria-label="Tin nhắn của dự án">
-        {shown?.more && <button type="button" className="link-button pc-older" onClick={loadOlder}>Xem tin cũ hơn</button>}
+        {page?.more && <button type="button" className="link-button pc-older" onClick={loadOlder}>Xem tin cũ hơn</button>}
         {failed && <p className="warn-text" role="alert">{failed} <button type="button" className="link-button" onClick={() => void load()}>Tải lại</button></p>}
         {!messages ? (!failed && <SkeletonLines label="Đang tải trao đổi…" />)
-          : !messages.length ? <p className="pc-none muted">{filter === "all" ? "Chưa có tin nào. Nhắn tin đầu tiên cho cả nhóm." : filter === "tasks" ? "Không có việc nào đang mở." : "Không có việc nào đang giao cho bạn."}</p>
+          : !messages.length ? <p className="pc-none muted">Chưa có tin nào. Nhắn tin đầu tiên cho cả nhóm.</p>
           : messages.map((message, index) => <div key={message.id} data-id={message.id} className={marked === message.id ? "pc-row marked" : "pc-row"}>
             {(!index || dayOf(messages[index - 1]!.createdAt) !== dayOf(message.createdAt)) && <p className="pc-day"><span>{dayOf(message.createdAt) === data.today ? "Hôm nay" : dmy(dayOf(message.createdAt))}</span></p>}
             <MessageBubble {...itemProps} message={message} joined={joins(messages[index - 1], message)} />
           </div>)}
       </div>
       {fresh && <button type="button" className="pc-new" onClick={toEnd}><ArrowDown size={15} aria-hidden="true" /> Tin mới</button>}
-      <Composer projectId={projectId} people={people} quick={quick} members={data.members} me={me} today={data.today} setNotice={setNotice} replyTo={replyTo} onReply={setReplyTo}
-        onSent={async () => { toEnd(); if (filter !== "all") { setFilter("all"); setLimit(CHAT_PAGE); } else await load(); }} />
+      <Composer projectId={projectId} people={people} quick={quick} members={data.members} me={me} setNotice={setNotice} replyTo={replyTo} onReply={setReplyTo}
+        onSent={async () => { toEnd(); await load(); }} onTask={() => setTasking(true)} />
+      {tasking && <TaskFormModal project={data.project} setNotice={setNotice} onClose={() => setTasking(false)} onSent={async () => { toEnd(); await load(); }} />}
     </div>
   );
 }
 
-type ComposerProps = { projectId: string; people: ChatPerson[] | null; quick: MentionOption[]; members: TabProps["data"]["members"]; me: string | null; today: string; setNotice: Notify; onSent: () => Promise<void>; replyTo: ChatMessage | null; onReply: (message: ChatMessage | null) => void };
+type ComposerProps = { projectId: string; people: ChatPerson[] | null; quick: MentionOption[]; members: TabProps["data"]["members"]; me: string | null; setNotice: Notify; onSent: () => Promise<void>; replyTo: ChatMessage | null; onReply: (message: ChatMessage | null) => void; onTask: () => void };
 function Composer(props: ComposerProps) {
   const { replyTo, onReply, quick } = props;
-  const [draft, setDraft] = useState<ChatDraft>(emptyDraft());
+  const [body, setBody] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
@@ -187,33 +176,31 @@ function Composer(props: ComposerProps) {
   const listId = useId();
   // Một mã cho mỗi tin đang soạn: gửi lại sau khi mất mạng không tạo tin trùng
   const id = useRef<string | null>(null);
-  const set = (part: Partial<ChatDraft>) => setDraft((current) => ({ ...current, ...part }));
-  const task = draft.kind === "task" && !replyTo;
   const options = useMemo<MentionOption[]>(() => [...quick, ...(props.people ?? []).filter((person) => person.userId !== props.me && !quick.some((item) => item.insert === person.name)).map((person) => ({ key: person.userId, label: person.name, hint: noteLabel(person, props.members), insert: person.name, userIds: [person.userId] }))], [quick, props.people, props.me, props.members]);
   const tokens = normalizeText(asking?.query ?? "").split(/\s+/).filter(Boolean);
   const matches = asking ? options.filter((item) => tokens.every((token) => normalizeText(`${item.label} ${item.hint}`).includes(token))) : [];
   const at = Math.min(cursor, matches.length - 1);
 
   // Ô nhập cao dần theo nội dung
-  useLayoutEffect(() => { const box = input.current; if (!box) return; box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight + 2, 160)}px`; }, [draft.body]);
+  useLayoutEffect(() => { const box = input.current; if (!box) return; box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight + 2, 160)}px`; }, [body]);
   useEffect(() => { if (replyTo) input.current?.focus(); }, [replyTo]);
   useEffect(() => { if (asking) document.getElementById(`${listId}-${at}`)?.scrollIntoView({ block: "nearest" }); }, [asking, at, listId]);
 
   const look = () => { const box = input.current; if (!box) return; const next = box.selectionStart === box.selectionEnd ? mentionQuery(box.value.slice(0, box.selectionStart), options) : null; setAsking(next); if (next?.query !== asking?.query) setCursor(0); };
   const insert = (item: MentionOption, from: number, to: number) => {
-    const before = draft.body.slice(0, from), after = draft.body.slice(to);
+    const before = body.slice(0, from), after = body.slice(to);
     const added = `${before && !/\s$/.test(before) ? " " : ""}@${item.insert} `;
-    set({ body: before + added + after.replace(/^ /, "") }); setAsking(null);
+    setBody(before + added + after.replace(/^ /, "")); setAsking(null);
     window.setTimeout(() => { const box = input.current, end = before.length + added.length; box?.focus(); box?.setSelectionRange(end, end); }, 0);
   };
-  const tagQuick = (item: MentionOption) => { const place = input.current?.selectionStart ?? draft.body.length; insert(item, asking?.from ?? place, place); };
+  const tagQuick = (item: MentionOption) => { const place = input.current?.selectionStart ?? body.length; insert(item, asking?.from ?? place, place); };
   const addFiles = (list: Iterable<File>) => {
     // Đổi tệp sau một lần gửi hỏng: dùng mã mới để không lẫn với tệp đã tải lên trước đó
     id.current = null;
     setFiles((current) => [...current, ...Array.from(list).filter((file) => !current.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified))]);
   };
   const send = async () => {
-    const ready: ChatDraft = { ...draft, kind: task ? "task" : "message", people: [...new Set([...(task ? draft.people : []), ...mentionedIds(draft.body, options)])] };
+    const ready: ChatDraft = { kind: "message", taskType: "general", dueOn: null, body, people: mentionedIds(body, options) };
     const issue = chatDraftIssue(ready, files);
     if (issue) { props.setNotice(issue, "error"); return; }
     setBusy(true);
@@ -221,8 +208,7 @@ function Composer(props: ComposerProps) {
       id.current ??= crypto.randomUUID();
       await chatApi().send(id.current, props.projectId, replyTo?.id ?? null, ready, files);
       id.current = null;
-      if (task) props.setNotice(`Đã giao việc cho ${ready.people.length === 1 ? props.people?.find((person) => person.userId === ready.people[0])?.name ?? "1 người" : `${ready.people.length} người`}.`, "success");
-      setDraft(emptyDraft()); setFiles([]); setAsking(null); onReply(null);
+      setBody(""); setFiles([]); setAsking(null); onReply(null);
       await props.onSent();
     } catch (error) { props.setNotice(text(error), "error"); } finally { setBusy(false); window.setTimeout(() => input.current?.focus(), 0); }
   };
@@ -238,57 +224,24 @@ function Composer(props: ComposerProps) {
     if (event.key === "Enter" && !event.shiftKey && !window.matchMedia("(pointer: coarse)").matches) { event.preventDefault(); if (!busy) void send(); }
   };
   return (
-    <form className={`pc-composer${over ? " over" : ""}`} aria-label="Soạn tin hoặc giao việc" onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); if (!busy) void send(); }}
+    <form className={`pc-composer${over ? " over" : ""}`} aria-label="Soạn tin" onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); if (!busy) void send(); }}
       onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
       onDrop={(event) => { event.preventDefault(); event.stopPropagation(); setOver(false); addFiles(event.dataTransfer.files); }}>
       {quick.length > 0 && <div className="pc-quick" role="group" aria-label="Gắn tên nhanh">{quick.map((item) => <button key={item.key} type="button" title={item.hint} disabled={busy} onClick={() => tagQuick(item)}>@{item.label}</button>)}</div>}
       {replyTo && <div className="pc-replying"><Reply size={15} aria-hidden="true" /><span>Trả lời <b>{replyTo.authorName}</b>: {replyTo.body || replyTo.files.map((file) => file.fileName).join(", ")}</span><button type="button" className="pc-x" aria-label="Bỏ trả lời" onClick={() => onReply(null)}><X size={15} aria-hidden="true" /></button></div>}
-      {task && <div className="pc-task-fields">
-        <PeoplePicker label="Giao cho *" people={props.people} members={props.members} me={null} value={draft.people} onChange={(next) => set({ people: next })} />
-        <label className="field"><span>Loại việc</span><select value={draft.taskType} onChange={(event) => set({ taskType: event.target.value as TaskType })}>{(Object.keys(TASK_TYPE_LABELS) as TaskType[]).map((type) => <option key={type} value={type}>{TASK_TYPE_LABELS[type]}</option>)}</select></label>
-        <label className="field"><span>Hạn xong</span><input type="date" min={props.today} value={draft.dueOn ?? ""} onChange={(event) => set({ dueOn: event.target.value || null })} /></label>
-      </div>}
       {files.length > 0 && <ul className="pc-files">{files.map((file, index) => <li key={`${file.name}|${file.size}|${index}`}><Paperclip size={14} aria-hidden="true" /><span>{file.name}</span><small className="muted">{formatSize(file.size)}</small><button type="button" className="pc-x" aria-label={`Bỏ tệp ${file.name}`} disabled={busy} onClick={() => { id.current = null; setFiles((current) => current.filter((_, item) => item !== index)); }}><X size={14} aria-hidden="true" /></button></li>)}</ul>}
       <div className="pc-line">
         <label className="pc-tool" title="Đính kèm tệp"><Paperclip size={19} aria-hidden="true" /><span className="sr-only">Đính kèm tệp</span><input type="file" multiple hidden disabled={busy} onChange={(event) => { const list = Array.from(event.target.files ?? []); event.target.value = ""; addFiles(list); }} /></label>
-        {!replyTo && <button type="button" className="pc-tool" aria-pressed={task} title={task ? "Quay lại nhắn tin" : "Giao việc"} aria-label="Giao việc" onClick={() => set({ kind: task ? "message" : "task" })}><ListTodo size={19} aria-hidden="true" /></button>}
+        <button type="button" className="pc-tool" title="Giao việc" aria-label="Giao việc" onClick={props.onTask}><ListTodo size={19} aria-hidden="true" /></button>
         <div className="pc-write">
-          <textarea ref={input} rows={1} maxLength={4000} value={draft.body} disabled={busy} aria-label={task ? "Việc cần làm" : "Nội dung tin"} placeholder={task ? "Việc cần làm…" : "Nhập tin nhắn, gõ @ để gắn tên"} role="combobox" aria-autocomplete="list" aria-expanded={matches.length > 0} aria-controls={listId} aria-activedescendant={matches.length ? `${listId}-${at}` : undefined}
-            onChange={(event) => { set({ body: event.target.value }); look(); }} onClick={look} onKeyUp={(event) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) look(); }} onBlur={() => window.setTimeout(() => setAsking(null), 150)} onKeyDown={onKeyDown}
+          <textarea ref={input} rows={1} maxLength={4000} value={body} disabled={busy} aria-label="Nội dung tin" placeholder="Nhập tin nhắn, gõ @ để gắn tên" role="combobox" aria-autocomplete="list" aria-expanded={matches.length > 0} aria-controls={listId} aria-activedescendant={matches.length ? `${listId}-${at}` : undefined}
+            onChange={(event) => { setBody(event.target.value); look(); }} onClick={look} onKeyUp={(event) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) look(); }} onBlur={() => window.setTimeout(() => setAsking(null), 150)} onKeyDown={onKeyDown}
             onPaste={(event) => { if (event.clipboardData.files.length) { event.preventDefault(); addFiles(event.clipboardData.files); } }} />
           {matches.length > 0 && <ul className="pc-options up" id={listId} role="listbox" aria-label="Gắn tên">{matches.map((item, index) => <li key={item.key} id={`${listId}-${index}`} role="option" aria-selected={index === at} onMouseDown={(event) => { event.preventDefault(); insert(item, asking!.from, input.current!.selectionStart); }}>{item.userIds.length > 1 ? <AtSign size={15} aria-hidden="true" /> : <UserRound size={15} aria-hidden="true" />} {item.label} <small className="muted">{item.hint}</small></li>)}</ul>}
         </div>
-        <button type="submit" className="pc-tool send" disabled={busy} aria-label={task ? "Giao việc cho người đã chọn" : "Gửi"} title={task ? "Giao việc" : "Gửi (Enter)"}><Send size={19} aria-hidden="true" /></button>
+        <button type="submit" className="pc-tool send" disabled={busy} aria-label="Gửi" title="Gửi (Enter)"><Send size={19} aria-hidden="true" /></button>
       </div>
     </form>
-  );
-}
-
-function PeoplePicker(props: { label: string; people: ChatPerson[] | null; members: TabProps["data"]["members"]; me: string | null; value: string[]; onChange: (next: string[]) => void }) {
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const listId = useId();
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-  const people = useMemo(() => props.people ?? [], [props.people]);
-  const tokens = normalizeText(query).split(/\s+/).filter(Boolean);
-  const matches = people.filter((person) => person.userId !== props.me && !props.value.includes(person.userId) && tokens.every((token) => normalizeText(`${person.name} ${noteLabel(person, props.members)}`).includes(token)));
-  const pick = (person: ChatPerson) => { props.onChange([...props.value, person.userId]); setQuery(""); };
-  return (
-    <div className="field pc-people" ref={box}>
-      <span>{props.label}</span>
-      <div className="pc-people-box">
-        {props.value.map((id) => { const name = people.find((person) => person.userId === id)?.name ?? "?"; return <span key={id} className="pc-chip">{name}<button type="button" className="pc-x" aria-label={`Bỏ ${name}`} onClick={() => props.onChange(props.value.filter((item) => item !== id))}><X size={13} aria-hidden="true" /></button></span>; })}
-        <span className="pc-search"><Search size={14} aria-hidden="true" /><input type="text" role="combobox" aria-label={props.label} aria-expanded={open} aria-controls={listId} value={query} placeholder={props.people ? "Tìm tên hoặc bộ phận" : "Đang tải…"} onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
-          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (open && matches[0] && query.trim()) pick(matches[0]); } else if (event.key === "Escape") setOpen(false); else if (event.key === "Backspace" && !query && props.value.length) props.onChange(props.value.slice(0, -1)); }} /></span>
-      </div>
-      {open && props.people && <ul className="pc-options" id={listId}>{matches.length ? matches.slice(0, 50).map((person) => <li key={person.userId}><button type="button" onClick={() => pick(person)}><UserRound size={15} aria-hidden="true" /> {person.name} <small className="muted">{noteLabel(person, props.members)}</small></button></li>) : <li className="muted">Không có ai khớp. Chỉ chọn được người có tài khoản và mở được dự án này.</li>}</ul>}
-    </div>
   );
 }
 

@@ -30,7 +30,6 @@ export type ChatQuote = { id: string; authorName: string; body: string; kind: Ch
 export type ChatDraft = { kind: "message" | "task"; taskType: TaskType; body: string; dueOn: string | null; people: string[] };
 /** Một lựa chọn khi gõ @: một người, hoặc một bộ phận (nhiều người). insert = chữ đứng sau dấu @ trong tin. */
 export type MentionOption = { key: string; label: string; hint: string; insert: string; userIds: string[] };
-export type ChatFilter = "all" | "tasks" | "mine";
 /** Một việc đang mở ở trang "Việc của tôi". */
 export type MyTask = { id: string; projectId: string; projectCode: string; projectName: string; taskType: TaskType; body: string; dueOn: string | null; status: TaskStatus; authorName: string; createdAt: string; people: string[]; mine: boolean };
 

@@ -1,7 +1,7 @@
 "use client";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import { dispatchNotificationEmails } from "../../../lib/approvalEmailDispatch";
-import type { ChatDraft, ChatFile, ChatFilter, ChatMessage, ChatPerson, ChatQuote, MyTask, TaskStatus, TaskType } from "../../../modules/projects/chat";
+import type { ChatDraft, ChatFile, ChatMessage, ChatPerson, ChatQuote, MyTask, TaskStatus, TaskType } from "../../../modules/projects/chat";
 import { storageName } from "../purchases/purchaseFiles";
 
 const BUCKET = "project-files";
@@ -29,8 +29,8 @@ export type ChatApi = {
   people(projectId: string): Promise<ChatPerson[]>;
   /** Ai giữ vai trò nào để gắn tên nhanh (Sếp, Kho, Kế toán, PM…). */
   tags(projectId: string): Promise<{ tag: string; userId: string }[]>;
-  /** `limit` tin mới nhất, xếp từ cũ đến mới như nhóm chat. Lọc việc: chỉ các việc, theo thứ tự giao. */
-  list(projectId: string, filter: ChatFilter, limit: number): Promise<ChatPage>;
+  /** `limit` tin mới nhất, xếp từ cũ đến mới như nhóm chat. */
+  list(projectId: string, limit: number): Promise<ChatPage>;
   /** Tin này cách tin mới nhất bao nhiêu tin (mở từ thông báo, bấm tin được trích); không còn thì null. */
   depth(projectId: string, id: string): Promise<number | null>;
   send(id: string, projectId: string, parentId: string | null, draft: ChatDraft, files: readonly File[]): Promise<void>;
@@ -73,14 +73,9 @@ function liveApi(): ChatApi {
     me,
     async people(projectId) { return ((await rpc("project_chat_people", { p_project: projectId }) ?? []) as Row[]).map((row) => ({ userId: str(row.user_id), name: str(row.name), note: str(row.note) })); },
     async tags(projectId) { return ((await rpc("project_chat_tags", { p_project: projectId }) ?? []) as Row[]).map((row) => ({ tag: str(row.tag), userId: str(row.user_id) })); },
-    async list(projectId, filter, wanted) {
+    async list(projectId, wanted) {
       const limit = Math.min(wanted, MOST);
-      const mine = filter === "mine" ? await me() : null;
-      // Lọc theo người nhận qua một liên kết riêng để danh sách người của tin vẫn đủ
-      let query = client.from("project_messages").select(filter === "mine" ? `${COLUMNS}, assigned:project_message_people!inner(user_id)` : COLUMNS).eq("project_id", projectId);
-      if (filter !== "all") query = query.eq("kind", "task").in("status", ["open", "doing"]).is("deleted_at", null);
-      if (filter === "mine") query = query.eq("assigned.user_id", mine ?? "00000000-0000-0000-0000-000000000000");
-      const { data, error } = await query.order("created_at", { ascending: false }).order("id").limit(limit + 1);
+      const { data, error } = await client.from("project_messages").select(COLUMNS).eq("project_id", projectId).order("created_at", { ascending: false }).order("id").limit(limit + 1);
       if (error) fail(error.message);
       const rows = (data ?? []) as unknown as Row[];
       return { messages: (await withQuotes(rows.slice(0, limit))).reverse(), more: rows.length > limit && limit < MOST };
@@ -130,14 +125,15 @@ function seedDemo(projectId: string) {
     id: crypto.randomUUID(), projectId, parentId: null, kind: "message", taskType: null, body, dueOn: null, status: null, doneAt: null, doneByName: "", authorId: author, authorName: demoPeople.find((person) => person.userId === author)!.name,
     createdAt: new Date(start + minutes * 60_000).toISOString(), deleted: false, people: demoPeople.filter((person) => person.userId === to), files: [], quote: null,
   }));
+  demoRows.sort((one, two) => one.createdAt.localeCompare(two.createdAt));
 }
 export const demoChatApi: ChatApi = {
   async me() { return DEMO_ME; },
   async people() { return demoPeople; },
   async tags() { return demoTags; },
-  async list(projectId, filter, limit) {
+  async list(projectId, limit) {
     seedDemo(projectId);
-    const rows = demoRows.filter((item) => item.projectId === projectId && (filter === "all" || (item.kind === "task" && !item.deleted && (item.status === "open" || item.status === "doing") && (filter === "tasks" || item.people.some((person) => person.userId === DEMO_ME)))));
+    const rows = demoRows.filter((item) => item.projectId === projectId);
     return { messages: rows.slice(-limit).map((item) => { const source = demoRows.find((row) => row.id === item.quote?.id); return { ...item, quote: source ? asQuote(source) : null }; }), more: rows.length > limit };
   },
   async depth(projectId, id) { const rows = demoRows.filter((item) => item.projectId === projectId), at = rows.findIndex((item) => item.id === id); return at < 0 ? null : rows.length - at; },
@@ -166,7 +162,10 @@ export const chatApi = (): ChatApi => (getSupabaseClient() ? (live ??= liveApi()
 
 export async function myProjectTasks(): Promise<MyTask[]> {
   const client = getSupabaseClient();
-  if (!client) return [];
+  if (!client) return demoRows.filter((item) => item.kind === "task" && !item.deleted && (item.status === "open" || item.status === "doing")).map((item) => ({
+    id: item.id, projectId: item.projectId, projectCode: "Demo", projectName: "", taskType: item.taskType!, body: item.body, dueOn: item.dueOn, status: item.status!, authorName: item.authorName, createdAt: item.createdAt,
+    people: item.people.map((person) => person.name), mine: item.people.some((person) => person.userId === DEMO_ME),
+  }));
   const { data, error } = await client.rpc("my_project_tasks");
   if (error || !Array.isArray(data)) return [];
   return (data as Row[]).map((row) => ({
