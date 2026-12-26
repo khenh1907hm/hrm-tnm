@@ -14,7 +14,8 @@ export type ExplanatoryStatus = "draft" | "submitted" | "approved" | "rejected";
 export const EXPLANATORY_STATUS_LABELS: Record<ExplanatoryStatus, string> = { draft: "Nháp", submitted: "Đang ký duyệt", approved: "Đã duyệt", rejected: "Bị trả về" };
 
 /** Một dòng theo mã: A = ngân sách gốc, B = đã đặt hàng, C = cần đặt hàng; D = B + C; E = D − A. */
-export type ExplanatoryLine = { code: string; budgetA: number; orderedB: number; neededC: number };
+export type ExplanatoryLine = { code: string; budgetA: number; orderedB: number; neededC: number;
+  /** Giải thích riêng cho mã này (vì sao vượt, đổi gì); báo cáo cũ để trống. */ note?: string };
 export type ExplanatoryAttachments = { customerRequest: boolean; overQuote: boolean; incident: boolean; drawing: boolean };
 export const ATTACHMENT_LABELS: Record<keyof ExplanatoryAttachments, string> = {
   customerRequest: "Yêu cầu từ khách hàng", overQuote: "Báo giá vượt", incident: "Báo cáo sự cố", drawing: "Bản vẽ giải thích",
@@ -61,11 +62,21 @@ export function explanatoryIssue(draft: Pick<ExplanatoryDraft, "kind" | "warrant
     if (!catalog.some((item) => item.code === line.code)) return "BUDGET_UNKNOWN_CODE";
     if (seen.has(line.code)) return "BUDGET_DUPLICATE_CODE";
     seen.add(line.code);
+    if ((line.note ?? "").length > 1000) return `EXP_LINE_NOTE_TOO_LONG:${line.code}`;
     if ([line.budgetA, line.orderedB, line.neededC].some((value) => !Number.isInteger(value) || value < 0)) return "BUDGET_BAD_AMOUNT";
   }
   if (!submitting) return null;
   if (!draft.lines.length) return "EXP_NO_LINES";
+  // Mã vượt ngân sách phải có giải thích riêng
+  const missing = draft.lines.filter((line) => lineE(line) > 0 && (line.note ?? "").trim().length < 5);
+  if (missing.length) return `EXP_LINE_NOTE_REQUIRED:${missing.map((line) => line.code).join(", ")}`;
   if (draft.explanation.trim().length < 10) return "EXP_EXPLANATION_REQUIRED";
   if (draft.kind === "warranty" && !draft.warrantyDoneOn) return "EXP_WARRANTY_DATE_REQUIRED";
   return null;
+}
+
+/** Phần diễn giải của mẫu P-COST-05: diễn giải chung rồi tới từng mã có giải thích riêng. */
+export function explanationText(report: Pick<ExplanatoryReport, "explanation" | "lines">): string {
+  const notes = report.lines.filter((line) => line.note?.trim()).map((line) => `- Mã ${line.code}: ${line.note!.trim()}`);
+  return [report.explanation.trim(), ...notes].filter(Boolean).join("\n");
 }

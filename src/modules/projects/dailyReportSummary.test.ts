@@ -53,7 +53,7 @@ describe("báo cáo tuần / tháng từ BC ngày", () => {
     const sheet = workbook.getWorksheet("Tổng hợp")!;
     expect(String(sheet.getCell("A1").value)).toBe("BÁO CÁO TUẦN DỰ ÁN");
     expect(sheet.getCell("D10").value).toBe(10);
-    expect(sheet.getCell("H10").value).toBe(80);
+    expect(sheet.getCell("H10").value).toBe(10.5);
     expect(sheet.getCell("I11").value).toBe("Chưa có báo cáo");
     expect(sheet.getCell("A17").value).toBe("Tổng");
     expect(sheet.getCell("D17").value).toBe(10);

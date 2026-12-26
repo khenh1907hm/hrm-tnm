@@ -135,6 +135,8 @@ describe("procurement forms (Excel theo mẫu công ty)", () => {
     expect([cell(book, "B11"), cell(book, "B12"), cell(book, "A24"), cell(book, "B24"), cell(book, "N24"), cell(book, "R24"), cell(book, "R38")]).toEqual(["X", null, 175, 12_000_000, "=F24+J24", "=N24-B24", "=SUM(R24:R37)"]);
     expect([cell(book, "I49"), cell(book, "K49"), cell(book, "I51"), cell(book, "K51")]).toEqual(["X", null, null, "X"]);
     expect(cell(book, "A42")).toBe(report.explanation);
+    const noted = await reopen(await fillExplanatory(template("P-COST-05"), { report: { ...report, lines: [{ ...report.lines[0]!, note: "Tủ 630A đắt hơn" }] }, project, steps: [] }));
+    expect(cell(noted, "A42")).toBe(`${report.explanation}\n- Mã 175: Tủ 630A đắt hơn`);
     expect(cell(book, "A25")).toBeNull();
   });
 

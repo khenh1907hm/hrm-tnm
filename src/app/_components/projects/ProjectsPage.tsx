@@ -236,6 +236,8 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
   const maintenance = draft.kind === "maintenance";
   const set = <K extends keyof ProjectInput>(key: K, value: ProjectInput[K]) => setDraft((current) => ({ ...current, [key]: value }));
 
+  // Chữ đang gõ ở ô số công (dữ liệu lưu bằng giờ)
+  const [openingText, setOpeningText] = useState<string | null>(null);
   const submit = async () => {
     if (!draft.code.trim() || !draft.name.trim()) { setError("Nhập mã và tên dự án."); return; }
     if (!maintenance && !draft.address?.trim()) { setError("Nhập địa chỉ công trình (dùng làm nơi giao hàng của đơn mua cho dự án)."); return; }
@@ -245,9 +247,9 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
     if (members.length && memberJoinedOn < draft.plannedStart) { setError("Ngày vào dự án của người mới thêm không được trước ngày bắt đầu dự án."); return; }
     // Giờ công đã làm trước khi dùng hệ thống (cả dự án, gồm kỹ sư); dự án cũ chỉ có số công thì quy ra giờ
     const opening = draft.openingHours ?? openingHoursOf(draft);
-    if (!Number.isFinite(opening) || opening < 0) { setError("Giờ công đã thực hiện phải là số không âm."); return; }
-    if (opening > 0 && !draft.openingAsOf) { setError("Chọn ngày tính đến của giờ công đã thực hiện."); return; }
-    if (opening > 0 && draft.openingAsOf! > today) { setError("Ngày tính đến của giờ công đã thực hiện không được sau hôm nay."); return; }
+    if (!Number.isFinite(opening) || opening < 0) { setError("Số công đã thực hiện phải là số không âm."); return; }
+    if (opening > 0 && !draft.openingAsOf) { setError("Chọn ngày tính đến của số công đã thực hiện."); return; }
+    if (opening > 0 && draft.openingAsOf! > today) { setError("Ngày tính đến của số công đã thực hiện không được sau hôm nay."); return; }
     if ((draft.siteLat === null) !== (draft.siteLng === null)) { setError("Nhập đủ cả vĩ độ và kinh độ của công trường, hoặc để trống cả hai."); return; }
     if (!props.initial && props.selfPm && !draft.pmEmployeeId) { setError("Chọn PM của dự án."); return; }
     setBusy(true); setError("");
@@ -342,20 +344,20 @@ export function ProjectFormModal(props: { store: ProjectStore; employees: Employ
             {!maintenance && <small className="field-hint">In làm nơi giao hàng khi đơn mua chọn Giao tới: Dự án. Vị trí ghim bản đồ bên dưới chỉ dùng để chấm công GPS.</small>}</label>
           {!props.initial && <EmployeePicker label={props.selfPm ? "PM (quản lý dự án) *" : "PM (quản lý dự án)"} source={source} onPick={(option) => { set("pmEmployeeId", option?.id ?? null); setPmName(option ? `${option.code} · ${option.name}` : ""); }} />}
           {!maintenance && <>
-          <label className="field"><span>Giờ chuẩn mỗi ngày</span><input type="number" min={1} max={12} step={0.5} value={draft.stdHours} onChange={(event) => set("stdHours", Number(event.target.value) || 8)} /></label>
+          <label className="field"><span>Giờ chuẩn mỗi ngày</span><input type="number" min={1} max={12} step={0.5} value={draft.stdHours} onChange={(event) => { setOpeningText(null); set("stdHours", Number(event.target.value) || 8); }} /></label>
           <label className="field"><span>Bắt đầu dự kiến *</span><input type="date" value={draft.plannedStart} onChange={(event) => set("plannedStart", event.target.value)} /></label>
           <label className="field"><span>Kết thúc dự kiến *</span><input type="date" value={draft.plannedEnd} onChange={(event) => set("plannedEnd", event.target.value)} /></label>
           <label className="field"><span>Bắt đầu thực tế</span><input type="date" value={draft.actualStart ?? ""} onChange={(event) => set("actualStart", event.target.value || null)} /></label>
           <label className="field"><span>Kết thúc thực tế</span><input type="date" value={draft.actualEnd ?? ""} onChange={(event) => set("actualEnd", event.target.value || null)} /></label>
           <fieldset className="pj-create-block">
-            <legend>Giờ công đã làm trước khi đưa lên hệ thống</legend>
-            <p className="muted"><small>Dự án đã đi được một thời gian: nhập <b>tổng giờ công cả dự án</b> (gồm cả kỹ sư) đã làm tính đến một ngày, theo sổ ghi chép trước đây. Giờ công lũy kế ở báo cáo ngày / tuần / tháng cộng tiếp từ sau ngày này. Dự án mới thì để 0.</small></p>
+            <legend>Số công đã làm trước khi đưa lên hệ thống</legend>
+            <p className="muted"><small>Dự án đã đi được một thời gian: nhập <b>tổng số công cả dự án</b> (gồm cả kỹ sư) đã làm tính đến một ngày, theo sổ ghi chép trước đây. Ngày công lũy kế ở báo cáo ngày / tuần / tháng cộng tiếp từ sau ngày này. Dự án mới thì để 0.</small></p>
             <div className="form-grid" style={{ padding: 0 }}>
-              <label className="field"><span>Giờ công đã thực hiện (giờ)</span><input type="number" min={0} step={0.5} value={(draft.openingHours ?? openingHoursOf(draft)) ? String(draft.openingHours ?? openingHoursOf(draft)) : ""} placeholder="0"
-                onChange={(event) => { const value = Number(event.target.value.replace(",", ".")); set("openingHours", event.target.value.trim() === "" || !Number.isFinite(value) ? 0 : value); if (!draft.openingAsOf && value > 0) set("openingAsOf", today > draft.plannedStart ? addDays(today, -1) : draft.plannedStart); }} /></label>
+              <label className="field"><span>Số công đã thực hiện (công)</span><input type="number" min={0} step="any" value={openingText ?? ((draft.openingHours ?? openingHoursOf(draft)) ? String(Math.round((draft.openingHours ?? openingHoursOf(draft)) / draft.stdHours * 100) / 100) : "")} placeholder="0"
+                onChange={(event) => { const value = Number(event.target.value.replace(",", ".")); setOpeningText(event.target.value); set("openingHours", event.target.value.trim() === "" || !Number.isFinite(value) ? 0 : Math.round(value * draft.stdHours * 100) / 100); if (!draft.openingAsOf && value > 0) set("openingAsOf", today > draft.plannedStart ? addDays(today, -1) : draft.plannedStart); }} /></label>
               <label className="field"><span>Tính đến hết ngày</span><input type="date" value={draft.openingAsOf ?? ""} max={today} disabled={!(draft.openingHours ?? openingHoursOf(draft))} onChange={(event) => set("openingAsOf", event.target.value || null)} /></label>
             </div>
-            {(draft.openingHours ?? 0) > 0 && <p className="muted" style={{ margin: 0 }}><small>≈ {Math.round((draft.openingHours ?? 0) / draft.stdHours * 10) / 10} công (theo {draft.stdHours} giờ chuẩn mỗi ngày).</small></p>}
+            {(draft.openingHours ?? 0) > 0 && <p className="muted" style={{ margin: 0 }}><small>= {(draft.openingHours ?? 0).toLocaleString("vi-VN")} giờ ({draft.stdHours} giờ chuẩn mỗi ngày).</small></p>}
           </fieldset>
           <p className="muted" style={{ gridColumn: "1 / -1", margin: 0 }}><small>Dự án đã làm từ trước: chọn ngày bắt đầu, kết thúc trong quá khứ. Muốn nhập bù chấm công những ngày cũ thì để trạng thái <b>Đang thi công</b>, nhập xong mới chuyển <b>Hoàn thành</b>.</small></p>
           <fieldset className="field" style={{ gridColumn: "1 / -1", border: 0, padding: 0 }}>

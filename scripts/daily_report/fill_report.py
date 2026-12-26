@@ -4,7 +4,7 @@
   python fill_report.py --data report.json --out bao-cao.xlsx [--photo a.jpg ...] [--template template.xlsx]
 
 report.json: {"projectName", "projectCode", "date": "YYYY-MM-DD", "total", "present", "absent", "absentNames": [..],
-              "otCount", "otHours", "cumulativeWorkdays", "cumulativeOtHours", "cumulativeHours", "openingHours", "openingAsOf", "tasks": [{"no", "task", "leader", "members": [..]}],
+              "otCount", "otHours", "cumulativeWorkdays", "cumulativeOtHours", "cumulativeHours", "openingHours", "cumulativeDays", "openingDays", "openingAsOf", "tasks": [{"no", "task", "leader", "members": [..]}],
               "warehouse" (không bắt buộc, bản cuối ngày): {"issues", "consumables": [{"name", "unit", "issued", "returned", "used", "open", "groups"}],
                              "tools": [{"name", "unit", "group", "qty", "returned", "resultLabel", "note", "flag"}], "signers": [{"no", "group", "receiver"}]}}
 Có "warehouse" thì thêm sheet "Kho công trình": vật tư đã dùng hôm nay, dụng cụ cấp & thu hồi (chưa trả / thiếu / hỏng tô đỏ), danh sách phiếu đã ký.
@@ -132,8 +132,20 @@ def fill(template: str, data: dict, photos: list[str], out: str) -> None:
     for cell, key in (("D2", "total"), ("F2", "present"), ("H2", "absent"), ("B3", "otCount"), ("D3", "otHours"), ("F3", "cumulativeWorkdays"), ("H3", "cumulativeOtHours")):
         sheet[cell] = number(data.get(key))
 
-    # Dòng 4 (trống trong mẫu): giờ công lũy kế cả dự án = giờ nhập trước (sổ ghi chép) + hiện diện × giờ chuẩn các ngày sau
-    if data.get("cumulativeHours") is not None:
+    # Dòng 4 (trống trong mẫu): ngày công lũy kế cả dự án (bản cũ gửi giờ) = công nhập trước (sổ ghi chép) + hiện diện các ngày sau
+    if data.get("cumulativeDays") is not None:
+        sheet["A4"] = "Lũy kế ngày công:"
+        sheet["A4"].font = Font(bold=True)
+        days = number(data.get("cumulativeDays"))
+        sheet["C4"] = days
+        sheet["C4"].number_format = "#,##0.##" if isinstance(days, float) else "#,##0"
+        opening = number(data.get("openingDays"))
+        if opening:
+            until = f" (đến {dmy(data['openingAsOf'])})" if data.get("openingAsOf") else ""
+            shown = f"{opening:,.2f}".rstrip("0").rstrip(".").replace(",", "_").replace(".", ",").replace("_", ".")
+            sheet["E4"] = f"Gồm {shown} công nhập trước{until}"
+            sheet["E4"].font = Font(italic=True, size=9)
+    elif data.get("cumulativeHours") is not None:
         sheet["A4"] = "Lũy kế giờ công:"
         sheet["A4"].font = Font(bold=True)
         sheet["C4"] = number(data.get("cumulativeHours"))

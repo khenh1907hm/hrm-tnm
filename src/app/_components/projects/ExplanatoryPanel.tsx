@@ -1,6 +1,6 @@
 "use client";
 import { canSeeCodeBalance } from "./ownProjectCreator";
-import { useCallback, useContext, useEffect, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import { AsideSlotContext } from "./asideSlot";
@@ -94,7 +94,7 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
   const lineFor = async (code: string): Promise<ExplanatoryLine> => {
     const check = await store.budgetStatus(project.id, code, 0, null);
     const neededC = drafts.filter((order) => order.budgetCode === code).reduce((sum, order) => sum + order.totalEstimate, 0);
-    return { code, budgetA: check?.a ?? 0, orderedB: check?.b ?? 0, neededC };
+    return { code, budgetA: check?.a ?? 0, orderedB: check?.b ?? 0, neededC, note: "" };
   };
   const refreshAB = async () => {
     if (!editing) return;
@@ -156,8 +156,9 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
               <thead><tr><th>Mã số</th><th className="pj-num">A · Ngân sách gốc</th><th className="pj-num">B · Đã đặt hàng</th><th className="pj-num">C · Cần đặt hàng</th><th className="pj-num">D = B + C</th><th className="pj-num">E = D − A</th><th /></tr></thead>
               <tbody>
                 {editing.lines.map((line, index) => (
-                  <tr key={line.code}>
-                    <td>{costCodeLabel(line.code, props.codes)}</td>
+                  <Fragment key={line.code}>
+                  <tr>
+                    <td rowSpan={2}>{costCodeLabel(line.code, props.codes)}</td>
                     <td className="pj-num">{formatVnd(line.budgetA)}</td>
                     <td className="pj-num">{money(line.orderedB)}</td>
                     <td className="pj-num"><input className="exp-c" placeholder="Nhập số tiền" aria-label={`Cần đặt hàng ${line.code}`} inputMode="numeric" value={moneyInput(line.neededC)} onChange={(event) => setEditing({ ...editing, lines: editing.lines.map((item, i) => i === index ? { ...item, neededC: parseMoney(event.target.value) } : item) })} /></td>
@@ -165,6 +166,8 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
                     <td className={`pj-num ${lineE(line) > 0 ? "warn-text" : ""}`}><b>{diff(lineE(line))}</b></td>
                     <td><button type="button" className="link-button" onClick={() => setEditing({ ...editing, lines: editing.lines.filter((_, i) => i !== index) })}>Bỏ</button></td>
                   </tr>
+                  <tr className="exp-note-row"><td colSpan={6}><label><span>Giải thích mã {line.code}{lineE(line) > 0 ? " *" : ""}</span><textarea rows={2} maxLength={1000} value={line.note ?? ""} placeholder="vd: Khách đổi loại tủ điện, tăng 2 tủ so với báo giá" onChange={(event) => setEditing({ ...editing, lines: editing.lines.map((item, i) => i === index ? { ...item, note: event.target.value } : item) })} /></label></td></tr>
+                  </Fragment>
                 ))}
               </tbody>
               <tfoot><tr><td>Tổng</td><td className="pj-num">{formatVnd(totals.a)}</td><td className="pj-num">{money(totals.b)}</td><td className="pj-num">{formatVnd(totals.c)}</td><td className="pj-num">{money(totals.d)}</td><td className="pj-num"><b>{diff(totals.e)}</b></td><td /></tr></tfoot>
@@ -178,7 +181,7 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
             <button type="button" className="button" disabled={!newCode} onClick={() => void lineFor(newCode).then((line) => { setEditing({ ...editing, lines: [...editing.lines, line].sort((a, b) => a.code.localeCompare(b.code)) }); setNewCode(""); })}>Thêm</button>
             <button type="button" className="button" onClick={() => void refreshAB()}><RefreshCw className="ico" size={15} aria-hidden="true" /> Tính lại A, B</button>
           </div>
-          <label className="field"><span>Diễn giải (lý do, nguyên nhân, cách khắc phục và kết quả)</span><textarea rows={4} value={editing.explanation} onChange={(event) => setEditing({ ...editing, explanation: event.target.value })} /></label>
+          <label className="field"><span>Diễn giải chung (lý do, nguyên nhân, cách khắc phục và kết quả)</span><textarea rows={4} value={editing.explanation} onChange={(event) => setEditing({ ...editing, explanation: event.target.value })} /></label>
           <fieldset className="exp-attach po-terms"><legend>Attach file (bằng chứng, lý do)</legend>
             {live ? (
               <AttachmentsField existing={savedFiles.filter((item) => item.parentId === editingId)} pending={pendingFiles} onPendingChange={setPendingFiles} api={explanatoryFiles} kinds={EXP_KINDS} editable requireSigned={false}
@@ -221,6 +224,10 @@ export function ExplanatoryPanel(props: { store: PurchaseStore; project: Project
         <div className="exp-open">
           <p><b>{opened.number}</b> · {EXPLANATORY_KIND_LABELS[opened.kind]}{opened.warrantyDoneOn ? ` · hoàn thành ${dmy(opened.warrantyDoneOn)}` : ""}</p>
           <p className="exp-text">{opened.explanation}</p>
+          {opened.lines.length > 0 && <div className="table-scroll"><table className="pj-table exp-table">
+            <thead><tr><th>Mã số</th><th className="pj-num">Chênh lệch (E)</th><th>Giải thích</th></tr></thead>
+            <tbody>{opened.lines.map((line) => <tr key={line.code}><td>{costCodeLabel(line.code, props.codes)}</td><td className="pj-num">{diff(lineE(line))}</td><td className="exp-text">{line.note || "—"}</td></tr>)}</tbody>
+          </table></div>}
           {live && <fieldset className="exp-attach po-terms"><legend>Attach file</legend>
             <SavedAttachments key={opened.id} parentId={opened.id} api={explanatoryFiles} kinds={EXP_KINDS} editable={props.canEdit} requireSigned={false} setNotice={setNotice} />
           </fieldset>}

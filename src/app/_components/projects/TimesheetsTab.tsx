@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
 import { CheckCheck } from "lucide-react";
-import { formatHours } from "../../../modules/projects/cost";
+import { formatWorkdays, toWorkdays } from "../../../modules/projects/workdays";
 import { teamsOf } from "../../../modules/projects/tree";
 import { TIMESHEET_STATUS_LABELS } from "../../../modules/projects/types";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage } from "./projectShared";
 import { teamLabel, TimesheetEntry } from "./TimesheetEntry";
+import { WorkdaysPanel } from "./WorkdaysPanel";
 
 /** Tab Chấm công: danh sách phiếu chờ duyệt (duyệt nhiều phiếu một lần) và phiếu công theo tổ, theo ngày. */
 export function TimesheetsTab({ store, data, viewer, reload, setNotice }: TabProps) {
@@ -43,7 +44,7 @@ export function TimesheetsTab({ store, data, viewer, reload, setNotice }: TabPro
           {!pending.length ? <p className="muted">Không có phiếu nào chờ duyệt.</p> : (
             <div className="table-scroll">
               <table className="pj-table">
-                <thead><tr><th><input type="checkbox" aria-label="Chọn tất cả" checked={selected.size === pending.length} onChange={(event) => setSelected(event.target.checked ? new Set(pending.map((sheet) => sheet.id)) : new Set())} /></th><th>Ngày</th><th>Tổ</th><th className="pj-num">Có mặt</th><th className="pj-num">Giờ thường</th><th className="pj-num">Tăng ca</th><th /></tr></thead>
+                <thead><tr><th><input type="checkbox" aria-label="Chọn tất cả" checked={selected.size === pending.length} onChange={(event) => setSelected(event.target.checked ? new Set(pending.map((sheet) => sheet.id)) : new Set())} /></th><th>Ngày</th><th>Tổ</th><th className="pj-num">Có mặt</th><th className="pj-num">Ngày công</th><th className="pj-num">Tăng ca (công)</th><th /></tr></thead>
                 <tbody>
                   {pending.map((sheet) => (
                     <tr key={sheet.id}>
@@ -51,8 +52,8 @@ export function TimesheetsTab({ store, data, viewer, reload, setNotice }: TabPro
                       <td>{sheet.workDate.split("-").reverse().join("/")}</td>
                       <td>{teamLabel(sheet.team)}</td>
                       <td className="pj-num">{sheet.lines.filter((line) => line.attendance === "present").length}/{sheet.lines.length}</td>
-                      <td className="pj-num">{formatHours(sheet.lines.reduce((sum, line) => sum + line.regularHours, 0))}</td>
-                      <td className="pj-num">{formatHours(sheet.lines.reduce((sum, line) => sum + line.otHours, 0))}</td>
+                      <td className="pj-num">{formatWorkdays(toWorkdays(sheet.lines.reduce((sum, line) => sum + line.regularHours, 0), data.project.stdHours))}</td>
+                      <td className="pj-num">{formatWorkdays(toWorkdays(sheet.lines.reduce((sum, line) => sum + line.otHours, 0), data.project.stdHours))}</td>
                       <td><button type="button" className="link-button" onClick={() => { setTeam(sheet.team); setDate(sheet.workDate); }}>Xem phiếu</button></td>
                     </tr>
                   ))}
@@ -62,6 +63,8 @@ export function TimesheetsTab({ store, data, viewer, reload, setNotice }: TabPro
           )}
         </section>
       )}
+
+      {viewer.isLead && <WorkdaysPanel data={data} />}
 
       <section className="pj-page" aria-labelledby="pj-entry-title">
         <div className="pj-section-head">

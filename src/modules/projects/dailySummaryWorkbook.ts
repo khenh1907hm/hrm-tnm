@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { weekdayShort } from "./calendar";
 import { PERIOD_LABELS, periodTitle, type DailySummary, type PeriodKind } from "./dailyReportSummary";
+import { toWorkdays } from "./workdays";
 
 export type DailySummaryWorkbookInput = {
   project: { code: string; name: string; stdHours: number };
@@ -9,8 +10,8 @@ export type DailySummaryWorkbookInput = {
   exportedBy: string;
   exportedOn: string;
   /** Công lũy kế từ đầu dự án đến hết kỳ (gồm số công nhập trước khi dùng hệ thống). */
-  /** Giờ công lũy kế từ đầu dự án; opening = giờ nhập trước (cả dự án). */
-  cumulative?: { hours: number; opening: number; openingAsOf: string | null } | null;
+  /** Ngày công lũy kế từ đầu dự án; opening = số công nhập trước (cả dự án). */
+  cumulative?: { days: number; opening: number; openingAsOf: string | null } | null;
 };
 
 const HEADER_FILL = "FF1E3A8A";
@@ -43,6 +44,8 @@ function title(ws: ExcelJS.Worksheet, text: string, input: DailySummaryWorkbookI
 /** Báo cáo tuần / tháng (tổng hợp từ BC ngày): sheet Tổng hợp theo ngày, sheet Công việc chi tiết, sheet Theo công việc. */
 export async function buildDailySummaryWorkbook(input: DailySummaryWorkbookInput): Promise<Uint8Array> {
   const { summary, kind } = input;
+  const otDays = (hours: number) => toWorkdays(hours, input.project.stdHours);
+  const round = (value: number) => Math.round(value * 100) / 100;
   const workbook = new ExcelJS.Workbook();
   const page = { paperSize: 9 as const, orientation: "landscape" as const, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
 
@@ -53,9 +56,9 @@ export async function buildDailySummaryWorkbook(input: DailySummaryWorkbookInput
   const kpis: [string, string | number][] = [
     ["Ngày có báo cáo", `${summary.reportedDays} / ${summary.days.length}`],
     ["Tổng công (người × ngày)", summary.workdays],
-    [`Giờ công (${input.project.stdHours} giờ/công)`, summary.regularHours],
+    [`Tổng công gồm tăng ca (${input.project.stdHours} giờ/công)`, round(summary.workdays + otDays(summary.otHours))],
     ["Tăng ca (lượt người)", summary.otPersonDays],
-    ["Giờ tăng ca", summary.otHours],
+    ["Tăng ca (công)", round(otDays(summary.otHours))],
     ["Hiện diện trung bình / cao nhất", `${summary.avgPresent} / ${summary.maxPresent}`],
   ];
   kpis.forEach(([label, value], index) => {
@@ -73,18 +76,18 @@ export async function buildDailySummaryWorkbook(input: DailySummaryWorkbookInput
     ws.getCell("A7").font = { color: { argb: "FFB91C1C" }, italic: true };
   }
   if (input.cumulative) {
-    const { hours, opening, openingAsOf } = input.cumulative;
+    const { days, opening, openingAsOf } = input.cumulative;
     const vn = (value: number) => value.toLocaleString("vi-VN");
     ws.mergeCells("A8:J8");
-    ws.getCell("A8").value = `Giờ công lũy kế từ đầu dự án đến ${dmy(input.summary.to)}: ${vn(hours)} giờ${opening ? ` (gồm ${vn(opening)} giờ nhập trước, tính đến ${openingAsOf ? dmy(openingAsOf) : "—"})` : ""}`;
+    ws.getCell("A8").value = `Ngày công lũy kế từ đầu dự án đến ${dmy(input.summary.to)}: ${vn(days)} công${opening ? ` (gồm ${vn(opening)} công nhập trước, tính đến ${openingAsOf ? dmy(openingAsOf) : "—"})` : ""}`;
     ws.getCell("A8").font = { bold: true };
   }
-  header(ws, 9, ["Ngày", "Thứ", "Tổng số", "Hiện diện", "Vắng", "SL tăng ca", "Giờ TC", "Giờ công", "Công việc", "Người lập"]);
+  header(ws, 9, ["Ngày", "Thứ", "Tổng số", "Hiện diện", "Vắng", "SL tăng ca", "TC (công)", "Tổng công", "Công việc", "Người lập"]);
   let row = 10;
   for (const day of summary.days) {
     const report = day.report;
     const values = [dmy(day.date), weekdayShort(day.date), report?.total ?? null, report?.present ?? null, report?.absent ?? null,
-      report ? report.otCount : null, report ? report.otHours : null, report?.present != null ? report.present * input.project.stdHours : null,
+      report ? report.otCount : null, report ? round(otDays(report.otHours)) : null, report?.present != null ? round(report.present + otDays(report.otHours)) : null,
       report ? report.tasks.map((task) => task.task).join("; ") : day.missing ? "Chưa có báo cáo" : day.kind === "workday" ? "" : day.kind === "holiday" ? "Ngày lễ" : "Nghỉ tuần",
       report?.createdByName ?? ""];
     values.forEach((value, index) => {
@@ -97,7 +100,7 @@ export async function buildDailySummaryWorkbook(input: DailySummaryWorkbookInput
     });
     row += 1;
   }
-  const totals = ["Tổng", "", "", summary.workdays, summary.absentDays, summary.otPersonDays, summary.otHours, summary.regularHours, `${summary.reportedDays} ngày có báo cáo`, ""];
+  const totals = ["Tổng", "", "", summary.workdays, summary.absentDays, summary.otPersonDays, round(otDays(summary.otHours)), round(summary.workdays + otDays(summary.otHours)), `${summary.reportedDays} ngày có báo cáo`, ""];
   totals.forEach((value, index) => {
     const cell = ws.getCell(row, index + 1);
     cell.value = value;

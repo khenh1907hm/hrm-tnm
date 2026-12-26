@@ -4,7 +4,7 @@ import { ArrowLeft, Check, ChevronRight, CircleDashed, Crown, ExternalLink, File
 import { systemClock, todayVN } from "../../lib/clock";
 import { getSupabaseClient } from "../../lib/supabase/client";
 import { DOC_TYPE_LABELS, stepTitle, type ApprovalDocType, type ApprovalStep } from "../../modules/purchases/approval";
-import { EXPLANATORY_KIND_LABELS, ATTACHMENT_LABELS } from "../../modules/purchases/explanatory";
+import { EXPLANATORY_KIND_LABELS, ATTACHMENT_LABELS, explanationText } from "../../modules/purchases/explanatory";
 import { CONTRACT_ATTACHMENT_LABELS } from "../../modules/purchases/contract";
 import { quoteTotal } from "../../modules/purchases/materials";
 import { MILESTONE_LABELS, AMENDMENT_REASON_LABELS, AMENDMENT_STATUS_LABELS } from "../../modules/purchases/schedule";
@@ -236,7 +236,7 @@ async function loadDocView(card: BoardCard, showBalance: boolean): Promise<DocVi
     const doc = (await store.listExplanatory(card.projectId)).find((item) => item.id === card.docId);
     if (!doc) return null;
     return {
-      facts: [["Số báo cáo", doc.number], ["Loại", EXPLANATORY_KIND_LABELS[doc.kind]], ["Người lập", doc.createdByName], ["Ngày hoàn thành", dmy(doc.warrantyDoneOn)], ["Hồ sơ kèm", Object.entries(ATTACHMENT_LABELS).filter(([key]) => doc.attachments[key as keyof typeof doc.attachments]).map(([, label]) => label).join("; ")], ["Giải thích", doc.explanation]],
+      facts: [["Số báo cáo", doc.number], ["Loại", EXPLANATORY_KIND_LABELS[doc.kind]], ["Người lập", doc.createdByName], ["Ngày hoàn thành", dmy(doc.warrantyDoneOn)], ["Hồ sơ kèm", Object.entries(ATTACHMENT_LABELS).filter(([key]) => doc.attachments[key as keyof typeof doc.attachments]).map(([, label]) => label).join("; ")], ["Giải thích", explanationText(doc)]],
       // Số đã đặt và chênh lệch (tính ra số dư) chỉ người được xem số dư thấy
       items: [],
       table: explanatoryTable(doc.lines, showBalance || (await canSeeCodeBalance(card.projectId)) === true),

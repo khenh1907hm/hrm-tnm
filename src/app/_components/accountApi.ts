@@ -10,7 +10,7 @@ import { mergeStageDepartments, type StageDepartments } from "../../modules/purc
  * Chế độ demo (không có Supabase) trả về rỗng.
  */
 export type MyAccount = { fullName: string; role: string; isDirector: boolean; employeeId: string | null; loginEmail: string; notifyEmail: string; notifyEnabled: boolean };
-export type AppNotification = { id: string; kind: "approval_pending" | "approval_returned" | "approval_approved" | "delivery_due" | "bug_report"; title: string; body: string; link: string; createdAt: string; readAt: string | null };
+export type AppNotification = { id: string; kind: "approval_pending" | "approval_returned" | "approval_approved" | "delivery_due" | "bug_report" | "task_assigned" | "task_update" | "chat_mention" | "chat_reply"; title: string; body: string; link: string; createdAt: string; readAt: string | null };
 export type ProjectApprover = { role: ApprovalRole; employeeId: string; code: string; name: string };
 
 type Row = Record<string, unknown>;

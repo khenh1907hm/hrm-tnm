@@ -24,6 +24,7 @@ import { canPrepareContract, isProjectEngineer, signsInProject } from "./ownProj
 import { formatDateVn } from "./ProjectsPage";
 import type { ProcurementStage } from "../purchases/ProjectProcurement";
 import { confirmDialog, promptDialog } from "../dialogs";
+import { chatApi } from "./projectChatApi";
 
 /** Mỗi tab tải khi mở (Excel, PDF, sơ đồ… không nằm trong lần mở dự án đầu tiên). */
 const TabLoading = () => <SkeletonDetail />;
@@ -34,6 +35,7 @@ const BudgetSheetTab = dynamic(() => import("./BudgetSheetTab").then((mod) => mo
 const ContractTab = dynamic(() => import("./ContractTab").then((mod) => mod.ContractTab), { loading: TabLoading });
 const DailyReportTab = dynamic(() => import("./DailyReportTab").then((mod) => mod.DailyReportTab), { loading: TabLoading });
 const ReportsTab = dynamic(() => import("./ReportsTab").then((mod) => mod.ReportsTab), { loading: TabLoading });
+const ProjectChatTab = dynamic(() => import("./ProjectChatTab").then((mod) => mod.ProjectChatTab), { loading: TabLoading });
 const TimesheetsTab = dynamic(() => import("./TimesheetsTab").then((mod) => mod.TimesheetsTab), { loading: TabLoading });
 const MonthlyReportTab = dynamic(() => import("./MonthlyReportTab").then((mod) => mod.MonthlyReportTab), { loading: TabLoading });
 const ExplanatoryTab = dynamic(() => import("./ExplanatoryTab").then((mod) => mod.ExplanatoryTab), { loading: TabLoading });
@@ -77,31 +79,33 @@ export type TabProps = {
 
 async function fetchProjectData(store: ProjectStore, project: Project): Promise<ProjectData> {
   const today = todayVN(systemClock);
+  // Khởi công sớm hơn dự kiến thì công những ngày đó vẫn phải có
+  const from = project.actualStart && project.actualStart < project.plannedStart ? project.actualStart : project.plannedStart;
   const to = project.actualEnd ?? (project.plannedEnd > today ? project.plannedEnd : today);
   const [members, memberRates, budgets, timesheets, costs, subcontracts, payments, expenses, locks, holidays, settings, myEmployeeId, finance, checks] = await Promise.all([
-    store.listMembers(project.id), store.listMemberRates(project.id), store.getBudgets(project.id), store.listTimesheets(project.id, project.plannedStart, to),
+    store.listMembers(project.id), store.listMemberRates(project.id), store.getBudgets(project.id), store.listTimesheets(project.id, from, to),
     store.listCosts(project.id, "0001-01-01", "9999-12-31"), store.listSubcontracts(project.id), store.listPayments(project.id), store.listExpenses(project.id),
     store.listLocks(project.id), store.listHolidays(), store.getSettings(), store.myEmployeeId(), store.getFinance(project.id), store.listChecks(project.id, project.plannedStart, to),
   ]);
   return { project, members, memberRates: memberRates ?? [], budgets: budgets ?? [], timesheets, costs: costs ?? [], subcontracts, payments: payments ?? [], expenses: expenses ?? [], locks, holidays, settings, myEmployeeId, finance, checks, today };
 }
 
-type Tab = "maintenance" | "overview" | "contract" | "budget" | "explanatory" | "materials" | "podraft" | "purchases" | "payments" | "members" | "daily" | "timesheets" | "checks" | "tools" | "monthly" | "reports" | "documents" | "settings";
+type Tab = "maintenance" | "overview" | "contract" | "budget" | "explanatory" | "materials" | "podraft" | "purchases" | "payments" | "members" | "chat" | "daily" | "timesheets" | "checks" | "tools" | "monthly" | "reports" | "documents" | "settings";
 /** Theo thứ tự quy trình vận hành: Confirmed Contract → Budget → Material Request → PO Draft → PO → Request for Payment → thi công. */
 const TABS: readonly [Tab, string, string?][] = [
   // Org Chart & Members ngay sau Confirmed Contract: xếp người cho dự án trước khi lập ngân sách, mua hàng
-  ["overview", "Overview"], ["contract", "Confirmed Contract", "P-COST-01"], ["members", "Org Chart & Members"],
+  ["overview", "Overview"], ["contract", "Confirmed Contract", "P-COST-01"], ["members", "Org Chart & Members"], ["chat", "Messages & Tasks", "Trao đổi chung và giao việc"],
   ["budget", "Budget Sheet", "P-COST-03"], ["explanatory", "Explanatory Report", "P-COST-05"],
   ["materials", "Purchasing", "Material Request → PO Draft → Purchase Order → Request for Payment"],
   ["timesheets", "Timesheets"], ["checks", "GPS Check-in"], ["reports", "Reports"], ["documents", "Documents", "Drawing & Document numbering"], ["settings", "Settings"],
 ];
 /** Dự án Bảo trì: không hợp đồng, ngân sách, mua hàng, chấm công; tab đầu là báo cáo bảo trì (xem, sửa, tải Word). */
-const MAINTENANCE_TABS: readonly [Tab, string, string?][] = [["maintenance", "Báo cáo bảo trì"], ["members", "Org Chart & Members"], ["documents", "Documents"], ["settings", "Settings"]];
+const MAINTENANCE_TABS: readonly [Tab, string, string?][] = [["maintenance", "Báo cáo bảo trì"], ["members", "Org Chart & Members"], ["chat", "Messages & Tasks", "Trao đổi chung và giao việc"], ["documents", "Documents"], ["settings", "Settings"]];
 /** Giai đoạn mua hàng: một tab "Purchasing", bên trong là sub-nav 4 bước. */
 const PROCUREMENT = new Set<string>(["materials", "podraft", "purchases", "payments"]);
 /** Mở thẳng một mục qua đường dẫn ?muc=ngan-sach (từ "Chờ tôi ký", thông báo). */
 export const TAB_SLUGS: Record<Tab, string> = {
-  maintenance: "bao-tri", overview: "tong-quan", contract: "hop-dong", budget: "ngan-sach", explanatory: "bao-cao-giai-thich", materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan", members: "so-do", daily: "bao-cao-ngay",
+  maintenance: "bao-tri", overview: "tong-quan", contract: "hop-dong", budget: "ngan-sach", explanatory: "bao-cao-giai-thich", materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan", members: "so-do", chat: "trao-doi", daily: "bao-cao-ngay",
   timesheets: "cham-cong", checks: "cham-cong-gps", tools: "kiem-tra-dung-cu", monthly: "bao-cao-thang", reports: "bao-cao", documents: "tai-lieu", settings: "cai-dat",
 };
 const tabFromUrl = (): Tab => {
@@ -167,6 +171,16 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
     void canPrepareContract(project.id).then((value) => { if (active) setPreparesContract(value === true); });
     return () => { active = false; };
   }, [store.mode, project.id]);
+  // Tin mới trong Trao đổi & giao việc (mở tab là coi như đã đọc)
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (store.mode !== "live" || picked === "chat") return;
+    let active = true;
+    const tick = () => { if (document.visibilityState === "visible") void chatApi().unread(project.id).then((value) => { if (active) setUnread(value); }, () => undefined); };
+    tick();
+    const timer = window.setInterval(tick, 60_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [store.mode, project.id, picked]);
   const [contractState, setContractState] = useState<ContractState | null>(null);
   useEffect(() => {
     if (store.mode !== "live" || !data) return;
@@ -234,7 +248,7 @@ Gõ lại mã dự án để xác nhận:`);
       {!isMaintenance && viewer && tab !== "contract" && tab !== "budget" && <SubmitForSigning store={store} projectId={project.id} setNotice={setNotice} onOpen={setTab} onSent={() => void reload()}
         canContract={viewer.isLead || viewer.canEditProject || preparesContract} canBudget={viewer.isLead || viewer.canEditProject} />}
       <div className="pj-tabs" role="tablist" aria-label="Mục của dự án">
-        {visibleTabs.map(([key, label, form]) => <button key={key} type="button" role="tab" aria-selected={tab === key || (key === "reports" && REPORT_TABS.has(tab)) || (key === "materials" && PROCUREMENT.has(tab))} aria-label={label} title={form ? `${label} · ${form}` : undefined} onClick={() => setTab(key === "materials" && PROCUREMENT.has(tab) ? tab : key)}>{label}</button>)}
+        {visibleTabs.map(([key, label, form]) => <button key={key} type="button" role="tab" aria-selected={tab === key || (key === "reports" && REPORT_TABS.has(tab)) || (key === "materials" && PROCUREMENT.has(tab))} aria-label={label} title={form ? `${label} · ${form}` : undefined} onClick={() => setTab(key === "materials" && PROCUREMENT.has(tab) ? tab : key)}>{label}{key === "chat" && unread > 0 && picked !== "chat" && <span className="pj-tab-count" title={`${unread} tin mới`}>{unread > 99 ? "99+" : unread}</span>}</button>)}
       </div>
       {!data || !viewer ? <SkeletonDetail label="Đang tải dữ liệu dự án…" /> : (() => {
         const tabProps: TabProps = { store, data, viewer, showBudget: actor.role === "admin" || approverAccess.isDirector, actor, employees: props.employees, reload: async () => { await reload(); props.onChanged(); }, setNotice };
@@ -254,6 +268,7 @@ Gõ lại mã dự án để xác nhận:`);
         if (tab === "contract") return withApprovers(<ContractTab {...tabProps} />, "contract");
         if (tab === "members" && !visibleTabs.some(([key]) => key === "members")) return <MaintenanceReportTool fixedProjectId={project.id} />;
         if (tab === "members") return <OrgChartTab {...tabProps} />;
+        if (tab === "chat") return <ProjectChatTab {...tabProps} />;
         if (tab === "timesheets") return <TimesheetsTab {...tabProps} />;
         if (tab === "checks") return <ChecksTab {...tabProps} />;
         if (tab === "documents") return <DocumentsTab {...tabProps} />;

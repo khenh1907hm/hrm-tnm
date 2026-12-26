@@ -26,11 +26,16 @@ function setup() {
 
 describe("báo cáo giải thích P-COST-05", () => {
   it("PRC_40 A–E theo mẫu và điều kiện gửi ký", async () => {
-    const lines = [{ code: "175", budgetA: 12_000_000, orderedB: 8_000_000, neededC: 8_000_000 }, { code: "177", budgetA: 10_000_000, orderedB: 2_000_000, neededC: 1_000_000 }];
+    const lines = [{ code: "175", budgetA: 12_000_000, orderedB: 8_000_000, neededC: 8_000_000, note: "Đổi tủ 400A lên 630A" }, { code: "177", budgetA: 10_000_000, orderedB: 2_000_000, neededC: 1_000_000 }];
     expect(explanatoryTotals(lines)).toEqual({ a: 22_000_000, b: 10_000_000, c: 9_000_000, d: 19_000_000, e: -3_000_000 });
     expect(budgetChanges(lines)).toEqual([{ code: "175", budget: 16_000_000 }, { code: "177", budget: 3_000_000 }]);
     const base = { kind: "budget_change" as const, warrantyDoneOn: null, explanation: "Khách đổi thiết bị, cần tăng tủ điện", lines };
     expect(explanatoryIssue(base, true)).toBeNull();
+    // Mã vượt phải có giải thích riêng khi gửi ký (lưu nháp thì chưa cần); mã không vượt để trống được
+    const bare = lines.map((line) => ({ ...line, note: " " }));
+    expect(explanatoryIssue({ ...base, lines: bare }, true)).toBe("EXP_LINE_NOTE_REQUIRED:175");
+    expect(explanatoryIssue({ ...base, lines: bare }, false)).toBeNull();
+    expect(explanatoryIssue({ ...base, lines: [{ ...lines[0]!, note: "x".repeat(1001) }] }, false)).toBe("EXP_LINE_NOTE_TOO_LONG:175");
     expect(explanatoryIssue({ ...base, lines: [] }, true)).toBe("EXP_NO_LINES");
     expect(explanatoryIssue({ ...base, explanation: "ngắn" }, true)).toBe("EXP_EXPLANATION_REQUIRED");
     expect(explanatoryIssue({ ...base, kind: "warranty" }, true)).toBe("EXP_WARRANTY_DATE_REQUIRED");
@@ -46,7 +51,7 @@ describe("báo cáo giải thích P-COST-05", () => {
     await approvedBudget(12_000_000);
     const order = await store.saveDraft({ kind: "project", projectId: "proj-1", budgetCode: "175", advanceRequired: false, advancePct: null, prepayRequired: false, title: "Tủ", department: "", neededBy: null, deliveryAddress: "", supplier: "", supplierContact: "", supplierAddress: "", supplierPhone: "", supplierEmail: "", note: "", items: [{ id: "", name: "Tủ", spec: "", unit: "cái", quantity: 1, unitPrice: 16_000_000 }] });
     await expect(store.submit(order.id)).rejects.toThrow("PO_OVER_BUDGET");
-    const id = await store.saveExplanatory({ projectId: "proj-1", kind: "budget_change", warrantyDoneOn: null, explanation: "Khách đổi tủ 400A lên 630A", attachments: noAttachments(), orderId: order.id, lines: [{ code: "175", budgetA: 12_000_000, orderedB: 0, neededC: 16_000_000 }] });
+    const id = await store.saveExplanatory({ projectId: "proj-1", kind: "budget_change", warrantyDoneOn: null, explanation: "Khách đổi tủ 400A lên 630A", attachments: noAttachments(), orderId: order.id, lines: [{ code: "175", budgetA: 12_000_000, orderedB: 0, neededC: 16_000_000, note: "Tủ 630A đắt hơn 4 triệu" }] });
     expect((await store.listExplanatory("proj-1"))[0]).toMatchObject({ number: "GT-DA-01", status: "draft" });
     await store.submitExplanatory(id);
     expect((await store.listSteps("explanatory", id)).map((step) => step.role)).toEqual(CHAINS.explanatory);

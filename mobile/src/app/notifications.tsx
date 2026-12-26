@@ -13,6 +13,8 @@ const KIND: Record<string, { icon: IconName; tone: Tone }> = {
   approval_pending: { icon: "task", tone: "orange" },
   approval_returned: { icon: "shield", tone: "rose" },
   approval_approved: { icon: "check", tone: "sky" },
+  task_assigned: { icon: "task", tone: "orange" },
+  task_update: { icon: "check", tone: "sky" },
 };
 
 /** Danh sách thông báo (giống chuông trên web). Bấm một thông báo: đánh dấu đã đọc, mở trang liên quan trên web. */
@@ -32,6 +34,8 @@ export default function NotificationsScreen() {
       setItems((list) => list?.map((n) => (n.id === item.id ? { ...n, readAt: new Date().toISOString() } : n)) ?? null);
       void markRead([item.id]).catch(() => undefined);
     }
+    // Trao đổi, giao việc trong dự án: chưa có trong app, mở bản web
+    if (/^(task_|chat_)/.test(item.kind)) { void Linking.openURL(`${webBase()}${item.link}`); return; }
     // Báo cáo công trình mở ngay trong app
     const inspection = /^\/bao-cao-hang-thang\?(?:.*&)?phieu=([0-9a-f-]{36})/i.exec(item.link ?? "");
     if (inspection) { router.push(`/inspection?id=${encodeURIComponent(inspection[1]!)}` as Href); return; }

@@ -398,3 +398,10 @@
 .cv-paper td { height: 18px; padding: 2px 4px; border: 0; vertical-align: middle; white-space: nowrap; overflow: visible; }
 .cv-paper td.wrap { white-space: pre-line; overflow-wrap: break-word; }
 .cv-paper td.clip { overflow: hidden; }
+/* Số tin mới trên tab Messages & Tasks */
+.pj-tab-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: #b91c1c; color: #fff; font-size: 11px; font-weight: 700; }
+.wd-date { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+/* Giải thích riêng từng mã trong Explanatory Report */
+.exp-note-row label { display: grid; gap: 4px; }
+.exp-note-row label > span { font-size: 13px; font-weight: 600; color: var(--muted); }
+.exp-note-row textarea { width: 100%; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-control); font: inherit; resize: vertical; }

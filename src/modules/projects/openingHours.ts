@@ -14,6 +14,13 @@ export function cumulativeFrom(project: Pick<Project, "plannedStart" | "actualSt
   return project.openingAsOf ? addDays(project.openingAsOf, 1) : (project.actualStart ?? project.plannedStart);
 }
 
+/** Ngày công lũy kế = giờ công lũy kế ÷ giờ chuẩn mỗi ngày. */
+export function cumulativeDays(project: Pick<Project, "stdHours"> & Partial<Pick<Project, "openingHours" | "openingWorkdays">>, presentAfterOpening: number): number {
+  return Math.round((openingDaysOf(project) + presentAfterOpening) * 100) / 100;
+}
+/** Công đã làm trước khi đưa dự án lên hệ thống, quy từ giờ nhập trước. */
+export const openingDaysOf = (project: Pick<Project, "stdHours"> & Partial<Pick<Project, "openingHours" | "openingWorkdays">>) => openingHoursOf(project) / (project.stdHours > 0 ? project.stdHours : 8);
+
 /** Giờ công lũy kế = giờ nhập trước + (người hiện diện × giờ chuẩn) của các báo cáo ngày sau mốc. */
 export function cumulativeHours(project: Pick<Project, "stdHours"> & Partial<Pick<Project, "openingHours" | "openingWorkdays">>, presentAfterOpening: number): number {
   return Math.round((openingHoursOf(project) + presentAfterOpening * project.stdHours) * 100) / 100;

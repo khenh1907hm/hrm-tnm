@@ -7,6 +7,7 @@ import type { PurchaseStore } from "../../modules/purchases/store";
 import { ApprovalBoardPage } from "./ApprovalBoardPage";
 import { MyOrdersBoard } from "./purchases/MyOrdersBoard";
 import { SkeletonTiles } from "./Skeleton";
+import { ProjectTasksPanel, useProjectTasks } from "./ProjectTasksPanel";
 import { openCount, SiteWorkPanel, useSiteTasks } from "./SiteWorkPanel";
 import { canOpenView } from "./routes";
 import type { PageView } from "./shared";
@@ -14,8 +15,8 @@ import type { Notify } from "./Toast";
 
 type WorkTab = "todo" | "assigned" | "follow";
 const WORK_TABS: readonly { key: WorkTab; label: string; hint: string; icon: LucideIcon }[] = [
-  { key: "todo", label: "Việc tôi cần làm", hint: "Phiếu chờ tôi duyệt, PO cần phát hành, khoản chờ chi, hàng chờ nhập kho", icon: ListTodo },
-  { key: "assigned", label: "Việc tôi đã giao", hint: "Đơn, phiếu tôi lập đang chờ người khác ký, xử lý", icon: Send },
+  { key: "todo", label: "Việc tôi cần làm", hint: "Việc được giao trong dự án, phiếu chờ tôi duyệt, PO cần phát hành, khoản chờ chi, hàng chờ nhập kho", icon: ListTodo },
+  { key: "assigned", label: "Việc tôi đã giao", hint: "Việc tôi giao trong dự án; đơn, phiếu tôi lập đang chờ người khác ký, xử lý", icon: Send },
   { key: "follow", label: "Công việc cần theo dõi", hint: "Đơn của các dự án tôi được CC", icon: Eye },
 ];
 
@@ -33,6 +34,9 @@ export function MyWorkPage(props: { live: boolean; actor: Actor; store: Purchase
   const [tab, setTab] = useState<WorkTab>("todo");
   const [work, setWork] = useState<{ pay: number; po: number; stock: number; firstStock: string | null } | null>(null);
   const siteTasks = useSiteTasks(props.live);
+  const projectTasks = useProjectTasks(props.live);
+  const assignedToMe = (projectTasks ?? []).filter((task) => task.mine);
+  const assignedByMe = (projectTasks ?? []).filter((task) => !task.mine);
   useEffect(() => {
     let active = true;
     void Promise.all([store.myRoles(), store.listOrders(), store.listPendingPayments(), store.myUserId()]).then(([roles, orders, pending, me]) => {
@@ -66,7 +70,7 @@ export function MyWorkPage(props: { live: boolean; actor: Actor; store: Purchase
       <div className="pc-tabs" role="tablist" aria-label="Việc của tôi">
         {WORK_TABS.map((item) => {
           const Icon = item.icon;
-          const count = item.key === "todo" && work ? shown.reduce((sum, tile) => sum + (tile.key === "certs" ? 0 : tile.count), 0) + (siteTasks ?? []).reduce((sum, task) => sum + openCount(task), 0) : 0;
+          const count = item.key === "todo" && work ? shown.reduce((sum, tile) => sum + (tile.key === "certs" ? 0 : tile.count), 0) + (siteTasks ?? []).reduce((sum, task) => sum + openCount(task), 0) + assignedToMe.length : item.key === "assigned" ? assignedByMe.length : 0;
           return (
             <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className={tab === item.key ? "is-on" : undefined} title={item.hint} onClick={() => setTab(item.key)}>
               <Icon size={16} aria-hidden="true" /><span>{item.label}</span>{count > 0 && <b className="pc-count">{count}</b>}
@@ -90,10 +94,11 @@ export function MyWorkPage(props: { live: boolean; actor: Actor; store: Purchase
             })}
           </div>
         )}
+        <ProjectTasksPanel title="Việc được giao cho tôi" tasks={assignedToMe} />
         {siteTasks && <SiteWorkPanel tasks={siteTasks} />}
         <ApprovalBoardPage live={props.live} setNotice={props.setNotice} />
       </>}
-      {tab === "assigned" && <MyOrdersBoard key="mine" store={store} projectStore={props.projectStore} mode="mine" onOpenOrder={props.onOpenOrder} />}
+      {tab === "assigned" && <><ProjectTasksPanel title="Việc tôi giao trong dự án" tasks={assignedByMe} showPeople /><MyOrdersBoard key="mine" store={store} projectStore={props.projectStore} mode="mine" onOpenOrder={props.onOpenOrder} /></>}
       {tab === "follow" && <MyOrdersBoard key="follow" store={store} projectStore={props.projectStore} mode="follow" onOpenOrder={props.onOpenOrder} />}
     </>
   );

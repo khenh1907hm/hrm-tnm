@@ -7,7 +7,7 @@ import ExcelJS from "exceljs";
 import { signerLabel, type ApprovalRole, type ApprovalStep } from "../purchases/approval";
 import { quoteAmount, quoteText, costCodeLabel, sheetTotals, type BudgetSheet, type CostCode } from "../purchases/budget";
 import type { ContractDraft, ProjectContract } from "../purchases/contract";
-import { lineD, lineE, type ExplanatoryReport } from "../purchases/explanatory";
+import { explanationText, lineD, lineE, type ExplanatoryReport } from "../purchases/explanatory";
 import { cheapestByItem, quoteTotal, type MaterialQuote, type MaterialRequest } from "../purchases/materials";
 import type { PurchaseOrder, PurchasePayment } from "../purchases/types";
 import { deliveryText } from "../purchases/delivery";
@@ -688,7 +688,7 @@ export async function fillExplanatory(template: ArrayBuffer | Uint8Array, input:
   for (const col of ["B", "F", "J", "N", "R"]) put(ws, `${col}38`, { formula: `SUM(${col}24:${col}37)` });
   merge(ws, "A42:U46");
   const text = ws.getCell("A42");
-  put(ws, "A42", report.explanation);
+  put(ws, "A42", explanationText(report));
   text.alignment = { wrapText: true, vertical: "top" };
   const attachments: [keyof ExplanatoryReport["attachments"], number][] = [["customerRequest", 49], ["overQuote", 51], ["incident", 53], ["drawing", 55]];
   for (const [key, row] of attachments) { put(ws, `I${row}`, report.attachments[key] ? "X" : null); put(ws, `K${row}`, report.attachments[key] ? null : "X"); }

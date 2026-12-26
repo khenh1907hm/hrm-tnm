@@ -353,7 +353,13 @@ export function createSupabaseProjectStore(client: SupabaseClient): ProjectStore
     async deleteHoliday(day) { await run(client.from("holidays").delete().eq("day", day)); },
 
     async listTimesheets(projectId, from, to) {
-      return (await rows(client.from("timesheets").select(SHEET_COLUMNS).eq("project_id", projectId).gte("work_date", from).lte("work_date", to).order("work_date"))).map(sheetFromRow);
+      // Máy chủ trả tối đa 1.000 phiếu mỗi lần: dự án dài phải tải nhiều lượt, thiếu là sai công lũy kế
+      const all: Row[] = [];
+      for (let start = 0; ; start += 1000) {
+        const page = await rows(client.from("timesheets").select(SHEET_COLUMNS).eq("project_id", projectId).gte("work_date", from).lte("work_date", to).order("work_date").order("id").range(start, start + 999));
+        all.push(...page);
+        if (page.length < 1000) return all.map(sheetFromRow);
+      }
     },
     async saveTimesheet(sheet) {
       // Phiếu đã có (theo dự án + ngày + tổ) thì dùng lại id; trạng thái không gửi lên (chỉ đổi qua hàm RPC)

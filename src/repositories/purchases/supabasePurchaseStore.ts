@@ -83,7 +83,7 @@ const reportFromRow = (row: Row): ExplanatoryReport => {
     id: str(row.id), projectId: str(row.project_id), number: str(row.number), kind: row.kind as ExplanatoryReport["kind"], warrantyDoneOn: strOrNull(row.warranty_done_on), explanation: str(row.explanation),
     attachments: { customerRequest: bool(attachments.customerRequest), overQuote: bool(attachments.overQuote), incident: bool(attachments.incident), drawing: bool(attachments.drawing) },
     status: row.status as ExplanatoryReport["status"], orderId: strOrNull(row.order_id), createdByName: str(row.created_by_name), createdAt: str(row.created_at), submittedAt: strOrNull(row.submitted_at), approvedAt: strOrNull(row.approved_at),
-    lines: ((row.explanatory_report_lines ?? []) as Row[]).map((line) => ({ code: str(line.code), budgetA: num(line.budget_a), orderedB: num(line.ordered_b), neededC: num(line.needed_c) })).sort((a, b) => a.code.localeCompare(b.code)),
+    lines: ((row.explanatory_report_lines ?? []) as Row[]).map((line) => ({ code: str(line.code), budgetA: num(line.budget_a), orderedB: num(line.ordered_b), neededC: num(line.needed_c), note: str(line.note) })).sort((a, b) => a.code.localeCompare(b.code)),
   };
 };
 const requestFromRow = (row: Row): MaterialRequest => ({
