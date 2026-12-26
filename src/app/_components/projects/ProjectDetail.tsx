@@ -24,6 +24,7 @@ import { canPrepareContract, isProjectEngineer, signsInProject } from "./ownProj
 import { formatDateVn } from "./ProjectsPage";
 import type { ProcurementStage } from "../purchases/ProjectProcurement";
 import { confirmDialog, promptDialog } from "../dialogs";
+import { ChatDock } from "./ChatDock";
 import { chatApi } from "./projectChatApi";
 
 /** Mỗi tab tải khi mở (Excel, PDF, sơ đồ… không nằm trong lần mở dự án đầu tiên). */
@@ -173,14 +174,15 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
   }, [store.mode, project.id]);
   // Tin mới trong Trao đổi & giao việc (mở tab là coi như đã đọc)
   const [unread, setUnread] = useState(0);
+  const [chatOpen, setChatOpen] = useState(false);
   useEffect(() => {
-    if (store.mode !== "live" || picked === "chat") return;
+    if (store.mode !== "live" || picked === "chat" || chatOpen) return;
     let active = true;
     const tick = () => { if (document.visibilityState === "visible") void chatApi().unread(project.id).then((value) => { if (active) setUnread(value); }, () => undefined); };
     tick();
     const timer = window.setInterval(tick, 60_000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [store.mode, project.id, picked]);
+  }, [store.mode, project.id, picked, chatOpen]);
   const [contractState, setContractState] = useState<ContractState | null>(null);
   useEffect(() => {
     if (store.mode !== "live" || !data) return;
@@ -291,6 +293,7 @@ Gõ lại mã dự án để xác nhận:`);
           </>
         );
       })()}
+      {data && viewer && tab !== "chat" && <ChatDock data={data} viewer={viewer} setNotice={setNotice} open={chatOpen} unread={unread} onOpen={(open) => { setChatOpen(open); setUnread(0); }} onFull={() => { setChatOpen(false); setTab("chat"); }} />}
       {props.children}
     </section>
   );

@@ -33,7 +33,7 @@ const ACTION_LABELS: Record<TaskStatus, string> = { open: "Mở lại", doing: "
 const emptyDraft = (kind: ChatDraft["kind"] = "message"): ChatDraft => ({ kind, taskType: "general", body: "", dueOn: null, people: [] });
 
 /** Trao đổi chung của dự án và giao việc cho từng người, kèm tệp. Tin mới nhất ở trên; trả lời nằm dưới tin gốc. */
-export function ProjectChatTab({ data, viewer, setNotice }: Pick<TabProps, "data" | "viewer" | "setNotice">) {
+export function ProjectChatTab({ data, viewer, setNotice, active = true }: Pick<TabProps, "data" | "viewer" | "setNotice"> & { /** Khung nổi đang đóng: giữ tin soạn dở nhưng không tải, không đánh dấu đã đọc. */ active?: boolean }) {
   const api = chatApi();
   const projectId = data.project.id;
   const [people, setPeople] = useState<ChatPerson[] | null>(null);
@@ -59,12 +59,13 @@ export function ProjectChatTab({ data, viewer, setNotice }: Pick<TabProps, "data
     } catch (error) { if (mine === turn.current) setFailed(text(error)); }
   }, [api, projectId, filter, limit, focusId]);
   useEffect(() => {
+    if (!active) return;
     const tick = () => { if (document.visibilityState === "visible") void load(); };
     const first = window.setTimeout(() => void load(), 0);
     const timer = window.setInterval(tick, 15_000);
     window.addEventListener("focus", tick);
     return () => { turn.current += 1; window.clearTimeout(first); window.clearInterval(timer); window.removeEventListener("focus", tick); };
-  }, [load]);
+  }, [load, active]);
   useEffect(() => {
     let active = true;
     void Promise.all([api.people(projectId), api.me()]).then(([list, id]) => { if (active) { setPeople(list); setMe(id); } }, () => { if (active) setPeople([]); });

@@ -405,3 +405,18 @@
 .exp-note-row label { display: grid; gap: 4px; }
 .exp-note-row label > span { font-size: 13px; font-weight: 600; color: var(--muted); }
 .exp-note-row textarea { width: 100%; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-control); font: inherit; resize: vertical; }
+/* Nút Message nổi ở góc dưới và khung trao đổi */
+.pj-page:has(> .pj-dock-button) { padding-bottom: 72px; }
+.pj-dock-button { position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 40; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--brand); color: #fff; font: inherit; font-weight: 600; box-shadow: var(--shadow-pop); cursor: pointer; }
+.pj-dock-button:hover { background: var(--brand-hover); }
+.pj-dock-button .pj-tab-count { margin-left: 0; }
+.pj-dock { position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 55; display: flex; flex-direction: column; width: min(460px, calc(100vw - 40px)); height: min(720px, calc(100dvh - 40px)); overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); box-shadow: var(--shadow-pop); }
+.pj-dock[hidden] { display: none; }
+.pj-dock > header { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; background: var(--brand); color: #fff; }
+.pj-dock > header small { margin-right: auto; opacity: .9; }
+.pj-dock > header button { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+.pj-dock > header button:hover { background: rgba(255, 255, 255, .16); }
+.pj-dock-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
+@media (max-width: 640px) { .pj-dock { inset: 0; width: auto; height: auto; border: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); } }
+@media print { .pj-dock, .pj-dock-button { display: none; } }
+@media (max-width: 768px) { body:has(.emp-tabbar) .pj-dock-button { bottom: calc(76px + env(safe-area-inset-bottom)); } }
