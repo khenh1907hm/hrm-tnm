@@ -95,7 +95,7 @@ export async function buildQbbDeck(input: QbbInput): Promise<Uint8Array> {
   const titled = (title: string, more = false): Slide => {
     const s = page();
     const text = `${title}${more ? " (TT)" : ""}`;
-    s.addText([{ text: "■ ", options: { color: "336699" } }, { text }], { x: 0.31, y: 0.04, w: W - 0.6, h: 0.43, fontFace: SERIF, fontSize: 20, bold: true, valign: "middle", margin: 0 });
+    s.addText([{ text: "■ ", options: { color: "336699" } }, { text }], { x: 0.47, y: 0.04, w: W - 0.8, h: 0.43, fontFace: SERIF, fontSize: 20, bold: true, valign: "middle", margin: 0 });
     return s;
   };
   const put = (s: Slide, value: string | Run[], box: Box, options: PptxGenJS.TextPropsOptions = {}) => s.addText(value, { ...box, fontFace: SANS, fontSize: 11, color: "000000", valign: "top", margin: 0, ...options });
@@ -139,7 +139,9 @@ export async function buildQbbDeck(input: QbbInput): Promise<Uint8Array> {
       s.addText("DANH MỤC THUYẾT TRÌNH", { x: 1, y: 0.4, w: W - 2, h: 0.6, fontFace: SERIF, fontSize: 32, bold: true, align: "center", valign: "middle", margin: 0 });
       const items = ["Thông tin dự án", "Sơ đồ tổ chức", `Kế hoạch nhân sự dự án – tháng ${nn}`, `Tiến độ tháng ${nn}`, `Báo cáo đáp ứng các yêu cầu của ${contractor}`,
         `Một số hình ảnh hoạt động trong tháng ${inM}`, `IW-Một số kế hoạch quan trọng trong tháng ${inN}`, `QC-Các yêu cầu chất lượng chú ý trong tháng ${inN}`];
-      items.forEach((text, index) => s.addText(`${index + 1}.  ${text}`, { x: 0.85, y: 1.15 + index * 0.76, w: W - 1.4, h: 0.7, fontFace: SERIF, fontSize: sizeFor(text, { w: W - 2.2, h: 0.5 }, 28, 16), bold: true, valign: "middle", margin: 0 }));
+      // Mọi dòng cùng một cỡ chữ, theo dòng dài nhất
+      const size = Math.min(...items.map((text) => sizeFor(text, { w: W - 1.6, h: 0.55 }, 32, 16)));
+      items.forEach((text, index) => s.addText(`${index + 1}.  ${text}`, { x: 0.85, y: 1 + index * 0.795, w: W - 1.4, h: 0.72, fontFace: SERIF, fontSize: size, bold: true, valign: "middle", margin: 0 }));
     },
 
     info: () => {
@@ -213,11 +215,11 @@ export async function buildQbbDeck(input: QbbInput): Promise<Uint8Array> {
 
     plan: () => {
       if (blank(report.planNext)) { missing(titled(TITLE.plan), `Chưa nhập kế hoạch thi công tháng ${nn}.`); return; }
-      let count = 0;
+      // Như file gốc: trang nào cũng cùng một tiêu đề, không ghi (TT)
       for (const item of report.planNext.filter((row) => row.area.trim() || row.text.trim() || row.photos.length)) {
         const shown = item.photos.map((path) => input.images.get(path)).filter((image): image is DeckImage => Boolean(image));
         for (const image of shown.length ? shown : [null]) {
-          const s = titled(TITLE.plan, count++ > 0);
+          const s = titled(TITLE.plan);
           put(s, [{ text: "MỤC TIÊU: ", options: { bold: true } }, { text: "Mặt bằng bố trí thiết bị của khu vực." }], { x: 0.1, y: 0.5, w: W - 0.4, h: 0.25 }, { fontSize: 12 });
           const areaH = textHeight(item.area, 12.4, 12) + 0.06;
           put(s, item.area || "…", { x: 0.31, y: 0.8, w: 12.7, h: areaH }, { fontSize: 12, bold: true, underline: { style: "sng" } });
@@ -358,9 +360,9 @@ export async function buildQbbDeck(input: QbbInput): Promise<Uint8Array> {
 
     training: () => {
       const intro = `Nhà thầu tổ chức đào tạo các trường hợp hay mắc lỗi nhất tháng, cho công nhân của mình về cách vận hành an toàn các thiết bị cầm tay. Giáo trình theo yêu cầu ${client} và người đào tạo do chính nhà thầu tự sắp xếp.`;
-      const open = (more: boolean) => { const s = titled(TITLE.quality, more); put(s, intro, { x: 0.1, y: 0.5, w: W - 0.3, h: 0.42 }); return s; };
-      if (!report.trainings.length) { missing(open(true), `Tháng ${mm} chưa ghi nhận buổi huấn luyện định kỳ.`); return; }
-      for (const item of report.trainings) trainingPages(item, () => open(true));
+      const open = () => { const s = titled(TITLE.quality); put(s, intro, { x: 0.1, y: 0.5, w: W - 0.3, h: 0.42 }); return s; };
+      if (!report.trainings.length) { missing(open(), `Tháng ${mm} chưa ghi nhận buổi huấn luyện định kỳ.`); return; }
+      for (const item of report.trainings) trainingPages(item, open);
     },
 
     thanks: () => page().addText("THANK YOU", { x: 1, y: 2.75, w: W - 2, h: 2, fontFace: SANS, fontSize: 96, bold: true, color: "FFFFFF", align: "center", valign: "middle", margin: 0, outline: { size: 1, color: "9BBB59" }, shadow: { type: "outer", color: "7F7F7F", opacity: 0.5, blur: 4, offset: 3, angle: 45 } }),

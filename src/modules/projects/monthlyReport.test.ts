@@ -193,6 +193,19 @@ describe("chỉ báo cáo đúng một tháng", () => {
     expect(text).toContain("sử dụng trong tháng 01");
     expect(text.match(/Danh sách sử dụng Giàn giáo nâng/g)).toHaveLength(1);
   });
+  it("phiếu Ban Giám đốc ghi dài: các hàng cao lên nhưng bảng không vượt khung", async () => {
+    const long = "Dây điện để dưới sàn, chưa treo lên giá đỡ, có nước đọng gần tủ điện tạm ".repeat(4);
+    const items = Array.from({ length: 4 }, () => ({ location: "Tầng 2", problem: long, countermeasure: long, comment: long, beforePhoto: null, afterPhoto: null }));
+    const text = await deckText(emptyReport("2026-12", newId), { inspections: [{ checkDate: "2026-12-14", reporterName: "Sếp", items } as unknown as Inspection] });
+    const tables = [...text.matchAll(/<p:graphicFrame>[\s\S]*?<\/p:graphicFrame>/g)].map(([frame]) => frame).filter((frame) => frame.includes("Countermeasure:"));
+    expect(tables).toHaveLength(4);
+    for (const frame of tables) {
+      const top = Number(/<a:off x="\d+" y="(\d+)"/.exec(frame)![1]) / 914400;
+      const rows = [...frame.matchAll(/<a:tr h="(\d+)"/g)].map(([, h]) => Number(h) / 914400);
+      expect(rows[3]).toBeGreaterThan(0.42);
+      expect(top + rows.reduce((sum, h) => sum + h, 0)).toBeLessThanOrEqual(top > 1 ? 5.21 : 5.61);
+    }
+  });
   it("việc đã làm: thiếu ảnh thì báo, thêm ảnh thì có trang ảnh trong file", async () => {
     const report = { ...emptyReport("2026-12", newId), progress: progressFromManpower(chart, newId) };
     expect(partsMissing(report, null).progress).toEqual(["1 khu vực chưa có ảnh"]);

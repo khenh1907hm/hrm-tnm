@@ -420,3 +420,4 @@
 @media (max-width: 640px) { .pj-dock { inset: 0; width: auto; height: auto; border: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); } }
 @media print { .pj-dock, .pj-dock-button { display: none; } }
 @media (max-width: 768px) { body:has(.emp-tabbar) .pj-dock-button { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+.field.rt-select { max-width: 360px; margin: 0; }

@@ -658,8 +658,22 @@ function inspectionSlides(input: DeckInput, slide: SlideFn, para: ParaFn, ctx: {
 /** Một vấn đề: hàng Before | After, ảnh, rồi các dòng vị trí, vấn đề, biện pháp, thời hạn như phiếu QHSE PHOTO REPORT. */
 function issueBlock(s: PptxGenJS.Slide, input: DeckInput, { report, item }: { report: Inspection; item: Inspection["items"][number] }, box: Box) {
   const half = box.w / 2;
-  const infoH = 1.24;
-  const photoH = box.h - infoH - 0.18;
+  const HEADER = 0.18, LINE = 0.2;
+  // Chữ dài thì hàng cao lên và ảnh nhỏ lại; vẫn không đủ chỗ thì giảm cỡ chữ, để phiếu không tràn khỏi khung
+  const rowsAt = (size: number) => {
+    const need = (label: string, value: string | null | undefined) => {
+      const filled = value?.trim() ?? "";
+      const rows = Math.ceil((label.length + 1 + filled.length) * size * 0.56 / 72 / (half - 0.12)) + filled.split("\n").length - 1;
+      return rows * size * 1.22 / 72 + 0.08;
+    };
+    const place = Math.max(LINE, need("Location:", [item.location, item.foundTime].filter(Boolean).join(" · ")), need("Person in charge:", item.fixedByName || report.attentionName));
+    return [place, Math.max(0.42, need("Problem:", item.problem), need("Comment:", item.comment)), Math.max(0.42, need("Countermeasure:", item.countermeasure)), LINE];
+  };
+  const photoAt = (size: number) => box.h - HEADER - rowsAt(size).reduce((sum, h) => sum + h, 0);
+  const least = Math.min(1.3, box.h * 0.4);
+  let size = 7;
+  while (size > 4 && photoAt(size) < least) size -= 0.5;
+  const photoH = Math.max(0.5, photoAt(size));
   const cell = (label: string, value: string | null | undefined) => ({ text: [{ text: `${label} `, options: { bold: true } }, { text: value?.trim() || "" }], options: { valign: "middle" as const } });
   const c = (text: string) => ({ text, options: { bold: true, valign: "middle" as const } });
   s.addTable([
@@ -669,7 +683,7 @@ function issueBlock(s: PptxGenJS.Slide, input: DeckInput, { report, item }: { re
     [cell("Problem:", item.problem), cell("Comment:", item.comment)],
     [cell("Countermeasure:", item.countermeasure), c("")],
     [cell("Target time:", item.targetDate ? dmy(item.targetDate) : ""), cell("Finish time:", item.finishDate ? dmy(item.finishDate) : "")],
-  ], { x: box.x, y: box.y, w: box.w, colW: [half, half], rowH: [0.18, photoH, 0.2, 0.42, 0.42, 0.2], fontFace: FONT, fontSize: 7, border: { type: "solid", pt: 0.5, color: "000000" }, margin: 0.03 });
+  ], { x: box.x, y: box.y, w: box.w, colW: [half, half], rowH: [HEADER, photoH, ...rowsAt(size)], fontFace: FONT, fontSize: size, border: { type: "solid", pt: 0.5, color: "000000" }, margin: 0.03 });
   [item.beforePhoto, item.afterPhoto].forEach((path, side) => {
     const image = path ? input.images.get(path) : undefined;
     if (image) s.addImage({ data: raw(image), ...fit(image, { x: box.x + side * half + 0.04, y: box.y + 0.21, w: half - 0.08, h: photoH - 0.06 }) });

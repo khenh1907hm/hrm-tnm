@@ -82,6 +82,13 @@ describe("file Mẫu QBB", () => {
     expect(slides[1]).toContain("Tiến độ tháng 01");
     expect(slides[1]).toContain("hoạt động trong tháng 12.2026");
   });
+  it("mỗi khu vực một trang kế hoạch, tiêu đề giống file gốc, không ghi (TT)", async () => {
+    const report = emptyReport("2026-11", id);
+    report.planNext = ["Tầng 1", "Tầng mái"].map((area) => ({ id: id(), area, workers: 3, text: "Kéo dây", photos: [] }));
+    const slides = await deck(emptyProfile(project), report);
+    expect(slides.filter((slide) => slide.includes("4. Tiến độ trong tháng 12:"))).toHaveLength(2);
+    expect(slides.join("")).not.toContain("(TT)");
+  });
   it("danh sách dài sang trang và không mất dòng nào", async () => {
     const profile = emptyProfile(project), report = emptyReport("2026-11", id);
     profile.scope = Array.from({ length: 30 }, (_, index) => `Mục-${index}-${"x".repeat(index % 4 ? 5 : 200)}.`);
