@@ -51,4 +51,26 @@ describe("nhập Báo cáo thiết bị từ Excel", () => {
       ["MÁY CẮT", "OK", 4, ["outlook", "function"]], ["MÁY KHOAN PIN 02", "NG", 1, ["outlook"]], ["MÁY KHOAN PIN 02 (2)", "OK", 1, ["outlook"]],
     ]);
   });
+
+  it("đọc mẫu ELECTRIC TOOL CHECK: Code, Reporter, Instrument check, số đo MΩ, hạn tem", async () => {
+    const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("TVE-TNM");
+    const put = (range: string, value: ExcelJS.CellValue) => { ws.mergeCells(range); ws.getCell(range.split(":")[0]!).value = value; };
+    put("B5:D5", "Check date"); put("E5:I5", new Date(Date.UTC(2026, 11, 3))); put("L5:M5", " Exprity date"); ws.getCell("N5").value = "From: "; put("O5:P5", new Date(Date.UTC(2026, 11, 3))); ws.getCell("Q5").value = "To:"; put("R5:S5", new Date(Date.UTC(2027, 0, 3)));
+    put("B6:D6", "Reporter"); put("E6:I6", "Thanh Tuan");
+    put("B7:C8", "Code"); put("D7:E8", "Sub con."); put("F7:Q7", "Photo"); put("R7:S8", "Actual (MΏ)");
+    put("F8:I8", "Visual check"); put("J8:M8", "Instrument check"); put("N8:Q8", "Resistance  (@500V;> 2 MΏ)");
+    const image = wb.addImage({ buffer: png.slice().buffer as ArrayBuffer, extension: "png" });
+    ([["KHOAN PIN-1", null, 2], ["BOX ĐIỆN-1", 1340, 3], ["DÂY NGUỒN-1", 1.5, 3]] as const).forEach(([name, actual, photos], index) => {
+      const top = 9 + index * 5;
+      put(`B${top}:C${top + 4}`, name); put(`D${top}:E${top + 4}`, "TVE-TNM"); put(`R${top}:S${top + 4}`, actual);
+      for (let at = 0; at < photos; at += 1) ws.addImage(image, { tl: { col: 5.1 + at * 4, row: top - 0.9 }, br: { col: 8.9 + at * 4, row: top + 3.8 } } as unknown as ExcelJS.ImageRange);
+    });
+    const parsed = await parseToolCheckWorkbook(await wb.xlsx.writeBuffer() as unknown as ArrayBuffer);
+    expect([parsed.date, parsed.checkedBy]).toEqual(["2026-12-03", "Thanh Tuan"]);
+    expect(parsed.rows.map((row) => [row.serial, row.subcon, row.items, Object.keys(row.images), row.result, row.note])).toEqual([
+      ["KHOAN PIN-1", "TVE-TNM", ["outlook", "function"], ["outlook", "function"], "OK", "hạn tem 03/01/2027"],
+      ["BOX ĐIỆN-1", "TVE-TNM", ["outlook", "earthing", "resistance"], ["outlook", "earthing", "resistance"], "OK", "Cách điện 1340 MΩ, hạn tem 03/01/2027"],
+      ["DÂY NGUỒN-1", "TVE-TNM", ["outlook", "earthing", "resistance"], ["outlook", "earthing", "resistance"], "NG", "Cách điện 1.5 MΩ, hạn tem 03/01/2027"],
+    ]);
+  });
 });

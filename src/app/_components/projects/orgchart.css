@@ -1,6 +1,10 @@
 /* Sơ đồ tổ chức nhà thầu phụ (BH-02-F02). Trang vẽ theo khung 1000 × 707: 1 đơn vị = 0.1cqw của .oc-frame.
    Màu của trang in giữ đúng mẫu Taikisha (không theo giao diện tối) vì đây là biểu mẫu gửi khách. */
 .oc-page { gap: 14px; }
+.oc-file { position: relative; cursor: pointer; }
+.oc-file input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.oc-file:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+.oc-file[aria-disabled="true"] { opacity: .6; pointer-events: none; }
 .oc-tip { margin: 0 0 10px; }
 .oc-frame { container-type: inline-size; width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .oc-sheet { --u: 0.1cqw; position: relative; width: 100%; aspect-ratio: 1000 / 707; background: #fff; color: #111; font-family: Calibri, Arial, sans-serif; overflow: hidden;

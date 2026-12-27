@@ -155,6 +155,28 @@ export async function publicImage(path: string): Promise<DeckImage | null> {
   } catch { return null; }
 }
 
+export const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+const MAX_PDF_PAGES = 30;
+/** Mỗi trang của file PDF (bản vẽ) thành một ảnh JPEG nền trắng. */
+export async function pdfPages(file: File, longest = 2200): Promise<Blob[]> {
+  const pdfjs = await loadPdfjs();
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  try {
+    const doc = await task.promise.catch((error: unknown) => { throw new Error((error as { name?: string })?.name === "PasswordException" ? `${file.name} có mật khẩu nên web không đọc được.` : `Không mở được ${file.name}.`); });
+    if (doc.numPages > MAX_PDF_PAGES) throw new Error(`${file.name} có ${doc.numPages} trang, tối đa ${MAX_PDF_PAGES} trang mỗi lần. Tách bớt trang rồi thử lại.`);
+    const out: Blob[] = [];
+    for (let number = 1; number <= doc.numPages; number += 1) {
+      const page = await doc.getPage(number), base = page.getViewport({ scale: 1 }), viewport = page.getViewport({ scale: longest / Math.max(base.width, base.height) });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+      await page.render({ canvas, viewport, background: "#ffffff", intent: "print" }).promise;
+      out.push(await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(`Không đọc được trang ${number} của ${file.name}.`))), "image/jpeg", 0.92)));
+      canvas.width = 0; canvas.height = 0;
+    }
+    return out;
+  } finally { void task.destroy(); }
+}
+
 /** Trang đầu của một PDF → ảnh PNG (dùng cho sơ đồ tổ chức). */
 export async function pdfToImage(bytes: Uint8Array, width = 2400): Promise<DeckImage> {
   const pdfjs = await loadPdfjs();

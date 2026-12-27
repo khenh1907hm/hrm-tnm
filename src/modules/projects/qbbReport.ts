@@ -22,13 +22,14 @@ export type QbbProfile = {
 export type StaffDays = { plan: Record<string, number>; actualCount: number | null; actual: Record<string, number> };
 /** joined: dòng phụ của yêu cầu ngay trên (vd Hiện hữu / Khu vực mới), dùng chung tên và thời điểm. */
 export type Requirement = { id: string; name: string; timing: string; sub: string; joined: boolean; target: number | null; actual: number | null; next: number | null; remark: string };
+export const MAX_VISIT_PHOTOS = 9;
 export type ToolGroup = "old" | "new";
 export type QbbMonth = {
   meeting: { date: string; from: string; to: string };
   staffDays: Record<string, StaffDays>;
   requirements: Requirement[];
-  /** Ảnh Ban Giám đốc đi kiểm tra công trường (một ảnh). */
-  visitPhoto: string | null;
+  /** Ảnh Ban Giám đốc đi kiểm tra công trường, xếp lưới trên một trang (tối đa MAX_VISIT_PHOTOS). */
+  visitPhotos: string[];
   /** Người lập đổi nhóm cũ / mới của thiết bị (theo toolKey); không có thì web tự chia. */
   toolGroup: Record<string, ToolGroup>;
 };
@@ -59,7 +60,7 @@ export const emptyQbbProfile = (): QbbProfile => ({
   staff: { from: "", to: "", roles: ROLES.map((name, index) => ({ id: `role${index + 1}`, name, plan: null, months: {}, actual: {} })) },
 });
 export const emptyQbbMonth = (newId: () => string): QbbMonth => ({
-  meeting: { date: "", from: "", to: "" }, staffDays: {}, visitPhoto: null, toolGroup: {},
+  meeting: { date: "", from: "", to: "" }, staffDays: {}, visitPhotos: [], toolGroup: {},
   requirements: REQUIREMENTS.map(([name, timing, sub = "", target = 100, joined = false]) => ({ id: newId(), name, timing, sub, joined, target, actual: null, next: null, remark: "" })),
 });
 export const emptyStaffDays = (): StaffDays => ({ plan: {}, actualCount: null, actual: {} });
@@ -94,7 +95,8 @@ export function parseQbbMonth(value: unknown, newId: () => string): QbbMonth {
     meeting: { date: text(meeting.date, 10), from: text(meeting.from, 5), to: text(meeting.to, 5) },
     staffDays: Object.fromEntries(Object.entries(obj(raw.staffDays)).map(([id, item]) => { const row = obj(item); return [id, { plan: counts(row.plan, isDay), actualCount: count(row.actualCount), actual: counts(row.actual, isDay) }]; })),
     requirements: Array.isArray(raw.requirements) ? list(raw.requirements).slice(0, 60).map((row, index) => ({ id: text(row.id, 60) || newId(), name: text(row.name, 300), timing: text(row.timing, 200), sub: text(row.sub, 80), joined: index > 0 && row.joined === true, target: percent(row.target), actual: percent(row.actual), next: percent(row.next), remark: text(row.remark, 300) })) : emptyQbbMonth(newId).requirements,
-    visitPhoto: path(raw.visitPhoto),
+    // Báo cáo lưu trước đây chỉ có một ảnh (visitPhoto)
+    visitPhotos: (Array.isArray(raw.visitPhotos) ? raw.visitPhotos : [raw.visitPhoto]).flatMap((item) => path(item) ?? []).slice(0, MAX_VISIT_PHOTOS),
     toolGroup: Object.fromEntries(Object.entries(obj(raw.toolGroup)).filter((entry): entry is [string, ToolGroup] => entry[1] === "old" || entry[1] === "new")),
   };
 }

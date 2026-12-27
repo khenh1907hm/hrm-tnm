@@ -8,7 +8,7 @@ import { monthLabel as label, type MonthlyState } from "./useMonthlyReport";
 export const whole = (value: string) => { const n = Math.floor(Number(value)); return Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; };
 
 /** Ảnh của một mục: xem nhỏ, thêm (tối đa MAX_PHOTOS), xóa. caption: ô ghi chú riêng dưới từng ảnh, xếp 2 cột. */
-export function Photos(props: { paths: readonly string[]; urls: Record<string, string>; canEdit: boolean; max?: number; upload: (files: File[]) => Promise<string[]>; onChange: (paths: string[]) => void; label: string; /** Ảnh lớn, 2 cột. */ large?: boolean; caption?: (path: string, index: number) => React.ReactNode }) {
+export function Photos(props: { paths: readonly string[]; urls: Record<string, string>; canEdit: boolean; max?: number; upload: (files: File[], max?: number) => Promise<string[]>; /** Nhận cả bản vẽ PDF, mỗi trang một ảnh. */ pdf?: boolean; onChange: (paths: string[]) => void; label: string; /** Ảnh lớn, 2 cột. */ large?: boolean; caption?: (path: string, index: number) => React.ReactNode }) {
   const max = props.max ?? MAX_PHOTOS;
   const [busy, setBusy] = useState(false);
   return (
@@ -23,13 +23,13 @@ export function Photos(props: { paths: readonly string[]; urls: Record<string, s
       </div>))}
       {props.canEdit && props.paths.length < max && (
         <label className="mr-photo mr-add" aria-disabled={busy}>
-          <ImagePlus size={18} aria-hidden="true" /><span>{busy ? "Đang tải…" : "Thêm ảnh"}</span>
-          <input type="file" accept="image/*" multiple={max > 1} disabled={busy} onChange={(event) => {
+          <ImagePlus size={18} aria-hidden="true" /><span>{busy ? "Đang tải…" : props.pdf ? "Thêm ảnh, PDF" : "Thêm ảnh"}</span>
+          <input type="file" accept={props.pdf ? "image/*,application/pdf,.pdf" : "image/*"} multiple={max > 1} disabled={busy} onChange={(event) => {
             const files = Array.from(event.target.files ?? []).slice(0, max - props.paths.length);
             event.target.value = "";
             if (!files.length) return;
             setBusy(true);
-            void props.upload(files).then((added) => props.onChange([...props.paths, ...added])).finally(() => setBusy(false));
+            void props.upload(files, max - props.paths.length).then((added) => props.onChange([...props.paths, ...added])).finally(() => setBusy(false));
           }} />
         </label>
       )}

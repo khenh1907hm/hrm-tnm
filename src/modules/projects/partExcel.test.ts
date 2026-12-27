@@ -145,16 +145,36 @@ describe("nhập Excel từng mục báo cáo tháng", () => {
     await expect(read("staff", await daily("Nov-26"))).rejects.toThrow("tháng 11/2026");
   });
 
-  it("ảnh BGĐ lấy ảnh lớn nhất; nhóm thiết bị; file của tháng khác ghi rõ tháng", async () => {
+  it("ảnh BGĐ lấy hết ảnh theo thứ tự; nhóm thiết bị; file của tháng khác ghi rõ tháng", async () => {
     const now = start();
     const photo = await sheet([["Ảnh"]], (ws, wb) => { ws.addImage(wb.addImage({ buffer: PNG as unknown as ExcelJS.Buffer, extension: "png" }), "A2:B5"); ws.addImage(wb.addImage({ buffer: Buffer.concat([PNG, Buffer.alloc(50)]) as unknown as ExcelJS.Buffer, extension: "png" }), "D2:F5"); });
     const file = await read("visit", photo);
-    expect(applyPart(file.data, now, id).report.qbb.visitPhoto).toBe(`new:${PNG.byteLength + 50}`);
-    expect(file.notes).toHaveLength(1);
+    expect(applyPart(file.data, now, id).report.qbb.visitPhotos).toEqual([`new:${PNG.byteLength}`, `new:${PNG.byteLength + 50}`]);
+    expect([file.summary, file.notes]).toEqual(["2 ảnh", []]);
     await expect(read("visit", await buildPartWorkbook("visit", source(now)))).rejects.toThrow("không có ảnh");
     const next = await roundTrip("toolGroups", now, { tools: [{ serial: "Máy hàn 1", group: "new" }, { serial: "Máy cắt 2", group: "old" }] });
     expect(next.report.qbb.toolGroup).toEqual({ "máy hàn 1": "new", "máy cắt 2": "old" });
     const other = await buildPartWorkbook("requirements", source({ ...now, report: { ...now.report, month: "2026-10" } }));
     expect((await read("requirements", other)).month).toBe("2026-10");
+  });
+
+  it("thiết bị pin: file nhiều sheet thì lấy sheet của tháng báo cáo, người dùng đổi được, ghi rõ nhà thầu khác và tháng lệch", async () => {
+    const head = ["NO.", "MACHINE/ TOOL", "Dùng điện", "Dùng pin", "Nhà thầu", new Date(Date.UTC(2026, 9, 1))];
+    const wb = new ExcelJS.Workbook();
+    const fill = (name: string, rows: unknown[][]) => [head, ...rows].forEach((row, at) => { (wb.getWorksheet(name) ?? wb.addWorksheet(name)).getRow(at + 1).values = row as ExcelJS.CellValue[]; });
+    fill("Equipment", [[1, "Máy A", 1, 0, "BME"], [2, "Máy B", 1, 0, "TNM"]]);
+    fill("TNM-10", [[1, "Máy cũ", 9, 9, "TNM"]]);
+    fill("TNM-11", [[1, "Máy khoan", 1, 3, "TNM"]]);
+    const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
+    const file = await read("battery", bytes);
+    expect(rowsOf(file.data, "battery").rows).toMatchObject([{ name: "Máy khoan", electric: 1, battery: 3 }]);
+    expect(file.notes.join(" ")).toContain("Lấy sheet TNM-11");
+    expect(file.notes.join(" ")).toContain("Bảng ghi tháng 10/2026");
+    const asked: [readonly string[], number][] = [];
+    const other = await readPartFile("battery", buf(bytes), M, token, async (sheets, best) => { asked.push([sheets, best]); return 0; });
+    expect(asked).toEqual([[["Equipment (2 thiết bị)", "TNM-10 (1 thiết bị)", "TNM-11 (1 thiết bị)"], 2]]);
+    expect(rowsOf(other.data, "battery").rows).toHaveLength(2);
+    expect(other.notes.join(" ")).toContain("nhà thầu BME");
+    await expect(readPartFile("battery", buf(bytes), M, token, async () => null)).rejects.toThrow("chưa chọn sheet");
   });
 });

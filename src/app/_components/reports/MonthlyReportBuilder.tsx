@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Copy, FileSpreadsheet, Plus, Presentation, Save, ShieldCheck, Trash2, Undo2, UserPlus, Wand2 } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Copy, FileSpreadsheet, FileUp, Plus, Presentation, Save, ShieldCheck, Trash2, Undo2, UserPlus, Wand2 } from "lucide-react";
 import { addMonths } from "../../../lib/dates";
 import { monthDays, type ManpowerChart } from "../../../modules/projects/manpowerChart";
 import {
@@ -12,6 +12,7 @@ import type { DeckBlock, QbbBlock, ReportTemplate } from "../../../modules/proje
 import { SkeletonTable } from "../Skeleton";
 import { Panel, Photos, StartPanel, whole } from "./monthlyShared";
 import { PartExcel, TrainingExcel } from "./PartExcel";
+import { pdfPages } from "./monthlyReportApi";
 import { isQbbPart, QbbPart } from "./QbbParts";
 import { monthLabel as label, uid, type MonthlyState, type Part } from "./useMonthlyReport";
 import "./manpower.css";
@@ -81,7 +82,7 @@ const QBB_STEPS: readonly Step[] = [
   { key: "staff", label: "Nhân sự", sub: "Theo tháng, theo ngày · 3" },
   { key: "plan", label: "Tiến độ tháng sau", sub: "Kèm bản vẽ · 4" },
   { key: "requirements", label: "Đáp ứng yêu cầu", sub: "Bảng % · 5" },
-  { key: "visit", label: "BGĐ đi check", sub: "Một ảnh · 6" },
+  { key: "visit", label: "BGĐ đi check", sub: "Nhiều ảnh · 6" },
   { key: "tools", label: "Đo thiết bị điện", sub: "Thiết bị mới, cũ · 7" },
   { key: "battery", label: "Thiết bị pin", sub: "Bảng máy thi công · 8" },
   { key: "training", label: "Huấn luyện", sub: "Kèm ảnh · 8" },
@@ -225,8 +226,28 @@ export function MonthlyPart(props: { m: MonthlyState; part: InputPart; employees
 function PlanPanel(props: { m: MonthlyState; title: string; month: number; items: PlanItem[]; /** Kế hoạch đã nhập cho tháng báo cáo: chép sang được khi tháng sau còn trống. */ earlier: PlanItem[]; earlierMonth: number; chart: ManpowerChart | null; onChange: (items: PlanItem[]) => void }) {
   const { m, items, chart, onChange } = props;
   const { canEdit, urls, upload } = m;
+  const [reading, setReading] = useState(false);
+  /** Bộ bản vẽ PDF, mỗi trang một khu vực: điền lần lượt vào khu vực chưa có bản vẽ, dư trang thì thêm khu vực mới. */
+  const takePdf = async (file: File) => {
+    setReading(true);
+    try {
+      const pages = await pdfPages(file), waiting = items.filter((item) => !item.photos.length);
+      const names = pages.map((_, index) => `Trang ${index + 1} → ${waiting[index] ? waiting[index].area.trim() || `công việc ${items.indexOf(waiting[index]) + 1}` : "khu vực mới"}`);
+      if (!await confirmDialog(`${file.name} có ${pages.length} trang. Mỗi trang thành bản vẽ của một khu vực:\n• ${names.join("\n• ")}\n\nThêm vào kế hoạch?`)) return;
+      const paths = await upload(pages.map((page, index) => new File([page], `ban-ve-${index + 1}.jpg`, { type: "image/jpeg" })));
+      if (paths.length !== pages.length) { m.setNotice("Có trang chưa tải lên được nên web chưa thêm bản vẽ nào. Thử lại.", "error"); return; }
+      const own = new Map(waiting.flatMap((item, index) => (paths[index] ? [[item.id, paths[index]] as const] : [])));
+      onChange([...items.map((item) => (own.has(item.id) ? { ...item, photos: [own.get(item.id)!] } : item)), ...paths.slice(waiting.length).map((path) => ({ id: uid(), area: "", workers: 0, text: "", photos: [path] }))]);
+      m.setNotice(`Đã thêm ${paths.length} bản vẽ. Kiểm tra đúng khu vực rồi bấm Lưu.`, "success");
+    } catch (error) { m.setNotice(error instanceof Error && error.message ? error.message : "Không đọc được file PDF.", "error"); } finally { setReading(false); }
+  };
   return (
-    <Panel title={props.title} hint="Mỗi công việc kèm bản vẽ khu vực; mỗi bản vẽ một trang trong file." actions={<PartExcel m={m} part="plan" />}>
+    <Panel title={props.title} hint="Mỗi công việc kèm bản vẽ khu vực; mỗi bản vẽ một trang trong file. Bộ bản vẽ PDF thì mỗi trang thành bản vẽ của một khu vực." actions={<div className="mr-excel">
+      {canEdit && <label className="button mp-file" aria-disabled={reading || Boolean(m.busy)}><FileUp size={15} aria-hidden="true" /> {reading ? "Đang đọc…" : "Nhập bản vẽ PDF"}
+        <input type="file" accept="application/pdf,.pdf" aria-label="Nhập bản vẽ PDF" disabled={reading || Boolean(m.busy)} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void takePdf(file); }} />
+      </label>}
+      <PartExcel m={m} part="plan" />
+    </div>}>
       {canEdit && chart?.areas.length ? <div className="button-row"><button type="button" className="button" onClick={async () => { if (!items.length || await confirmDialog(`Thay kế hoạch tháng ${props.month} bằng Manpower Chart? Ảnh bản vẽ đã thêm sẽ bỏ.`)) onChange(planFromManpower(chart, uid)); }}><Wand2 size={15} aria-hidden="true" /> Lấy từ Manpower Chart tháng {props.month}</button></div> : null}
       {items.map((item, index) => {
         const set = (patch: Partial<PlanItem>) => onChange(items.map((row) => (row.id === item.id ? { ...row, ...patch } : row)));
@@ -238,7 +259,7 @@ function PlanPanel(props: { m: MonthlyState; title: string; month: number; items
             {canEdit && <span className="mp-actions"><button type="button" aria-label={`Xóa ${item.area}`} onClick={() => onChange(items.filter((row) => row.id !== item.id))}><Trash2 size={14} aria-hidden="true" /></button></span>}
           </div>
           <label className="field"><span>Việc sẽ làm (mỗi dòng một việc)</span><textarea rows={3} value={item.text} readOnly={!canEdit} onChange={(event) => set({ text: event.target.value })} /></label>
-          <Photos label={`Bản vẽ ${item.area}`} paths={item.photos} urls={urls} canEdit={canEdit} upload={upload} onChange={(photos) => set({ photos })} />
+          <Photos pdf label={`Bản vẽ ${item.area}`} paths={item.photos} urls={urls} canEdit={canEdit} upload={upload} onChange={(photos) => set({ photos })} />
         </div>;
       })}
       {!items.length && <p className="muted">Chưa có kế hoạch tháng {props.month}.</p>}
@@ -334,11 +355,11 @@ export function MonthlySummary(props: { m: MonthlyState; viewerName: string; go:
   const qbbRows = (): Row<QbbBlock>[] => [
     { block: "cover", section: "Bìa", part: "profile", ok: photos.length < 3, detail: photos.length ? "Main Image, Product, ngày giờ họp" : "Đủ ảnh và ngày giờ họp", lack: photos },
     { block: "info", section: "1. Thông tin dự án", part: "profile", ok: done.profile, detail: done.profile ? `${profile.scope.length} mục phạm vi` : "Chưa khai phạm vi công việc" },
-    { block: "orgChart", section: "2. Sơ đồ tổ chức", part: null, ok: Boolean(ready.orgChart), detail: ready.orgChart ? "Lấy từ dự án (kèm chữ ký, mộc)" : "Chưa lưu: mục Sơ đồ & thành viên của dự án" },
+    { block: "orgChart", section: "2. Sơ đồ tổ chức", part: null, ok: Boolean(ready.orgChart), detail: ready.orgChart ? "Lấy từ dự án (kèm chữ ký, mộc)" : "Chưa lưu: mục Sơ đồ & thành viên của dự án (nhập được bằng Excel)" },
     { block: "staffMonths", section: `3. Nhân sự công trình và tháng ${m.nNo}`, part: "staff", ok: done.staff, detail: people ? `${people} vị trí có số người` : "Chưa nhập số người", lack: m.missing.staff },
     { block: "plan", section: `4. Tiến độ trong tháng ${m.nNo}`, part: "plan", ok: Boolean(report && !blank(report.planNext)), detail: report && !blank(report.planNext) ? `${report.planNext.length} khu vực` : "Chưa có", lack: planMissing(report?.planNext ?? []) },
     { block: "requirements", section: "5. Đáp ứng yêu cầu", part: "requirements", ok: done.requirements, detail: answered ? `${answered}/${report!.qbb.requirements.length} dòng có % thực tế` : "Chưa nhập %", lack: m.missing.requirements },
-    { block: "visit", section: `6. BGĐ đi check site tháng ${mNo}`, part: "visit", ok: done.visit, detail: done.visit ? "Có ảnh" : "Chưa có ảnh" },
+    { block: "visit", section: `6. BGĐ đi check site tháng ${mNo}`, part: "visit", ok: done.visit, detail: done.visit ? `${report!.qbb.visitPhotos.length} ảnh` : "Chưa có ảnh" },
     { block: "newTools", section: `7. Thiết bị điện mới tháng ${mNo}`, part: "tools", ok: done.tools, detail: m.toolSplit.new.length ? `${m.toolSplit.new.length} thiết bị` : "Không có thiết bị mới" },
     { block: "oldTools", section: `7. Đo thiết bị điện cũ tháng ${mNo}`, part: "tools", ok: m.toolSplit.old.length > 0, detail: m.toolSplit.old.length ? `${m.toolSplit.old.length} thiết bị` : "Chưa có thiết bị cũ nào được đo", lack: m.missing.tools },
     { block: "machines", section: "8. Bảng thiết bị pin", part: "battery", ok: done.battery, detail: machines === null ? "Chưa nhập" : `${percentText(machines)} · ${machines >= target ? "Đạt" : "Chưa đạt"}` },

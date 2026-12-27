@@ -52,6 +52,28 @@ export async function promptDialog(message: string, initial = ""): Promise<strin
   const result = await open(message, { input: initial, cancel: true, danger: false, ok: "Đồng ý" });
   return result.ok ? result.value : null;
 }
+/** Chọn một trong các mục; trả về vị trí, null khi hủy. */
+export function chooseDialog(message: string, options: readonly string[], best = 0): Promise<number | null> {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog"), form = document.createElement("form"), text = document.createElement("p"), select = document.createElement("select"), row = document.createElement("div");
+    dialog.className = "app-dialog"; form.method = "dialog"; row.className = "app-dialog-actions";
+    text.textContent = message;
+    select.setAttribute("aria-label", message);
+    options.forEach((label, index) => select.add(new Option(label, String(index), index === best, index === best)));
+    for (const [label, value, look] of [["Hủy", "cancel", "button"], ["Chọn", "ok", "button primary"]] as const) {
+      const button = document.createElement("button");
+      button.type = "submit"; button.value = value; button.className = look; button.textContent = label;
+      row.append(button);
+    }
+    form.append(text, select, row);
+    dialog.append(form);
+    dialog.addEventListener("keydown", (event) => event.stopPropagation());
+    dialog.addEventListener("close", () => { const ok = dialog.returnValue === "ok", value = Number(select.value); dialog.remove(); resolve(ok ? value : null); });
+    document.body.append(dialog);
+    dialog.showModal();
+    select.focus();
+  });
+}
 export async function alertDialog(message: string): Promise<void> {
   await open(message, { cancel: false, danger: false, ok: "Đóng" });
 }

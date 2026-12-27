@@ -5,7 +5,7 @@
  */
 import { addMonths } from "../../lib/dates";
 import { countOn, monthDays, type ManpowerChart } from "./manpowerChart";
-import { emptyQbbMonth, emptyQbbProfile, parseQbbMonth, parseQbbProfile, toolKey, type QbbMonth, type QbbProfile, type ToolGroup } from "./qbbReport";
+import { machineRatio, planInMonth, emptyQbbMonth, emptyQbbProfile, parseQbbMonth, parseQbbProfile, toolKey, type QbbMonth, type QbbProfile, type ToolGroup } from "./qbbReport";
 import type { ToolCheck, ToolCheckRow } from "./toolCheck";
 
 /** Phần khai một lần của dự án. */
@@ -216,7 +216,7 @@ export function partsDone(report: MonthlyReport | null, profile: MonthlyProfile 
     plan: Boolean(report && (report.planNext.some((item) => item.text.trim() || item.area.trim()) || report.iwp.photos.length || report.iwp.note.trim())),
     staff: Boolean(profile && profileSaved && profile.qbb.staff.roles.some((role) => role.plan !== null || Object.keys(role.months).length)),
     requirements: Boolean(report?.qbb.requirements.some((row) => row.actual !== null || row.next !== null)),
-    visit: Boolean(report?.qbb.visitPhoto),
+    visit: Boolean(report?.qbb.visitPhotos.length),
   };
 }
 
@@ -232,6 +232,8 @@ export const planMissing = (items: readonly PlanItem[]) => [
   ...lacking(items, "công việc", "số người", (item) => !item.workers), ...lacking(items, "công việc", "ảnh", (item) => !item.photos.length),
 ];
 export const iwpMissing = (iwp: MonthlyReport["iwp"]) => (iwp.needed && !iwp.photos.length ? ["IWP chưa có ảnh"] : []);
+/** Mẫu QBB: vị trí có kế hoạch tháng báo cáo nhưng chưa nhập số người thực tế. */
+const rolesWithoutActual = (report: MonthlyReport, profile: MonthlyProfile | null) => (profile?.qbb.staff.roles ?? []).filter((role) => role.name.trim() && planInMonth(role, report.month) && role.actual[report.month] === undefined);
 /** Trường còn trống của từng phần đã nhập: tab hiện vàng và ghi rõ thiếu gì (chỉ nhắc, vẫn lưu và xuất được). */
 export function partsMissing(report: MonthlyReport | null, profile: MonthlyProfile | null): Record<InputPart, string[]> {
   const trainings = report?.trainings ?? [], progress = report?.progress ?? [];
@@ -255,7 +257,10 @@ export function partsMissing(report: MonthlyReport | null, profile: MonthlyProfi
     plan: report ? [
       ...(report.planNext.length ? planMissing(report.planNext) : [`chưa có kế hoạch tháng ${monthNo(nextMonth(report.month))}`]), ...iwpMissing(report.iwp),
     ] : [],
-    staff: lacking(profile?.qbb.staff.roles ?? [], "vị trí", "số người", (role) => role.plan === null && !Object.keys(role.months).length),
+    staff: [
+      ...lacking(profile?.qbb.staff.roles ?? [], "vị trí", "số người", (role) => role.plan === null && !Object.keys(role.months).length),
+      ...(report ? lacking(rolesWithoutActual(report, profile), "vị trí", `số thực tế tháng ${monthNo(report.month)}`, () => true) : []),
+    ],
     requirements: report ? [
       ...lacking(report.qbb.requirements, "yêu cầu", `% thực tế tháng ${monthNo(report.month)}`, (row) => row.actual === null),
       ...lacking(report.qbb.requirements, "yêu cầu", `% kế hoạch tháng ${monthNo(nextMonth(report.month))}`, (row) => row.next === null),
@@ -346,12 +351,44 @@ export function splitTools(checks: readonly ToolCheck[], month: string, own: Rec
   return out;
 }
 
-/** Những phần còn thiếu trước khi xuất PowerPoint (chỉ nhắc, vẫn xuất được). */
-export function qbbWarnings(report: MonthlyReport, profile: MonthlyProfile): string[] {
+/** Thiết bị web tính là mới chỉ vì tên chưa từng có, người lập chưa xác nhận (đổi tên thiết bị cũ cũng rơi vào đây). */
+export const unconfirmedNew = (checks: readonly ToolCheck[], month: string, own: Record<string, ToolGroup>): string[] => newToolsIn(checks, month).filter((serial) => !own[toolKey(serial)]);
+/** Tên các thiết bị đã đo ở những tháng trước, mỗi tên một lần, tháng gần nhất trước. */
+export const olderTools = (checks: readonly ToolCheck[], month: string): string[] => [...new Map([...checks].filter((check) => check.date.slice(0, 7) < month).sort((a, b) => b.date.localeCompare(a.date)).flatMap((check) => check.rows.filter((row) => row.serial.trim()).map((row) => [toolKey(row.serial), row.serial.trim()] as const)).reverse()).values()].reverse();
+/** Thiết bị cũ có tên gần giống ("KHOAN PIN-1" và "Máy khoan pin 01"), để nhắc người lập; null: không có. */
+export function similarTool(serial: string, older: readonly string[]): string | null {
+  const words = (value: string) => new Set(value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().split(/[^a-z0-9]+/).map((word) => word.replace(/^0+(?=\d)/, "")).filter((word) => word && word !== "may"));
+  // "pin", "điện", số thứ tự không nói lên loại máy: đèn pin 1 không giống khoan pin 1
+  const kind = (all: Set<string>) => new Set([...all].filter((word) => /[a-z]/.test(word) && !["pin", "dien", "cam", "tay", "dung"].includes(word)));
+  const share = (a: Set<string>, b: Set<string>) => [...a].filter((word) => b.has(word)).length / Math.max(1, new Set([...a, ...b]).size);
+  const own = words(serial);
+  let best: string | null = null, top = 0;
+  for (const name of older) {
+    const other = words(name), score = share(own, other);
+    if (share(kind(own), kind(other)) >= 0.6 && score > top) { best = name; top = score; }
+  }
+  return best;
+}
+
+/** Những phần còn thiếu trước khi xuất PowerPoint (chỉ nhắc, vẫn xuất được). more: dữ liệu nằm ngoài báo cáo tháng. */
+export function qbbWarnings(report: MonthlyReport, profile: MonthlyProfile, more?: { orgChart: boolean; tools: number; unconfirmed: number }): string[] {
+  const m = monthNo(report.month), n = monthNo(nextMonth(report.month)), { roles } = profile.qbb.staff;
+  const planned = roles.some((role) => role.plan !== null || Object.keys(role.months).length), noActual = rolesWithoutActual(report, profile);
+  const rows = report.qbb.requirements, empty = (key: "actual" | "next") => rows.filter((row) => row[key] === null).length;
   return [
     ...(profile.qbb.mainImage ? [] : ["Bìa: chưa có Main Image"]), ...(profile.qbb.productImage ? [] : ["Bìa: chưa có ảnh Product"]),
     ...(report.qbb.meeting.date ? [] : ["Bìa: chưa có ngày họp"]),
     ...(report.planNext.some((item) => !item.photos.length) ? ["Có khu vực ở phần Tiến độ chưa có ảnh bản vẽ"] : []),
+    ...(more && !more.orgChart ? ["2. Sơ đồ tổ chức: chưa lưu ở mục Sơ đồ & thành viên"] : []),
+    ...(!planned ? ["3. Nhân sự: chưa nhập số người"] : noActual.length ? [`3. Nhân sự: chưa có số thực tế tháng ${m} của ${noActual.map((role) => role.name.trim()).join(", ")}`] : []),
+    ...(blank(report.planNext) ? [`4. Tiến độ: chưa có kế hoạch tháng ${n}`] : []),
+    ...(empty("actual") ? [`5. Đáp ứng yêu cầu: ${empty("actual")}/${rows.length} dòng chưa có % thực tế tháng ${m}`] : []),
+    ...(empty("next") ? [`5. Đáp ứng yêu cầu: ${empty("next")}/${rows.length} dòng chưa có % kế hoạch tháng ${n}`] : []),
+    ...(report.qbb.visitPhotos.length ? [] : ["6. BGĐ đi check: chưa có ảnh"]),
+    ...(more && !more.tools ? [`7. Chưa có phiếu đo thiết bị điện tháng ${m}`] : []),
+    ...(more?.unconfirmed ? [`7. ${more.unconfirmed} thiết bị đang tính là mới nhưng chưa được xác nhận`] : []),
+    ...(machineRatio(report.battery) === null ? ["8. Thiết bị pin: chưa nhập số máy"] : []),
+    ...(report.trainings.length ? [] : [`8. Huấn luyện: chưa có buổi nào trong tháng ${m}`]),
   ];
 }
 export function reportWarnings(report: MonthlyReport, profile: MonthlyProfile): string[] {

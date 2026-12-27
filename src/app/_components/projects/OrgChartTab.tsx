@@ -1,7 +1,7 @@
 "use client";
 import { SkeletonDetail, SkeletonLines } from "../Skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronRight, Download, FileText, Eye, EyeOff, ImagePlus, Printer, RefreshCw, RotateCcw, Save, Trash2, Users, X } from "lucide-react";
+import { ChevronRight, Download, FileSpreadsheet, FileText, FileUp, Eye, EyeOff, ImagePlus, Printer, RefreshCw, RotateCcw, Save, Trash2, Users, X } from "lucide-react";
 import {
   applyEmployeeFacts, companyAddressLines, matchByName, DEFAULT_ORG_HEADER, blankPerson, defaultOrgChart, ghostSlots, isGhost, keyRoleHolders, layoutOrgChart, linkKeyRoles, mergeMembers,
   orgChartIssue, ORG_CANVAS, ORG_MAX_GROUPS, renumberGroups, signDateText, suggestEmail, toCompanyTemplate, type OrgBox, type OrgChart, type OrgChartHeader, type OrgPerson, type OrgSection,
@@ -19,6 +19,7 @@ import { errorMessage, viewerFor, type EmployeeSource } from "./projectShared";
 import "./orgchart.css";
 import { ProjectDossierExport, type DossierRequest } from "./ProjectDossierExport";
 import { confirmDialog } from "../dialogs";
+import { downloadBytes } from "../purchases/FormExport";
 
 type Notify = TabProps["setNotice"];
 const newId = () => crypto.randomUUID();
@@ -355,6 +356,28 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
     void enrich(next, false);
     setNotice("Đã cập nhật số công nhân và thông tin từ hồ sơ.", "success");
   };
+  const importExcel = async (file: File) => {
+    setBusy(true);
+    try {
+      const { applyOrgChartFile, readOrgChartFile } = await import("../../../modules/projects/orgChartExcel");
+      const found = await readOrgChartFile(await file.arrayBuffer());
+      if (!await confirmDialog(`${file.name} có ${found.people.length} ô. ${found.notes.length ? `Lưu ý: ${found.notes.join(" ")} ` : ""}Thay các ô đang có trên sơ đồ bằng danh sách trong file?`)) return;
+      const photos = await Promise.all(found.people.map(({ image }) => image ? toPortrait(new Blob([image.buffer], { type: `image/${image.extension === "jpg" ? "jpeg" : image.extension}` })) : null));
+      const next = applyOrgChartFile(chart, found, photos, newId);
+      setChart(next); setEditing(null);
+      void enrich(next, false);
+      setNotice("Đã lấy sơ đồ từ file. Xem lại rồi bấm Lưu sơ đồ.", "success");
+    } catch (error) { setNotice(`${file.name}: ${errorMessage(error)}`, "error"); }
+    finally { setBusy(false); }
+  };
+  const exportExcel = async () => {
+    setBusy(true);
+    try {
+      const { buildOrgChartWorkbook } = await import("../../../modules/projects/orgChartExcel");
+      downloadBytes(await buildOrgChartWorkbook(chart), `${orgChartFileName(project?.code ?? null, chart.header.signDate)}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    } catch (error) { setNotice(errorMessage(error), "error"); }
+    finally { setBusy(false); }
+  };
   const current = chart.people.find((person) => person.id === editing) ?? null;
   const showGhosts = canEdit && ghosts && !printing;
 
@@ -374,6 +397,10 @@ export function OrgChartEditor(props: OrgChartEditorProps) {
             {canEdit && project && <button type="button" className="button" onClick={sync} title="Cập nhật số công nhân, lấy số điện thoại và ảnh từ hồ sơ cho các ô đang có (không thêm ô)"><RefreshCw className="ico" size={16} aria-hidden="true" /> Cập nhật từ dữ liệu</button>}
             {canEdit && dirty && saved && <button type="button" className="button" onClick={() => setChart(structuredClone(saved))}><RotateCcw className="ico" size={16} aria-hidden="true" /> Bỏ thay đổi</button>}
             {props.canSetTemplate && <button type="button" className="button" disabled={busy} onClick={() => void saveTemplate()} title="Tiêu đề và khối Văn phòng dùng cho sơ đồ mới của mọi dự án"><Save className="ico" size={16} aria-hidden="true" /> Lưu làm mẫu chung</button>}
+            <button type="button" className="button" disabled={busy} onClick={() => void exportExcel()} title="File Excel kèm người đang có trên sơ đồ. Sửa xong thì nhập lại."><FileSpreadsheet className="ico" size={16} aria-hidden="true" /> Tải file Excel</button>
+            {canEdit && <label className="button oc-file" aria-disabled={busy}><FileUp className="ico" size={16} aria-hidden="true" /> Nhập Excel
+              <input type="file" accept=".xlsx,.xlsm" aria-label="Nhập Excel: Sơ đồ tổ chức" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importExcel(file); }} />
+            </label>}
             <button type="button" className="button" disabled={downloading} onClick={() => {
               setDownloading(true);
               void downloadPdf(chart, orgChartFileName(project?.code ?? null, chart.header.signDate), stampImage).then(() => setNotice("Đã tải tệp PDF sơ đồ tổ chức (A3 ngang).", "success"), (error: unknown) => setNotice(errorMessage(error), "error")).finally(() => setDownloading(false));

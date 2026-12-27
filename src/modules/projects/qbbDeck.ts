@@ -270,9 +270,16 @@ export async function buildQbbDeck(input: QbbInput): Promise<Uint8Array> {
     visit: () => {
       const s = titled(TITLE.visit);
       put(s, "BGĐ nhà thầu đi check site:", { x: 0.1, y: 0.5, w: 9, h: 0.32 }, { fontFace: SERIF, fontSize: 14, bold: true, underline: { style: "sng" } });
-      const image = own.visitPhoto ? input.images.get(own.visitPhoto) : undefined;
-      if (image) picture(s, image, { x: 1, y: 0.95, w: W - 2, h: 6.35 });
-      else missing(s, `Chưa có ảnh Ban Giám đốc kiểm tra công trường tháng ${inM}.`);
+      const photos = own.visitPhotos.flatMap((path) => input.images.get(path) ?? []);
+      const cols = photos.length <= 3 ? photos.length : photos.length === 4 ? 2 : photos.length <= 6 || photos.length === 9 ? 3 : 4, rows = Math.ceil(photos.length / cols);
+      const area: Box = photos.length === 1 ? { x: 1, y: 0.95, w: W - 2, h: 6.35 } : { x: 0.4, y: 0.95, w: W - 0.8, h: 6.35 }, GAP = 0.12;
+      const w = (area.w - GAP * (cols - 1)) / cols, h = (area.h - GAP * (rows - 1)) / rows;
+      photos.forEach((image, index) => {
+        const row = Math.floor(index / cols), inRow = Math.min(cols, photos.length - row * cols);
+        // Hàng cuối thiếu ảnh thì đặt giữa trang
+        picture(s, image, { x: area.x + ((cols - inRow) * (w + GAP)) / 2 + (index % cols) * (w + GAP), y: area.y + row * (h + GAP), w, h });
+      });
+      if (!photos.length) missing(s, `Chưa có ảnh Ban Giám đốc kiểm tra công trường tháng ${inM}.`);
     },
 
     newTools: () => {

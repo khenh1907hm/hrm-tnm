@@ -3,9 +3,9 @@
 import { useMemo, useState } from "react";
 import { Copy, Plus, Trash2, Wand2 } from "lucide-react";
 import { monthDays } from "../../../modules/projects/manpowerChart";
-import { percentText, QBB_MACHINES, type BatteryRow, type InputPart } from "../../../modules/projects/monthlyReport";
+import { olderTools, percentText, QBB_MACHINES, similarTool, type BatteryRow, type InputPart } from "../../../modules/projects/monthlyReport";
 import {
-  actualOnDay, blankDays, emptyStaffDays, machinePercent, machineRatio, planInMonth, planOnDay, qbbInfo, shortMonth, staffMonths, sumOf, toolKey,
+  MAX_VISIT_PHOTOS, actualOnDay, blankDays, emptyStaffDays, machinePercent, machineRatio, planInMonth, planOnDay, qbbInfo, shortMonth, staffMonths, sumOf, toolKey,
   type QbbMonth, type QbbProfile, type Requirement, type StaffDays, type StaffRole, type ToolGroup,
 } from "../../../modules/projects/qbbReport";
 import { Panel, Photos, StartPanel, whole } from "./monthlyShared";
@@ -39,8 +39,8 @@ export function QbbPart(props: { m: MonthlyState; part: QbbInput }) {
   if (part === "battery") return <MachinePart m={m} />;
   const { report } = m;
   return (
-    <Panel title={`6. BGĐ nhà thầu đi check site tháng ${m.mNo}`} hint="Mẫu này chỉ dùng một ảnh, hiện lớn hết trang." actions={<PartExcel m={m} part="visit" />}>
-      <Photos label="BGĐ đi check site" large max={1} paths={report.qbb.visitPhoto ? [report.qbb.visitPhoto] : []} urls={m.urls} canEdit={m.canEdit} upload={m.upload} onChange={(list) => m.edit({ qbb: { ...report.qbb, visitPhoto: list[0] ?? null } })} />
+    <Panel title={`6. BGĐ nhà thầu đi check site tháng ${m.mNo}`} hint={`Tối đa ${MAX_VISIT_PHOTOS} ảnh, tự xếp thành lưới trên một trang; một ảnh thì hiện lớn hết trang. Nhập Excel thì lấy hết ảnh trong file.`} actions={<PartExcel m={m} part="visit" />}>
+      <Photos label="BGĐ đi check site" large max={MAX_VISIT_PHOTOS} paths={report.qbb.visitPhotos} urls={m.urls} canEdit={m.canEdit} upload={m.upload} onChange={(visitPhotos) => m.edit({ qbb: { ...report.qbb, visitPhotos } })} />
     </Panel>
   );
 }
@@ -250,16 +250,22 @@ function MachinePart({ m }: { m: MonthlyState }) {
 /** Dưới tab Đo thiết bị điện: chia thiết bị đã đo trong tháng thành mới và cũ, mỗi nhóm một phần trong file. */
 export function ToolGroups({ m }: { m: MonthlyState }) {
   const { report, canEdit, toolSplit } = m;
+  const checks = m.ready?.toolChecks;
+  const older = useMemo(() => olderTools(checks ?? [], m.month), [checks, m.month]);
   if (!m.ready) return null;
   const list = (["new", "old"] as const).flatMap((group) => toolSplit[group].map((item) => ({ ...item, group })));
   if (list.length && !report) return <StartPanel m={m} />;
   // Một mã đo nhiều lần trong tháng chỉ hiện một dòng, đổi nhóm thì mọi lần đo theo
   const shown = [...new Map(list.map((item) => [toolKey(item.row.serial), item])).values()].filter((item) => item.row.serial.trim());
+  const waiting = new Set(m.unconfirmed.map(toolKey));
+  const accept = () => { if (report) m.edit({ qbb: { ...report.qbb, toolGroup: { ...report.qbb.toolGroup, ...Object.fromEntries(shown.map((item) => [toolKey(item.row.serial), item.group])) } } }); };
   const move = (group: ToolGroup | null) => { if (report) m.edit({ qbb: { ...report.qbb, toolGroup: group ? Object.fromEntries(shown.map((item) => [toolKey(item.row.serial), group])) : {} } }); };
   return (
-    <Panel title={`7. Thiết bị mới và cũ tháng ${m.mNo}`} hint="Thiết bị lần đầu có trong Báo cáo thiết bị được tính là mới, còn lại là cũ. Sai thì đổi ở đây rồi bấm Lưu." actions={shown.length > 0 && <PartExcel m={m} part="toolGroups" />}>
+    <Panel title={`7. Thiết bị mới và cũ tháng ${m.mNo}`} hint="Tên chưa từng có ở các tháng trước thì web tạm tính là mới, nên thiết bị cũ đổi tên cũng bị tính là mới. Kiểm tra, đổi chỗ sai, bấm Xác nhận rồi bấm Lưu." actions={shown.length > 0 && <PartExcel m={m} part="toolGroups" />}>
       {!shown.length ? <p className="muted">Chưa có thiết bị nào được đo trong tháng {m.mNo}.</p> : <>
+        {waiting.size > 0 && <p className="warn-text">{waiting.size} thiết bị có tên chưa từng thấy ở tháng trước: là thiết bị mới thật hay thiết bị cũ đổi tên?{older.length ? "" : " Web chưa có phiếu đo của tháng nào trước đó để so."}</p>}
         {canEdit && <div className="button-row">
+          {waiting.size > 0 && <button type="button" className="button primary" onClick={accept}>Xác nhận như bảng dưới</button>}
           <button type="button" className="button" onClick={() => move("new")}>Tất cả là mới</button>
           <button type="button" className="button" onClick={() => move("old")}>Tất cả là cũ</button>
           <button type="button" className="button" disabled={!Object.keys(report?.qbb.toolGroup ?? {}).length} onClick={() => move(null)}>Chia tự động</button>
@@ -268,7 +274,7 @@ export function ToolGroups({ m }: { m: MonthlyState }) {
         <div className="mp-scroll"><table className="mr-table qbb-groups">
           <thead><tr><th>STT</th><th>Mã thiết bị</th><th>Ngày đo</th><th>Nhóm</th></tr></thead>
           <tbody>{shown.map(({ check, row, group }, index) => (
-            <tr key={toolKey(row.serial)}><td>{index + 1}</td><td>{row.serial}{row.typeName ? <small className="muted"> · {row.typeName}</small> : null}</td><td>{check.date.split("-").reverse().join("/")}</td>
+            <tr key={toolKey(row.serial)}><td>{index + 1}</td><td>{row.serial}{row.typeName ? <small className="muted"> · {row.typeName}</small> : null}{waiting.has(toolKey(row.serial)) && <> <span className="pill warn">Cần xác nhận</span>{similarTool(row.serial, older) && <small className="muted"> giống {similarTool(row.serial, older)} đã đo trước đây</small>}</>}</td><td>{check.date.split("-").reverse().join("/")}</td>
               <td><select aria-label={`Nhóm của ${row.serial}`} value={group} disabled={!canEdit} onChange={(event) => { if (report) m.edit({ qbb: { ...report.qbb, toolGroup: { ...report.qbb.toolGroup, [toolKey(row.serial)]: event.target.value as ToolGroup } } }); }}><option value="new">Mới</option><option value="old">Cũ</option></select></td></tr>
           ))}</tbody>
         </table></div>

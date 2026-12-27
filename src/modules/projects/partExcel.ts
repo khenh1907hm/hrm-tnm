@@ -4,7 +4,7 @@ import { imagesOf, isoOf, open, plain, readBattery, readSetFile, type PhotoToken
 import { loadCells } from "./manpowerImport";
 import { monthDays } from "./manpowerChart";
 import { MAX_IWP_PHOTOS, MAX_PHOTOS, clockText, nextMonth, type BatteryRow, type EquipmentRow, type MonthlyProfile, type MonthlyReport, type PlanItem, type ProgressItem } from "./monthlyReport";
-import { machinePercent, machineRatio, planInMonth, shortMonth, toolKey, type QbbMonth, type QbbProfile, type Requirement, type StaffRole, type ToolGroup } from "./qbbReport";
+import { MAX_VISIT_PHOTOS, machinePercent, machineRatio, planInMonth, shortMonth, toolKey, type QbbMonth, type QbbProfile, type Requirement, type StaffRole, type ToolGroup } from "./qbbReport";
 
 /**
  * Nhập, tải Excel riêng từng tab của Báo cáo họp tháng. Bảng được tìm theo TÊN CỘT (không theo vị trí ô), nên đọc được file mẫu web tạo,
@@ -50,18 +50,20 @@ type Column<K extends string> = { key: K; test: RegExp; need?: boolean };
 type Table<K extends string> = { ws: ExcelJS.Worksheet; head: number; first: number; cols: Partial<Record<K, number>> };
 /** Tìm bảng có đủ các cột cần. Tiêu đề hai dòng (dòng trên gộp ô) vẫn đọc được. */
 function findTable<K extends string>(wb: ExcelJS.Workbook, columns: readonly Column<K>[]): Table<K> | null {
-  for (const ws of wb.worksheets) {
-    if (ws.state !== "visible") continue;
-    for (let head = 1; head <= Math.min(ws.rowCount, 40); head += 1) {
-      const cols: Partial<Record<K, number>> = {}, used = new Set<string>();
-      const scan = (row: number) => { for (const { key, test } of columns) if (!cols[key]) for (let col = 1; col <= Math.min(ws.columnCount, 60); col += 1) if (!used.has(`${row}|${col}`) && test.test(oneLine(textAt(ws, row, col)))) { cols[key] = col; used.add(`${row}|${col}`); break; } };
-      scan(head);
-      const main = columns.find((item) => item.need)!;
-      if (!cols[main.key]) continue;
-      let first = head + 1;
-      while (first <= ws.rowCount && joinedAbove(ws, first, cols[main.key]!) && Number(ws.getCell(first, cols[main.key]!).master.row) === head) { scan(first); first += 1; }
-      if (columns.every((item) => !item.need || cols[item.key])) return { ws, head, first, cols };
-    }
+  for (const ws of wb.worksheets) { const found = tableIn(ws, columns); if (found) return found; }
+  return null;
+}
+function tableIn<K extends string>(ws: ExcelJS.Worksheet, columns: readonly Column<K>[]): Table<K> | null {
+  if (ws.state !== "visible") return null;
+  for (let head = 1; head <= Math.min(ws.rowCount, 40); head += 1) {
+    const cols: Partial<Record<K, number>> = {}, used = new Set<string>();
+    const scan = (row: number) => { for (const { key, test } of columns) if (!cols[key]) for (let col = 1; col <= Math.min(ws.columnCount, 60); col += 1) if (!used.has(`${row}|${col}`) && test.test(oneLine(textAt(ws, row, col)))) { cols[key] = col; used.add(`${row}|${col}`); break; } };
+    scan(head);
+    const main = columns.find((item) => item.need)!;
+    if (!cols[main.key]) continue;
+    let first = head + 1;
+    while (first <= ws.rowCount && joinedAbove(ws, first, cols[main.key]!) && Number(ws.getCell(first, cols[main.key]!).master.row) === head) { scan(first); first += 1; }
+    if (columns.every((item) => !item.need || cols[item.key])) return { ws, head, first, cols };
   }
   return null;
 }
@@ -122,13 +124,34 @@ const MACHINE_COLUMNS: readonly Column<"name" | "type" | "unit" | "strict" | "el
   { key: "percent", test: /(%|tỷ lệ|tỉ lệ|plan).*\bpin\b/i }, { key: "battery", test: /^(?!.*(%|tỷ lệ|tỉ lệ|plan)).*\bpin\b/i, need: true }, { key: "electric", test: /^(?!.*(%|tỷ lệ|tỉ lệ|plan)).*(dùng|máy|tay) điện/i, need: true },
   { key: "contractor", test: /nhà thầu/i }, { key: "remark", test: /remark|ghi chú/i },
 ];
-async function readMachines(wb: ExcelJS.Workbook, bytes: ArrayBuffer): Promise<Omit<BatteryRow, "id">[]> {
+/** File có nhiều sheet cùng loại bảng: hỏi người dùng lấy sheet nào. best: sheet web đoán. null: không lấy. */
+export type SheetPick = (sheets: readonly string[], best: number) => Promise<number | null>;
+/** Tên sheet có số của tháng báo cáo: "TNM-12", "T12-2026", "Tháng 12". */
+const sheetOfMonth = (name: string, month: string) => new RegExp(`(^|\\D)0?${Number(month.slice(5))}(\\D|$)`).test(name.replace(/20\d\d/g, " "));
+async function pickMachines(wb: ExcelJS.Workbook, month: string, notes: string[], pick?: SheetPick) {
+  const found = wb.worksheets.flatMap((ws) => { const table = tableIn(ws, MACHINE_COLUMNS); return table ? [{ table, rows: dataRows(table, (row) => Boolean(textAt(ws, row, table.cols.name!))) }] : []; });
+  if (!found.length) return missing('"Máy, thiết bị thi công", "Dùng điện", "Dùng pin"');
+  const makers = ({ table: { ws, cols }, rows }: (typeof found)[number]) => new Set(cols.contractor ? rows.map((row) => oneLine(textAt(ws, row, cols.contractor!))).filter(Boolean) : []);
+  const ours = (item: (typeof found)[number]) => { const all = makers(item); return all.size === 1 && /tnm/i.test([...all][0]!); };
+  const filled = found.map((item) => item.rows.length > 0);
+  const guess = [(at: number) => filled[at]! && sheetOfMonth(found[at]!.table.ws.name, month), (at: number) => filled[at]! && ours(found[at]!), (at: number) => filled[at]!].map((test) => found.findIndex((_, at) => test(at))).find((at) => at >= 0) ?? 0;
+  const at = found.length > 1 && pick ? await pick(found.map((item) => `${item.table.ws.name} (${item.rows.length} thiết bị)`), guess) : guess;
+  if (at === null) throw new Error("bạn chưa chọn sheet nên web chưa lấy gì.");
+  const chosen = found[at]!, { ws, head, first } = chosen.table;
+  if (found.length > 1) notes.push(`Lấy sheet ${ws.name}, không lấy sheet ${found.filter((item) => item !== chosen).map((item) => item.table.ws.name).join(", ")}.`);
+  const others = [...makers(chosen)].filter((name) => !/tnm/i.test(name));
+  if (others.length) notes.push(`Sheet ${ws.name} có cả thiết bị của nhà thầu ${others.slice(0, 5).join(", ")}.`);
+  const months = new Set<string>();
+  for (let row = head; row < first; row += 1) for (let col = 1; col <= Math.min(ws.columnCount, 60); col += 1) { const cell = ws.getCell(row, col), raw = isMaster(cell) ? plain(cell.value) : null, value = raw instanceof Date ? isoOf(raw).slice(0, 7) : typeof raw === "string" ? monthOf(oneLine(raw)) : ""; if (value) months.add(value); }
+  if (months.size && !months.has(month)) notes.push(`Bảng ghi tháng ${[...months].map((value) => value.split("-").reverse().join("/")).join(", ")}, báo cáo đang mở là tháng ${month.split("-").reverse().join("/")}: kiểm tra lại số lượng.`);
+  return chosen;
+}
+async function readMachines(wb: ExcelJS.Workbook, bytes: ArrayBuffer, month: string, notes: string[], pick?: SheetPick): Promise<Omit<BatteryRow, "id">[]> {
   // Mẫu thống kê của công ty (STT, Tên thiết bị…) có luật đọc tỷ lệ riêng
   const company = findTable(wb, [{ key: "stt", test: /^stt$/i, need: true }, { key: "name", test: /^tên thiết bị/i, need: true }]);
   if (company) return (await readBattery(bytes)).rows;
-  const table = findTable(wb, MACHINE_COLUMNS) ?? missing('"Máy, thiết bị thi công", "Dùng điện", "Dùng pin"');
-  const { ws, cols } = table, at = (row: number, col: number | undefined, max: number) => (col ? oneLine(textAt(ws, row, col)).slice(0, max) : "");
-  const rows = dataRows(table, (row) => Boolean(at(row, cols.name, 200)));
+  const { table: { ws, cols }, rows } = await pickMachines(wb, month, notes, pick);
+  const at = (row: number, col: number | undefined, max: number) => (col ? oneLine(textAt(ws, row, col)).slice(0, max) : "");
   const value = percents(ws, rows, [cols.percent]);
   return rows.map((row) => {
     const electric = countAt(ws, row, cols.electric) ?? 0, battery = countAt(ws, row, cols.battery) ?? 0, percent = value(row, cols.percent);
@@ -303,16 +326,16 @@ function monthIn(wb: ExcelJS.Workbook): string {
   return "";
 }
 
-export async function readPartFile(part: ExcelPart, bytes: ArrayBuffer, month: string, token: PhotoToken): Promise<PartFile> {
+export async function readPartFile(part: ExcelPart, bytes: ArrayBuffer, month: string, token: PhotoToken, pick?: SheetPick): Promise<PartFile> {
   const notes: string[] = [];
   const wb = await openAny(bytes, notes);
-  const found = await readPart(part, wb, bytes, month, token, notes);
+  const found = await readPart(part, wb, bytes, month, token, notes, pick);
   return { ...found, month: monthIn(wb), notes: [...new Set(notes)] };
 }
-async function readPart(part: ExcelPart, wb: ExcelJS.Workbook, bytes: ArrayBuffer, month: string, token: PhotoToken, notes: string[]): Promise<Pick<PartFile, "data" | "summary">> {
+async function readPart(part: ExcelPart, wb: ExcelJS.Workbook, bytes: ArrayBuffer, month: string, token: PhotoToken, notes: string[], pick?: SheetPick): Promise<Pick<PartFile, "data" | "summary">> {
   const some = <T>(rows: T[], what: string) => { if (!rows.length) throw new Error("File chưa có dòng nào được điền."); return `${rows.length} ${what}`; };
   if (part === "requirements") { const rows = readRequirements(wb, notes); return { data: { part, rows }, summary: some(rows, "dòng yêu cầu") }; }
-  if (part === "battery") { const rows = await readMachines(wb, bytes); return { data: { part, rows }, summary: some(rows, "thiết bị") }; }
+  if (part === "battery") { const rows = await readMachines(wb, bytes, month, notes, pick); return { data: { part, rows }, summary: some(rows, "thiết bị") }; }
   if (part === "equipment") { const { data } = await readSetFile("equipment", bytes, month, token); const rows = data.equipment!.map((row) => ({ ...row, days: row.days ?? {} })); return { data: { part, rows }, summary: some(rows, "loại thiết bị") }; }
   if (part === "progress") { const table = findTable(wb, PROGRESS_COLUMNS) ?? missing('"Khu vực", "Công việc đã làm"'); const rows = await readWork(wb, table, token, notes); return { data: { part, rows }, summary: some(rows, "khu vực") }; }
   if (part === "plan") {
@@ -332,11 +355,12 @@ async function readPart(part: ExcelPart, wb: ExcelJS.Workbook, bytes: ArrayBuffe
     return { data: { part, info }, summary: `${count} mục có nội dung (ô trống thì giữ nguyên trên web)` };
   }
   if (part === "visit") {
-    const sizes = new Map<string, number>();
-    for (const ws of wb.worksheets) if (ws.state === "visible") await imagesOf(wb, ws, async (photo) => { const code = await token(photo); sizes.set(code, photo.buffer.byteLength); return code; }, notes);
+    const sizes = new Set<string>();
+    for (const ws of wb.worksheets) if (ws.state === "visible") await imagesOf(wb, ws, async (photo) => { const code = await token(photo); sizes.add(code); return code; }, notes);
     if (!sizes.size) throw new Error("File không có ảnh nào. Chèn ảnh bằng Insert > Pictures > Place over Cells rồi thử lại.");
-    if (sizes.size > 1) notes.push(`File có ${sizes.size} ảnh, mẫu này dùng một ảnh nên lấy ảnh lớn nhất.`);
-    return { data: { part, photos: [[...sizes].sort((a, b) => b[1] - a[1])[0]![0]] }, summary: "1 ảnh" };
+    if (sizes.size > MAX_VISIT_PHOTOS) notes.push(`File có ${sizes.size} ảnh, một trang chứa tối đa ${MAX_VISIT_PHOTOS} ảnh nên chỉ lấy ${MAX_VISIT_PHOTOS} ảnh đầu.`);
+    const photos = [...sizes].slice(0, MAX_VISIT_PHOTOS);
+    return { data: { part, photos }, summary: `${photos.length} ảnh` };
   }
   const table = findTable(wb, GROUP_COLUMNS) ?? missing('"Mã thiết bị", "Nhóm"');
   const groups: Record<string, ToolGroup> = {};
@@ -363,7 +387,7 @@ export function applyPart(data: PartData, now: { profile: MonthlyProfile; report
   const inMonth = (patch: Partial<QbbMonth>) => inReport({ qbb: { ...report.qbb, ...patch } });
   switch (data.part) {
     case "requirements": { const old = matcher(report.qbb.requirements, (row) => `${row.name}|${row.sub}`); return inMonth({ requirements: data.rows.map((row) => ({ id: old(`${row.name}|${row.sub}`)?.id ?? newId(), ...row })) }); }
-    case "visit": return inMonth({ visitPhoto: data.photos[0] ?? null });
+    case "visit": return inMonth({ visitPhotos: data.photos });
     case "toolGroups": return inMonth({ toolGroup: { ...report.qbb.toolGroup, ...data.groups } });
     case "battery": { const old = matcher(report.battery, (row) => row.name); return inReport({ battery: data.rows.map((row) => { const before = old(row.name), next: BatteryRow = { id: newId(), ...before, ...row }; /* Ô trống hoặc đúng chữ mặc định của mẫu: không lưu riêng */ for (const key of ["type", "unit", "contractor", "remark"] as const) if (!next[key] || (!before?.[key] && next[key] === MACHINE_DEFAULTS[key])) delete next[key]; return next; }) }); }
     case "equipment": { const old = matcher(report.equipment, (row) => row.label); return inReport({ equipment: data.rows.map(({ next, ...row }) => { const own = old(row.label); return { id: own?.id ?? newId(), kind: own?.kind ?? kindOf(row.label), ...row, nextCount: next }; }) }); }
@@ -512,7 +536,7 @@ export async function buildPartWorkbook(part: Exclude<ExcelPart, "equipment">, s
     const ws = addSheet(wb, { name: "Thong tin", title: "Thông tin bìa, dự án", month, hint: `Ô để trống thì web giữ nguyên. Phạm vi công việc: mỗi dòng một mục (Alt + Enter). ${PHOTO_HINT}`, columns: [["Mục", 34], ["Nội dung", 90]], rows: keys.map(([key, value]) => [INFO_LABEL[key], value || null]) });
     keys.forEach(([key], index) => { ws.getCell(HEAD + 1 + index, 2).numFmt = "@"; if (/Image|sitePlan/.test(key)) ws.getRow(HEAD + 1 + index).height = 110; });
   } else if (part === "visit") {
-    addSheet(wb, { name: "BGD di check", title: "BGĐ đi check site", month, height: 300, hint: "Chèn một ảnh vào khung: Insert > Pictures > Place over Cells.", columns: [["Ảnh BGĐ đi check", 100]], rows: [[null]] });
+    addSheet(wb, { name: "BGD di check", title: "BGĐ đi check site", month, height: 300, blank: 2, hint: `Chèn tối đa ${MAX_VISIT_PHOTOS} ảnh: Insert > Pictures > Place over Cells. Trên slide các ảnh tự xếp thành lưới.`, columns: [["Ảnh BGĐ đi check", 100]], rows: [[null]] });
   } else {
     addSheet(wb, { name: "Thiet bi moi, cu", title: "Thiết bị mới và cũ", month, hint: "Sửa cột Nhóm: Mới hoặc Cũ.", columns: [["STT", 6], ["Mã thiết bị", 46], ["Nhóm", 12]], rows: source.tools.map((item, index) => [index + 1, item.serial, item.group === "new" ? "Mới" : "Cũ"]) });
   }

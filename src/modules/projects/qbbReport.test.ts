@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { emptyProfile, emptyReport, newTraining, parseProfile, parseReport, splitTools, takePrevious, type MonthlyProfile, type MonthlyReport } from "./monthlyReport";
+import { emptyProfile, emptyReport, newTraining, olderTools, parseProfile, parseReport, partsMissing, qbbWarnings, similarTool, splitTools, takePrevious, unconfirmedNew, type MonthlyProfile, type MonthlyReport } from "./monthlyReport";
 import { buildQbbDeck, type QbbInput } from "./qbbDeck";
 import { actualOnDay, blankDays, machinePercent, machineRatio, planInMonth, planOnDay, qbbInfo, requirementGroups, staffMonths, sumOf, timeText } from "./qbbReport";
 import { QBB } from "./reportTemplates";
@@ -23,6 +23,27 @@ describe("dữ liệu Mẫu QBB", () => {
     const oldReport = { ...emptyReport("2026-11", id), qbb: undefined };
     expect(parseProfile(oldProfile, project).qbb.staff.roles).toHaveLength(4);
     expect(parseReport(oldReport, "2026-11", id).qbb.requirements).toHaveLength(14);
+  });
+  it("báo cáo cũ chỉ có một ảnh BGĐ thì ảnh đó vẫn còn", () => {
+    const old = { ...emptyReport("2026-11", id) }, { visitPhotos, ...qbb } = old.qbb;
+    expect(visitPhotos).toEqual([]);
+    expect(parseReport({ ...old, qbb: { ...qbb, visitPhoto: "a.jpg" } }, "2026-11", id).qbb.visitPhotos).toEqual(["a.jpg"]);
+    expect(parseReport({ ...old, qbb: { ...qbb, visitPhotos: ["a", "b", ""] } }, "2026-11", id).qbb.visitPhotos).toEqual(["a", "b"]);
+  });
+  it("thiết bị đổi tên: nhắc xác nhận, gợi ý tên cũ gần giống", () => {
+    const checks = [check("2026-11-04", ["Máy khoan pin 01", "Box điện 2"]), check("2026-12-03", ["KHOAN PIN-1", "BOX ĐIỆN-1", "Cưa kiếm", "Box điện 2"])];
+    expect(unconfirmedNew(checks, "2026-12", { "cưa kiếm": "new" })).toEqual(["KHOAN PIN-1", "BOX ĐIỆN-1"]);
+    const older = olderTools(checks, "2026-12");
+    expect(older).toEqual(["Máy khoan pin 01", "Box điện 2"]);
+    expect(["KHOAN PIN-1", "BOX ĐIỆN-1", "Cưa kiếm", "ĐÈN PIN-1", "MÁY MÀI PIN-1", "KHOAN BÊ TÔNG PIN-1"].map((name) => similarTool(name, older))).toEqual(["Máy khoan pin 01", "Box điện 2", null, null, null, null]);
+  });
+  it("nhắc phần còn thiếu trước khi xuất", () => {
+    const profile = emptyProfile(project), report = emptyReport("2026-12", id), more = { orgChart: true, tools: 2, unconfirmed: 1 };
+    profile.qbb.staff.roles[0]!.plan = 1; profile.qbb.staff.roles[3]!.plan = 5; profile.qbb.staff.roles[3]!.actual = { "2026-12": 0 };
+    const text = qbbWarnings(report, profile, more).join("\n");
+    for (const part of ["số thực tế tháng 12 của Chỉ huy trưởng", "14/14 dòng chưa có % thực tế tháng 12", "% kế hoạch tháng 1", "chưa có kế hoạch tháng 1", "BGĐ đi check: chưa có ảnh", "1 thiết bị đang tính là mới", "chưa nhập số máy", "Huấn luyện: chưa có buổi nào"]) expect(text).toContain(part);
+    expect(text).not.toContain("Sơ đồ tổ chức");
+    expect(partsMissing(report, profile).staff).toEqual(["2 vị trí chưa có số người", "1 vị trí chưa có số thực tế tháng 12"]);
   });
   it("lưu rồi đọc lại giữ nguyên mọi ô, kể cả cột thêm của bảng thiết bị pin", () => {
     const profile = emptyProfile(project), report = emptyReport("2026-11", id);

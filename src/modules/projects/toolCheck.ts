@@ -57,6 +57,9 @@ const isoFrom = (text: string) => {
   return /\d{4}-\d{2}-\d{2}/.exec(text)?.[0] ?? null;
 };
 
+/** Số đo cách điện dưới 2 MΩ là không đạt; ô không phải số (">1000", "OL") thì không kết luận. */
+const tooLow = (text: string) => { const found = /^(\d+(?:[.,]\d+)?)\s*(m\s*[ωΏ])?$/i.exec(text); return Boolean(found) && Number(found![1]!.replace(",", ".")) < 2; };
+
 /** Ô nằm trong vùng gộp nhưng không phải ô đầu vùng (exceljs trả cùng nội dung với ô đầu). */
 const isInner = (cell: ExcelJS.Cell) => cell.isMerged && cell.master.address !== cell.address;
 /** Trình duyệt vẽ được; EMF, WMF (logo cũ) thì bỏ qua. */
@@ -65,6 +68,8 @@ const READABLE = new Set(["png", "jpeg", "jpg", "gif", "bmp", "webp"]);
 /**
  * Đọc file theo mẫu TOOL & MACHINE CHECK PHOTO REPORT kèm ảnh: file app xuất ra (mỗi dụng cụ một dòng) và mẫu của công ty
  * (mỗi dụng cụ gộp nhiều dòng, mỗi mục ảnh gộp nhiều cột). Ảnh thuộc ô chứa tâm ảnh.
+ * Đọc cả mẫu ELECTRIC TOOL CHECK PHOTO REPORT (Code, Visual check, Instrument check, Resistance, Actual MΩ, hạn tem): số đo và hạn tem
+ * ghi vào Ghi chú của từng dụng cụ để app điện thoại và file xuất ra đều giữ được.
  */
 export async function parseToolCheckWorkbook(bytes: ArrayBuffer): Promise<ImportedCheck> {
   const wb = new ExcelJS.Workbook();
@@ -80,13 +85,14 @@ export async function parseToolCheckWorkbook(bytes: ArrayBuffer): Promise<Import
       return "";
     };
     const eachMain = (r: number, visit: (text: string, col: number) => void) => ws.getRow(r).eachCell((cell, col) => { if (!isInner(cell)) visit(cellString(cell.value), col); });
-    let header = 0, serialCol = 0, subconCol = 0, resultCol = 0, noteCol = 0, date: string | null = null, checkedBy = "";
+    let header = 0, serialCol = 0, subconCol = 0, resultCol = 0, noteCol = 0, actualCol = 0, instrumentCol = 0, date: string | null = null, expiry: string | null = null, checkedBy = "";
     for (let r = 1; r <= Math.min(ws.rowCount, 30) && !header; r += 1) {
       eachMain(r, (text, col) => {
-        const by = /checked\s*by\s*:?\s*(.*)/i.exec(text);
+        const by = /(?:checked\s*by|^reporter)\s*:?\s*(.*)/i.exec(text);
         if (by) checkedBy = by[1]!.trim() || rightOf(r, col);
-        if (/checking\s*date|ngày kiểm tra/i.test(text)) date = isoFrom(text) ?? isoFrom(rightOf(r, col));
-        if (/serial|mã thiết bị/i.test(text)) { header = r; serialCol = col; }
+        if (/check(ing)?\s*date|ngày kiểm tra/i.test(text)) date = isoFrom(text) ?? isoFrom(rightOf(r, col));
+        if (/^(to|đến)\s*:?$/i.test(text)) expiry = isoFrom(rightOf(r, col));
+        if (/serial|mã thiết bị|^code$/i.test(text)) { header = r; serialCol = col; }
       });
     }
     if (!header) continue;
@@ -97,9 +103,13 @@ export async function parseToolCheckWorkbook(bytes: ArrayBuffer): Promise<Import
       if (/sub\s*con|đội|thầu phụ/.test(text)) subconCol = col;
       if (/result|kết quả/.test(text)) resultCol = col;
       if (/remark|ghi chú/.test(text)) noteCol = col;
-      const key = /out\s*look|bên ngoài/.test(text) ? "outlook" : /earth|tiếp địa/.test(text) ? "earthing" : /resistance|cách điện/.test(text) ? "resistance" : /function|chạy thử/.test(text) ? "function" : null;
+      if (/^actual|số đo/.test(text)) actualCol = col;
+      if (/instrument/.test(text)) { instrumentCol = col; if (r > header) first = r + 1; }
+      const key = /out\s*look|visual|bên ngoài/.test(text) ? "outlook" : /earth|tiếp địa/.test(text) ? "earthing" : /resistance|cách điện/.test(text) ? "resistance" : /function|chạy thử/.test(text) ? "function" : null;
       if (key) { photoCols[key] = col; if (r > header) first = r + 1; }
     });
+    // Instrument check: đồng hồ đo tiếp địa (dụng cụ có đo cách điện) hoặc ảnh chạy thử (máy pin); chọn theo từng dòng ở dưới
+    if (instrumentCol) { photoCols.earthing ??= instrumentCol; photoCols.function ??= instrumentCol; }
     for (const key of ITEM_KEYS) photoCols[key] ??= serialCol + PHOTO_COL[key] - 2;
     /** Cột cuối của mục ảnh: hết vùng gộp của ô tiêu đề. */
     const lastCol = (key: ItemKey) => {
@@ -141,11 +151,14 @@ export async function parseToolCheckWorkbook(bytes: ArrayBuffer): Promise<Import
         const found = images.find((image) => image.row >= r && image.row <= bottom && image.col >= span[key][0] && image.col <= span[key][1]);
         if (found) rowImages[key] = found.photo;
       }
-      const items = ITEM_KEYS.filter((key) => { const diagonal = ws.getCell(r, photoCols[key]!).border?.diagonal; return rowImages[key] || !(diagonal && (diagonal.up || diagonal.down)); });
+      const actual = actualCol ? cellString(ws.getCell(r, actualCol).value) : "";
+      if (instrumentCol) delete rowImages[rowImages.resistance || actual ? "function" : "earthing"];
+      const items = ITEM_KEYS.filter((key) => {
+        if (instrumentCol) return key === "outlook" || Boolean(rowImages[key]) || (key === "resistance" && Boolean(actual)); const diagonal = ws.getCell(r, photoCols[key]!).border?.diagonal; return rowImages[key] || !(diagonal && (diagonal.up || diagonal.down)); });
       rows.push({
         serial: same > 1 ? `${name} (${same})` : name, subcon: subconCol ? cellString(ws.getCell(r, subconCol).value) : "", typeName: "", items: items.length ? items : ["outlook"], images: rowImages,
-        result: resultCol && /ng|không đạt/i.test(cellString(ws.getCell(r, resultCol).value)) ? "NG" : "OK",
-        note: noteCol ? cellString(ws.getCell(r, noteCol).value) : "",
+        result: (resultCol && /ng|không đạt/i.test(cellString(ws.getCell(r, resultCol).value))) || tooLow(actual) ? "NG" : "OK",
+        note: [noteCol ? cellString(ws.getCell(r, noteCol).value) : "", actual ? `Cách điện ${actual}${/[a-zΩΏ]/i.test(actual) ? "" : " MΩ"}` : "", expiry ? `hạn tem ${expiry.split("-").reverse().join("/")}` : ""].filter(Boolean).join(", "),
       });
     }
     if (rows.length) return { date, checkedBy, rows };

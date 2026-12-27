@@ -5,7 +5,7 @@ import { Download, FileUp } from "lucide-react";
 import { mapPhotos, same, sameProject, type SetInspection } from "../../../modules/projects/folderSet";
 import type { ExcelPart } from "../../../modules/projects/partExcel";
 import type { ImportedPhoto } from "../../../modules/projects/toolCheck";
-import { confirmDialog } from "../dialogs";
+import { chooseDialog, confirmDialog } from "../dialogs";
 import { monthLabel, type MonthlyState } from "./useMonthlyReport";
 
 const MAX_SIZE = 60 * 1024 * 1024;
@@ -63,7 +63,7 @@ export function PartExcel({ m, part }: { m: MonthlyState; part: ExcelPart }) {
   const read = async (file: File) => {
     const { readPartFile } = await import("../../../modules/projects/partExcel");
     const photos = photoBox();
-    const found = await readPartFile(part, await file.arrayBuffer(), m.month, photos.token);
+    const found = await readPartFile(part, await file.arrayBuffer(), m.month, photos.token, (sheets, best) => chooseDialog(`${file.name} có ${sheets.length} sheet cùng loại bảng. Lấy sheet nào cho tháng ${monthLabel(m.month)}?`, sheets, best));
     const other = found.month && found.month !== m.month ? `File này là của báo cáo tháng ${monthLabel(found.month)}, bạn đang mở tháng ${monthLabel(m.month)}. ` : "";
     const how = part === "profile" || part === "toolGroups" ? "Sửa theo file?" : "Thay phần đang có trên web bằng dữ liệu trong file?";
     if (!await confirmDialog(`${other}${file.name} có ${found.summary}. ${found.notes.length ? `Lưu ý: ${found.notes.join(" ")} ` : ""}${how}`)) return;
