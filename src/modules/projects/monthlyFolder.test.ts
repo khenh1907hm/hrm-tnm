@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { monthFolderName, classifyFile, monthFileName, scanFolder, templateNames } from "./monthlyFolder";
+import { isMonthFolder, monthFolderName, classifyFile, monthFileName, scanFolder, templateNames } from "./monthlyFolder";
 import { buildBatteryWorkbook, buildEquipmentWorkbook } from "./monthlyFolderWorkbooks";
 import { emptyReport, newTraining } from "./monthlyReport";
 import { buildTrainingWorkbook } from "./trainingWorkbook";
@@ -89,8 +89,10 @@ describe("báo cáo huấn luyện BC-04-F07", () => {
 
 describe("tên folder báo cáo tháng", () => {
   it("MR + tháng - mã - tên dự án, bỏ ký tự Windows không nhận", () => {
-    expect(monthFolderName("2026-12", { code: "Mega", name: "MEGA FACTORY" })).toBe("MR12 - Mega - MEGA FACTORY");
-    expect(monthFolderName("2027-01", { code: "P/1", name: "Nhà máy A: B Co., Ltd." })).toBe("MR01 - P-1 - Nhà máy A- B Co., Ltd");
-    expect(monthFolderName("2027-01", { code: "MEGA", name: "Mega" })).toBe("MR01 - MEGA");
+    expect(monthFolderName("2026-12", { code: "Mega", name: "MEGA FACTORY" })).toBe("Month Report T12 - Mega");
+    expect(monthFolderName("2027-01", { code: "P/1", name: "Nhà máy A: B Co., Ltd." })).toBe("Month Report T01 - P-1");
+    expect(monthFolderName("2027-01", { code: " ", name: "Nhà máy A: B Co., Ltd." })).toBe("Month Report T01 - Nhà máy A- B Co., Ltd");
+    expect(monthFolderName("2027-12", { code: "Mega", name: "MEGA FACTORY" }, true)).toBe("Month Report T12-2027 - Mega");
+    expect(["Month Report T12 - Mega", "month report T01-2027 - X", "Month Report 2026", "Bao cao thang"].map(isMonthFolder)).toEqual([true, true, false, false]);
   });
 });

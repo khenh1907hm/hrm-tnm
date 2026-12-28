@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronUp, Download, FolderDown, FolderPlus, FolderSync, Link2, Link2Off } from "lucide-react";
-import { FOLDER_KINDS, monthFolderName, scanFolder, templateNames, type FolderKind, type ScannedFile } from "../../../modules/projects/monthlyFolder";
+import { FOLDER_KINDS, isMonthFolder, monthFolderName, scanFolder, templateNames, type FolderKind, type ScannedFile } from "../../../modules/projects/monthlyFolder";
 import { MANIFEST } from "../../../modules/projects/folderSet";
 import { downloadBytes } from "../purchases/FormExport";
 import type { Notify } from "../Toast";
 import * as folder from "./folderAccess";
-import { KIND_LABEL, kindOfName, scanSet, SyncDialog, type SyncScan } from "./FolderSync";
+import { hasOldSet, KIND_LABEL, kindOfName, monthFolder, scanSet, SyncDialog, type SyncScan } from "./FolderSync";
 import { monthLabel, type MonthlyState, type OutFile } from "./useMonthlyReport";
 
 const size = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -45,7 +45,7 @@ export function MonthFolderDownload(props: { m: MonthlyState; setNotice: Notify 
 }
 
 /**
- * Folder của Báo cáo tháng, đầu trang. Chưa liên kết: liên kết folder trên máy, hoặc tải folder mẫu trống. Đã liên kết: khung xanh
+ * Folder của Báo cáo tháng, đầu trang. Người dùng liên kết folder cha; mỗi tháng một folder con "Month Report T12 - Mã dự án" chứa bộ file của tháng đó. Chưa liên kết: liên kết folder trên máy, hoặc tải folder mẫu trống. Đã liên kết: khung xanh
  * với tên folder, xem file (nhận ra file nào thuộc phần nào, chép thành bộ mẫu trong folder con mới), cập nhật bộ file dùng chung, bỏ liên kết.
  * Muốn đổi folder thì bỏ liên kết trước. File cũ giữ nguyên.
  */
@@ -53,9 +53,11 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
   const { m, setNotice } = props;
   const { projectId, project, month } = m;
   const [saved, setSaved] = useState<folder.FolderHandle | null>(null);
-  const [linked, setLinked] = useState<{ name: string; handle: folder.FolderHandle | null; files: ScannedFile[]; open: Map<string, () => Promise<File>> } | null>(null);
+  const [listed, setLinked] = useState<{ /** Tháng lúc xem; null: danh sách không theo tháng. */ month: string | null; name: string; handle: folder.FolderHandle | null; files: ScannedFile[]; open: Map<string, () => Promise<File>> } | null>(null);
   const [busy, setBusy] = useState("");
-  const [scan, setScan] = useState<SyncScan | null>(null);
+  // Đổi tháng là đổi folder con nên danh sách đang mở không còn đúng
+  const linked = listed && (listed.month === null || listed.month === month) ? listed : null;
+  const [scan, setScan] = useState<{ data: SyncScan; handle: folder.FolderHandle } | null>(null);
   // Lưu xong phải dựng file bằng dữ liệu mới nhất, không phải dữ liệu lúc bấm nút
   const current = useRef(m);
   useEffect(() => { current.current = m; });
@@ -75,21 +77,28 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
     try { await work(); } catch (error) { setNotice(error instanceof Error && error.message ? error.message : "Chưa làm được.", "error"); } finally { setBusy(""); }
   };
   const show = (name: string, handle: folder.FolderHandle | null, files: folder.LinkedFile[]) => {
-    setLinked({ name, handle, files: scanFolder(files.map(({ path, name: file, size: bytes, modified }) => ({ path, name: file, size: bytes, modified }))), open: new Map(files.map((file) => [file.path, file.open])) });
+    setLinked({ month: handle ? month : null, name, handle, files: scanFolder(files.map(({ path, name: file, size: bytes, modified }) => ({ path, name: file, size: bytes, modified }))), open: new Map(files.map((file) => [file.path, file.open])) });
+  };
+  /** File trong folder của tháng đang chọn; tháng chưa có file thì xem cả folder đã liên kết. */
+  const view = async (root: folder.FolderHandle) => {
+    const own = await monthFolder(root, month, project!, false), files = own ? await folder.listFolder(own) : [];
+    if (own && files.length) show(own.name, own, files); else show(root.name, root, await folder.listFolder(root));
   };
   const read = (handle: folder.FolderHandle) => run("Đang đọc folder…", async () => {
     if (!(await folder.allow(handle, "read"))) throw new Error("Chưa cho phép đọc folder.");
-    show(handle.name, handle, await folder.listFolder(handle));
+    await view(handle);
   });
   const link = async () => {
     if (!folder.canLinkFolder()) { input.current?.click(); return; }
     await run("Đang chọn folder…", async () => {
-      const handle = await folder.pickFolder();
+      const handle = await folder.pickFolder(m.canEdit ? "readwrite" : "read");
       if (!handle) return;
-      show(handle.name, handle, await folder.listFolder(handle));
+      if (isMonthFolder(handle.name)) throw new Error(`"${handle.name}" là folder của một tháng. Chọn folder chứa nó, web tự tạo folder từng tháng bên trong.`);
+      const made = m.canEdit ? await monthFolder(handle, month, project!, true) : null;
       setSaved(handle);
       await folder.rememberFolder(projectId, handle);
-      setNotice(`Đã liên kết folder "${handle.name}".`, "success");
+      await view(handle);
+      setNotice(`Đã liên kết folder "${handle.name}".${made ? ` Folder tháng này: "${made.name}".` : ""}`, "success");
     });
   };
   const unlink = () => { void folder.forgetFolder(projectId); setSaved(null); setLinked(null); setScan(null); };
@@ -99,11 +108,14 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
     if (!(await folder.allow(handle, "readwrite"))) throw new Error("Chưa cho phép đọc, ghi folder.");
     setScan(null);
     setLinked(null);
-    setScan(await scanSet(handle, m));
+    const own = (await monthFolder(handle, month, project!, true))!;
+    const data = await scanSet(own, m);
+    if (!data.from && await hasOldSet(handle)) data.notes.push(`Bộ file cũ nằm ngay trong "${handle.name}" được giữ nguyên, nhưng từ nay web chỉ đọc folder của từng tháng. File nào đã sửa mà chưa cập nhật lên web thì chép vào "${own.name}" rồi bấm Cập nhật folder lại.`);
+    setScan({ data, handle: own });
   });
   /** Đổi file dùng cho một phần: quét lại theo lựa chọn đó. */
   const choose = (handle: folder.FolderHandle, choices: Record<string, string>) => run("Đang đọc file…", async () => {
-    setScan(await scanSet(handle, latest(), choices));
+    setScan({ data: await scanSet(handle, latest(), choices), handle });
   });
 
   const downloadTemplate = () => run("Đang chuẩn bị…", async () => {
@@ -138,15 +150,15 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
   return (
     <>
       {linkedName ? <div className="mf-bar mf-linked">
-        <span className="mf-status"><CheckCircle2 size={18} aria-hidden="true" /> <span>Đã liên kết folder: <b>{linkedName}</b>{saved && <small>Một bộ file dùng cho mọi tháng. Cập nhật folder chỉ lấy, ghi dữ liệu của tháng {monthLabel(month)}.</small>}</span></span>
+        <span className="mf-status"><CheckCircle2 size={18} aria-hidden="true" /> <span>Đã liên kết folder: <b>{linkedName}</b>{saved && <small>Mỗi tháng một folder riêng bên trong. Đang chọn tháng {monthLabel(month)}{project ? `: ${monthFolderName(month, project)}` : ""}.</small>}</span></span>
         {running && <span role="status">{running}</span>}
         <span className="button-row">
-          {saved && <button type="button" className="button" disabled={Boolean(running)} aria-expanded={Boolean(linked)} onClick={() => { if (linked) setLinked(null); else void read(saved); }}>{linked ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />} {linked ? "Ẩn file" : "Xem file"}</button>}
-          {saved && m.canEdit && <button type="button" className="button" disabled={Boolean(running) || Boolean(m.busy) || !m.ready} title="Xem các chỗ khác giữa folder và web rồi mới cập nhật" onClick={() => void update(saved)}><FolderSync size={15} aria-hidden="true" /> Cập nhật folder</button>}
+          {saved && <button type="button" className="button" disabled={Boolean(running) || !project} aria-expanded={Boolean(linked)} onClick={() => { if (linked) setLinked(null); else void read(saved); }}>{linked ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />} {linked ? "Ẩn file" : "Xem file"}</button>}
+          {saved && m.canEdit && <button type="button" className="button" disabled={Boolean(running) || Boolean(m.busy) || !m.ready} title="Tạo folder của tháng đang chọn nếu chưa có, xem các chỗ khác giữa folder và web rồi mới cập nhật" onClick={() => void update(saved)}><FolderSync size={15} aria-hidden="true" /> Cập nhật folder</button>}
           <button type="button" className="button" disabled={Boolean(running)} onClick={unlink}><Link2Off size={15} aria-hidden="true" /> Bỏ liên kết</button>
         </span>
       </div> : <div className="mf-bar">
-        <button type="button" className="button" disabled={Boolean(running)} onClick={() => void link()}><Link2 size={16} aria-hidden="true" /> Liên kết folder có sẵn</button>
+        <button type="button" className="button" disabled={Boolean(running) || !project} onClick={() => void link()}><Link2 size={16} aria-hidden="true" /> Liên kết folder có sẵn</button>
         <button type="button" className="button" disabled={Boolean(running) || !m.ready} title="PowerPoint và các file Excel trống theo đúng mẫu" onClick={() => void downloadTemplate()}><FolderDown size={16} aria-hidden="true" /> Tải folder mẫu trống</button>
         {running && <span className="muted" role="status">{running}</span>}
       </div>}
@@ -156,7 +168,7 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
         if (files.length) show(files[0]!.webkitRelativePath.split("/")[0] || "Folder đã chọn", null, folder.listPicked(files));
       }} />
 
-      {saved && scan && scan.month === month && <SyncDialog scan={scan} handle={saved} latest={latest} running={running || m.busy} setBusy={setBusy} run={run} setNotice={setNotice} onChoose={(choices) => void choose(saved, choices)} onClose={() => setScan(null)} />}
+      {saved && scan && scan.data.month === month && <SyncDialog scan={scan.data} handle={scan.handle} latest={latest} running={running || m.busy} setBusy={setBusy} run={run} setNotice={setNotice} onChoose={(choices) => void choose(scan.handle, choices)} onClose={() => setScan(null)} />}
 
       {linked && <section className="panel pj-section">
         <div className="mr-body">

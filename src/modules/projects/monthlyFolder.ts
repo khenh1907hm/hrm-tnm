@@ -71,9 +71,13 @@ export function templateNames(files: readonly { name: string; kind: FolderKind |
 
 /** Tên file của tháng như folder mẫu: "20261201 - Mega - Manpower Chart (T 12).xlsx". */
 export const monthFileName = (month: string, projectCode: string, label: string, ext: string) => `${safe(`${month.replace("-", "")}01 - ${projectCode} - ${label} (T ${monthNo(month)})`)}.${ext}`;
-/** Tên folder báo cáo của tháng: "MR12 - Mega - MEGA FACTORY" (tên quá dài thì cắt; Windows không nhận dấu chấm cuối tên). */
-export function monthFolderName(month: string, project: { code: string; name: string }): string {
-  const code = project.code.trim(), name = project.name.trim();
-  const parts = [`MR${month.slice(5, 7)}`, code, name.toLowerCase() === code.toLowerCase() ? "" : name].filter(Boolean);
-  return safe(parts.join(" - ")).slice(0, 100).replace(/[. ]+$/, "");
+/**
+ * Tên folder báo cáo của tháng: "Month Report T12 - Mega" (tên quá dài thì cắt; Windows không nhận dấu chấm cuối tên).
+ * withYear: "Month Report T12-2027 - Mega", chỉ dùng khi tên thường đã là của năm khác.
+ */
+export function monthFolderName(month: string, project: { code: string; name: string }, withYear = false): string {
+  const label = `Month Report T${month.slice(5, 7)}${withYear ? `-${month.slice(0, 4)}` : ""}`;
+  return safe([label, project.code.trim() || project.name.trim()].filter(Boolean).join(" - ")).slice(0, 100).replace(/[. ]+$/, "");
 }
+/** Người dùng chọn nhầm chính folder của một tháng thay vì folder cha. */
+export const isMonthFolder = (name: string) => /^Month Report T\d{1,2}(-\d{4})?( - |$)/i.test(name.trim());

@@ -4,7 +4,7 @@ import type { Inspection } from "../inspections/types";
 import { ITEM_KEYS, ITEM_LABEL, type ItemKey, type ToolCheck, type ToolCheckRow } from "./toolCheck";
 
 /**
- * Folder đã liên kết chứa MỘT bộ file dùng cho mọi tháng. Người dùng sửa thẳng trong các file đó; web so file với bản đã ghi lần trước
+ * Folder đã liên kết có mỗi tháng một folder con, mỗi folder con chứa một bộ file của tháng đó. Người dùng sửa thẳng trong các file đó; web so file với bản đã ghi lần trước
  * để biết file nào đã sửa, đưa chỗ sửa vào báo cáo của THÁNG ĐANG CHỌN (tháng khác không đổi), rồi ghi đè cả bộ.
  * Phần này là dữ liệu của từng file và cách so sánh; đọc Excel ở folderSetFiles.ts.
  */

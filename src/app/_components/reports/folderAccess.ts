@@ -26,8 +26,8 @@ const MAX_FILES = 2000;
 
 export const canLinkFolder = () => typeof window !== "undefined" && typeof (window as PickerWindow).showDirectoryPicker === "function";
 /** Mở hộp chọn folder; người dùng bấm Hủy thì trả null. */
-export async function pickFolder(): Promise<FolderHandle | null> {
-  try { return await (window as PickerWindow).showDirectoryPicker!({ id: "tnm-bao-cao-thang", mode: "read" }); } catch (error) {
+export async function pickFolder(mode: Permission["mode"]): Promise<FolderHandle | null> {
+  try { return await (window as PickerWindow).showDirectoryPicker!({ id: "tnm-bao-cao-thang", mode }); } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") return null;
     throw error;
   }
@@ -53,6 +53,14 @@ export async function listFolder(root: FolderHandle): Promise<LinkedFile[]> {
   return out;
 }
 export const listPicked = (files: readonly File[]): LinkedFile[] => files.slice(0, MAX_FILES).map((file) => entry(file.webkitRelativePath.split("/").slice(1).join("/") || file.name, file, async () => file));
+
+/** Folder con theo tên; chưa có thì null, hoặc tạo mới khi create. */
+export async function subfolder(root: FolderHandle, name: string, create: boolean): Promise<FolderHandle | null> {
+  try { return await root.getDirectoryHandle(name, { create }); } catch (error) {
+    if (!create && error instanceof DOMException && error.name === "NotFoundError") return null;
+    throw new Error(`Không mở được folder "${name}".`);
+  }
+}
 
 /** Tạo folder con chưa có tên đó (đã có thì thêm (2), (3)…) nên không bao giờ đè lên file cũ. */
 async function newSubfolder(root: FolderHandle, name: string): Promise<FolderHandle> {
