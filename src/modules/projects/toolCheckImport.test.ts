@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
+import { describeFile } from "./folderSetFiles";
 import { buildToolCheckWorkbook, mergeToolRows, parseToolCheckWorkbook, type ToolCheck } from "./toolCheck";
 
 const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
@@ -65,7 +66,9 @@ describe("nhập Báo cáo thiết bị từ Excel", () => {
       put(`B${top}:C${top + 4}`, name); put(`D${top}:E${top + 4}`, "TVE-TNM"); put(`R${top}:S${top + 4}`, actual);
       for (let at = 0; at < photos; at += 1) ws.addImage(image, { tl: { col: 5.1 + at * 4, row: top - 0.9 }, br: { col: 8.9 + at * 4, row: top + 3.8 } } as unknown as ExcelJS.ImageRange);
     });
-    const parsed = await parseToolCheckWorkbook(await wb.xlsx.writeBuffer() as unknown as ArrayBuffer);
+    const bytes = await wb.xlsx.writeBuffer() as unknown as ArrayBuffer;
+    expect(await describeFile(bytes)).toEqual({ kind: "tools", month: "2026-12", project: "" });
+    const parsed = await parseToolCheckWorkbook(bytes);
     expect([parsed.date, parsed.checkedBy]).toEqual(["2026-12-03", "Thanh Tuan"]);
     expect(parsed.rows.map((row) => [row.serial, row.subcon, row.items, Object.keys(row.images), row.result, row.note])).toEqual([
       ["KHOAN PIN-1", "TVE-TNM", ["outlook", "function"], ["outlook", "function"], "OK", "hạn tem 03/01/2027"],

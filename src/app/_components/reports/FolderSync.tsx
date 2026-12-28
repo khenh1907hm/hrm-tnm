@@ -5,7 +5,7 @@ import {
   FILE_SECTIONS, MANIFEST, NO_FILE, SECTION_LABEL, SET_FILES, align, cellsOf, checkCells, choosePart, checkFrom, checkOf, fromCells, inspectionCells, inspectionFrom, inspectionOf, linesOf, lockedLines, mapPhotos, moveTo, parseManifest, peopleOf, pickCells, sameProject, trainingCells,
   trainingFrom, trainingOf, type Cell, type KnownPhoto, type Manifest, type SetCheck, type SetData, type SetEntry, type SetInspection, type SetKind, type SetSection, type SetTraining, type Side, type SyncLine,
 } from "../../../modules/projects/folderSet";
-import { monthFolderName } from "../../../modules/projects/monthlyFolder";
+import { fitsMonth, isMonthFolder, monthFolderName } from "../../../modules/projects/monthlyFolder";
 import type { ImportedPhoto, LoadedImage } from "../../../modules/projects/toolCheck";
 import type { Notify } from "../Toast";
 import * as folder from "./folderAccess";
@@ -99,6 +99,63 @@ export async function monthFolder(root: folder.FolderHandle, month: string, proj
 }
 /** Bộ file kiểu cũ (một bộ dùng cho mọi tháng) nằm ngay trong folder đã liên kết. */
 export const hasOldSet = async (root: folder.FolderHandle) => (await folder.readOwnFile(root, MANIFEST)) !== null;
+
+/** File Excel nằm ngay trong folder cha. kind null: web không nhận ra. fits: đúng tháng, đúng dự án nên chọn sẵn. */
+export type ParentFile = { name: string; kind: SetKind | null; month: string; project: string; fits: boolean };
+/**
+ * Folder của tháng còn trống mà folder cha có file Excel: liệt kê để hỏi người dùng có chép vào không. Chỉ đọc.
+ * Folder cha dùng chung cho dự án khác thì không chọn sẵn file nào, vì hầu hết file không ghi dự án. Mọi file đều của tháng khác thì khỏi hỏi.
+ */
+export async function parentFiles(root: folder.FolderHandle, own: folder.FolderHandle, month: string, project: { code: string; name: string }): Promise<ParentFile[]> {
+  if ((await folder.rootFiles(own)).some((name) => !name.startsWith("~$"))) return [];
+  const { describeFile } = await import("../../../modules/projects/folderSetFiles");
+  const out: ParentFile[] = [];
+  const ownNames = [monthFolderName(month, project), monthFolderName(month, project, true)].map((name) => name.replace(/^Month Report T[\d-]+/, ""));
+  const shared = (await folder.subfolderNames(root)).some((name) => isMonthFolder(name) && !ownNames.includes(name.replace(/^Month Report T[\d-]+/i, "")));
+  for (const name of (await folder.rootFiles(root)).filter((item) => /\.xls[xm]$/i.test(item) && !item.startsWith("~$")).sort()) {
+    const bytes = await folder.readOwnFile(root, name);
+    if (!bytes) continue;
+    const found = bytes.byteLength > DETECT_LIMIT ? null : await describeFile(bytes).catch(() => null);
+    const foreign = Boolean(found?.project) && !sameProject(found!.project, project);
+    out.push({ name, kind: found?.kind ?? null, month: found?.month ?? "", project: foreign ? found!.project : "", fits: Boolean(found) && !foreign && !shared && fitsMonth({ name, month: found!.month }, month) });
+  }
+  const known = out.filter((file) => file.kind);
+  if (known.length && known.every((file) => file.month && file.month !== month)) return [];
+  return out.sort((a, b) => Number(!a.kind) - Number(!b.kind));
+}
+
+/** Hỏi trước khi chép file từ folder cha vào folder của tháng. File gốc giữ nguyên. */
+export function CopyDialog(props: { files: readonly ParentFile[]; root: string; own: string; month: string; running: string; onCopy: (names: string[]) => void; onSkip: () => void; onClose: () => void }) {
+  const { files, running } = props;
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(files.filter((file) => file.fits).map((file) => file.name)));
+  const toggle = (name: string, on: boolean) => { const next = new Set(picked); if (on) next.add(name); else next.delete(name); setPicked(next); };
+  const close = () => { if (!running) props.onClose(); };
+  return (
+    <div className="modal-backdrop mf-backdrop" role="presentation" onKeyDown={(event) => { if (event.key === "Escape") close(); }}>
+      <section className="modal-card mf-dialog" role="dialog" aria-modal="true" aria-labelledby="mf-copy-title">
+        <header><h2 id="mf-copy-title">Chép file vào {props.own}?</h2><button type="button" className="close" aria-label="Đóng" autoFocus disabled={Boolean(running)} onClick={close}>×</button></header>
+        <div className="mf-dialog-body">
+          <p>Folder của tháng {monthLabel(props.month)} còn trống, còn &quot;{props.root}&quot; đang có {files.length} file Excel. Chọn file thuộc dự án này, tháng này để chép vào. File gốc giữ nguyên.</p>
+          <div className="table-scroll"><table className="pj-table mf-copy">
+            <thead><tr><th>Chép</th><th>File</th><th>Là phần</th><th>Tháng</th></tr></thead>
+            <tbody>{files.map((file) => <tr key={file.name}>
+              <td><input type="checkbox" aria-label={`Chép ${file.name}`} checked={picked.has(file.name)} disabled={Boolean(running) || !file.kind} onChange={(event) => toggle(file.name, event.target.checked)} /></td>
+              <td>{file.name}</td>
+              <td>{file.kind ? KIND_LABEL[file.kind] : "Không nhận ra mẫu"}{file.project && <> <span className="pill warn">Dự án {file.project}</span></>}</td>
+              <td>{!file.kind ? "" : !file.month ? "Không ghi tháng" : file.month === props.month ? monthLabel(file.month) : <span className="pill warn">{monthLabel(file.month)}</span>}</td>
+            </tr>)}</tbody>
+          </table></div>
+          {files.some((file) => !file.kind) && <p className="muted">File không nhận ra mẫu thì chép vào web cũng không đọc được. Dùng nút Nhập Excel ở từng phần của báo cáo.</p>}
+        </div>
+        <footer>
+          <span className="mf-sum" role="status">{running || `Đã chọn ${picked.size} file`}</span>
+          <button type="button" className="button" disabled={Boolean(running)} onClick={props.onSkip}>Không chép</button>
+          <button type="button" className="button primary" disabled={Boolean(running) || !picked.size} onClick={() => props.onCopy(files.filter((file) => picked.has(file.name)).map((file) => file.name))}>Chép {picked.size} file</button>
+        </footer>
+      </section>
+    </div>
+  );
+}
 
 type Reading = { month: string; data?: Partial<SetData>; check?: SetCheck; training?: SetTraining; inspection?: SetInspection; notes: string[] };
 /** own: file của bộ, web ghi lại được. entry: bản nhớ để biết chỗ mới sửa. */

@@ -101,6 +101,12 @@ export async function rootFiles(root: FolderHandle): Promise<string[]> {
   for await (const item of root.values()) if (item.kind === "file") out.push(item.name);
   return out;
 }
+/** Tên các folder con nằm ngay trong folder. */
+export async function subfolderNames(root: FolderHandle): Promise<string[]> {
+  const out: string[] = [];
+  for await (const item of root.values()) if (item.kind === "directory") out.push(item.name);
+  return out;
+}
 /** Các file đã cất: "File cu/tên". */
 export async function archivedFiles(root: FolderHandle): Promise<string[]> {
   try { return (await rootFiles(await root.getDirectoryHandle(ARCHIVE_FOLDER))).map((name) => `${ARCHIVE_FOLDER}/${name}`); } catch (error) {
@@ -122,6 +128,21 @@ export async function archiveFile(root: FolderHandle, name: string): Promise<voi
   if (one.length !== two.length || one.some((value, index) => value !== two[index])) { await target.removeEntry(free).catch(() => undefined); throw new Error(`Chưa cất được file "${name}".`); }
   // Đang mở trong Excel thì Windows không cho bỏ: bỏ bản chép, giữ bản ngoài
   try { await root.removeEntry(name); } catch { await target.removeEntry(free).catch(() => undefined); throw new Error(`File "${name}" đang mở nên chưa cất được.`); }
+}
+/** Chép file nằm ngay trong folder cha sang folder của tháng. File gốc giữ nguyên; bên kia đã có file trùng tên thì không đè. */
+export async function copyFiles(root: FolderHandle, target: FolderHandle, names: readonly string[]): Promise<void> {
+  const taken = new Set((await rootFiles(target)).map((name) => name.toLowerCase()));
+  for (const name of names) {
+    const bytes = await readOwnFile(root, name);
+    if (!bytes) throw new Error(`Không còn thấy file "${name}".`);
+    if (taken.has(name.toLowerCase())) {
+      // Lần chép trước dừng giữa chừng: file đã sang rồi thì bỏ qua
+      const there = new Uint8Array(await readOwnFile(target, name) ?? new ArrayBuffer(0)), one = new Uint8Array(bytes);
+      if (one.length === there.length && one.every((value, index) => value === there[index])) continue;
+      throw new Error(`Folder "${target.name}" đã có file "${name}" khác nội dung nên chưa chép.`);
+    }
+    await writeOwnFile(target, name, new Uint8Array(bytes));
+  }
 }
 export const removeOwnFile = (root: FolderHandle, name: string) => root.removeEntry(name);
 /** Ghi một file của bộ dùng chung (thay bản cũ). File đang mở trong Excel thì Windows không cho ghi. */

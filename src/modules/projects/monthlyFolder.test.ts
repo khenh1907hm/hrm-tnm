@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { isMonthFolder, monthFolderName, classifyFile, monthFileName, scanFolder, templateNames } from "./monthlyFolder";
+import { fitsMonth, isMonthFolder, monthFolderName, classifyFile, monthFileName, scanFolder, templateNames } from "./monthlyFolder";
 import { buildBatteryWorkbook, buildEquipmentWorkbook } from "./monthlyFolderWorkbooks";
 import { emptyReport, newTraining } from "./monthlyReport";
 import { buildTrainingWorkbook } from "./trainingWorkbook";
@@ -93,6 +93,7 @@ describe("tên folder báo cáo tháng", () => {
     expect(monthFolderName("2027-01", { code: "P/1", name: "Nhà máy A: B Co., Ltd." })).toBe("Month Report T01 - P-1");
     expect(monthFolderName("2027-01", { code: " ", name: "Nhà máy A: B Co., Ltd." })).toBe("Month Report T01 - Nhà máy A- B Co., Ltd");
     expect(monthFolderName("2027-12", { code: "Mega", name: "MEGA FACTORY" }, true)).toBe("Month Report T12-2027 - Mega");
+    expect([["a.xlsx", "2026-12"], ["a (T 12).xlsx", "2026-11"], ["a (T 12).xlsx", ""], ["a (T 11).xlsx", ""], ["a.xlsx", ""]].map(([name, month]) => fitsMonth({ name: name!, month: month! }, "2026-12"))).toEqual([true, false, true, false, false]);
     expect(["Month Report T12 - Mega", "month report T01-2027 - X", "Month Report 2026", "Bao cao thang"].map(isMonthFolder)).toEqual([true, true, false, false]);
   });
 });

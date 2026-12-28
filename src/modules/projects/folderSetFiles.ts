@@ -366,7 +366,7 @@ export async function detectFile(bytes: ArrayBuffer | Uint8Array): Promise<{ kin
     if (has(/^date\s*no\.?$/i) && has(/^no\.?$/i)) { const month = parseChartSheet(ws, true)?.month ?? ""; return { kind: "manpower", month }; }
     if (ws.name === "Training report" && has(/người hướng dẫn/i)) return { kind: "training", month: "" };
     if (has(/^qhse photo report$/i)) return { kind: "inspection", month: "" };
-    if (has(/serial|mã thiết bị/i) && has(/checking\s*date|ngày kiểm tra/i)) return { kind: "tools", month: "" };
+    if ((has(/serial|mã thiết bị/i) && has(/checking\s*date|ngày kiểm tra/i)) || (has(/^code$/i) && has(/^check\s*date$/i) && has(/visual check|resistance/i))) return { kind: "tools", month: "" };
     if (has(EQUIPMENT_TITLE)) {
       const months = wb.worksheets.flatMap((item) => { const found = /^T(\d{1,2})-(\d{4})$/i.exec(item.name.trim()); return found ? [`${found[2]}-${found[1]!.padStart(2, "0")}`] : []; }).sort();
       return { kind: "equipment", month: months[0] ?? "" };
@@ -375,6 +375,21 @@ export async function detectFile(bytes: ArrayBuffer | Uint8Array): Promise<{ kin
     if (header(/^khu vực$/i, /^công việc tháng (này|sau)$/i)) return { kind: "content", month: "" };
   }
   return null;
+}
+
+/** Loại, tháng (theo ngày ghi bên trong) và dự án ghi trong file, để người dùng chọn file trước khi chép vào folder của tháng. null: không nhận ra. */
+export async function describeFile(bytes: ArrayBuffer): Promise<{ kind: SetKind; month: string; project: string } | null> {
+  const found = await detectFile(bytes);
+  if (!found) return null;
+  const skip = async () => "", { kind } = found;
+  let date = found.month, project = "";
+  // Nhận ra mẫu mà đọc ngày bị lỗi thì coi như chưa rõ tháng
+  try {
+    if (kind === "tools") date = (await readCheckFile(bytes, skip)).date;
+    else if (kind === "training") date = (await readTrainingFile(bytes, skip)).training.date;
+    else if (kind === "inspection") { const read = await readInspectionFile(bytes, skip); date = read.inspection.date; project = read.project; }
+  } catch { date = ""; }
+  return { kind, month: date.slice(0, 7), project };
 }
 
 // ---------- Dấu của từng ô ----------

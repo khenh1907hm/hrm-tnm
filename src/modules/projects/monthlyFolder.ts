@@ -79,5 +79,14 @@ export function monthFolderName(month: string, project: { code: string; name: st
   const label = `Month Report T${month.slice(5, 7)}${withYear ? `-${month.slice(0, 4)}` : ""}`;
   return safe([label, project.code.trim() || project.name.trim()].filter(Boolean).join(" - ")).slice(0, 100).replace(/[. ]+$/, "");
 }
+/**
+ * Chọn sẵn file ở folder cha để chép vào folder của tháng: chỉ khi chắc là của tháng đó (ngày bên trong, hoặc tên có "(T 12)").
+ * Không ghi tháng hoặc của tháng khác thì để người dùng tự chọn, không mang số liệu tháng này sang tháng khác.
+ */
+export function fitsMonth(file: { name: string; month: string }, month: string): boolean {
+  if (file.month) return file.month === month;
+  const hint = /\(\s*T\s*(\d{1,2})\s*\)/i.exec(file.name)?.[1];
+  return hint !== undefined && Number(hint) === Number(month.slice(5));
+}
 /** Người dùng chọn nhầm chính folder của một tháng thay vì folder cha. */
 export const isMonthFolder = (name: string) => /^Month Report T\d{1,2}(-\d{4})?( - |$)/i.test(name.trim());

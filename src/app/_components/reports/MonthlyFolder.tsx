@@ -6,7 +6,7 @@ import { MANIFEST } from "../../../modules/projects/folderSet";
 import { downloadBytes } from "../purchases/FormExport";
 import type { Notify } from "../Toast";
 import * as folder from "./folderAccess";
-import { hasOldSet, KIND_LABEL, kindOfName, monthFolder, scanSet, SyncDialog, type SyncScan } from "./FolderSync";
+import { CopyDialog, hasOldSet, KIND_LABEL, kindOfName, monthFolder, parentFiles, scanSet, SyncDialog, type ParentFile, type SyncScan } from "./FolderSync";
 import { monthLabel, type MonthlyState, type OutFile } from "./useMonthlyReport";
 
 const size = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -58,6 +58,8 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
   // Đổi tháng là đổi folder con nên danh sách đang mở không còn đúng
   const linked = listed && (listed.month === null || listed.month === month) ? listed : null;
   const [scan, setScan] = useState<{ data: SyncScan; handle: folder.FolderHandle } | null>(null);
+  /** File ở folder cha đang chờ người dùng đồng ý chép vào folder của tháng. */
+  const [offer, setOffer] = useState<{ root: folder.FolderHandle; own: folder.FolderHandle; month: string; files: ParentFile[] } | null>(null);
   // Lưu xong phải dựng file bằng dữ liệu mới nhất, không phải dữ liệu lúc bấm nút
   const current = useRef(m);
   useEffect(() => { current.current = m; });
@@ -99,9 +101,25 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
       await folder.rememberFolder(projectId, handle);
       await view(handle);
       setNotice(`Đã liên kết folder "${handle.name}".${made ? ` Folder tháng này: "${made.name}".` : ""}`, "success");
+      const files = made ? await parentFiles(handle, made, month, project!) : [];
+      if (made && files.length) setOffer({ root: handle, own: made, month, files });
     });
   };
-  const unlink = () => { void folder.forgetFolder(projectId); setSaved(null); setLinked(null); setScan(null); };
+  const unlink = () => { void folder.forgetFolder(projectId); setSaved(null); setLinked(null); setScan(null); setOffer(null); };
+  const compare = async (root: folder.FolderHandle, own: folder.FolderHandle) => {
+    const data = await scanSet(own, latest());
+    if (!data.from && !data.known.length && await hasOldSet(root)) data.notes.push(`Bộ file cũ nằm ngay trong "${root.name}" được giữ nguyên, nhưng từ nay web chỉ đọc folder của từng tháng. File nào đã sửa mà chưa cập nhật lên web thì chép vào "${own.name}" rồi bấm Cập nhật folder lại.`);
+    setScan({ data, handle: own });
+  };
+  /** Trả lời hộp hỏi chép file: chép các file đã chọn (hoặc không) rồi so folder với web. */
+  const answer = (names: string[]) => run(names.length ? "Đang chép file…" : "Đang quét folder…", async () => {
+    if (!offer) return;
+    await folder.copyFiles(offer.root, offer.own, names);
+    setOffer(null);
+    setLinked(null);
+    if (names.length) setNotice(`Đã chép ${names.length} file vào "${offer.own.name}". File gốc giữ nguyên.`, "success");
+    if (latest().ready) await compare(offer.root, offer.own);
+  });
   /** Quét cả folder rồi mở popup các chỗ khác; bấm Cập nhật trong popup mới ghi. */
   const update = (handle: folder.FolderHandle) => run("Đang quét folder…", async () => {
     // Xin quyền ngay khi vừa bấm; dựng file xong mới hỏi thì trình duyệt không cho
@@ -109,9 +127,8 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
     setScan(null);
     setLinked(null);
     const own = (await monthFolder(handle, month, project!, true))!;
-    const data = await scanSet(own, m);
-    if (!data.from && await hasOldSet(handle)) data.notes.push(`Bộ file cũ nằm ngay trong "${handle.name}" được giữ nguyên, nhưng từ nay web chỉ đọc folder của từng tháng. File nào đã sửa mà chưa cập nhật lên web thì chép vào "${own.name}" rồi bấm Cập nhật folder lại.`);
-    setScan({ data, handle: own });
+    const files = await parentFiles(handle, own, month, project!);
+    if (files.length) setOffer({ root: handle, own, month, files }); else await compare(handle, own);
   });
   /** Đổi file dùng cho một phần: quét lại theo lựa chọn đó. */
   const choose = (handle: folder.FolderHandle, choices: Record<string, string>) => run("Đang đọc file…", async () => {
@@ -168,6 +185,7 @@ export function MonthlyFolder(props: { m: MonthlyState; setNotice: Notify }) {
         if (files.length) show(files[0]!.webkitRelativePath.split("/")[0] || "Folder đã chọn", null, folder.listPicked(files));
       }} />
 
+      {saved && offer && offer.month === month && <CopyDialog key={offer.own.name} files={offer.files} root={offer.root.name} own={offer.own.name} month={month} running={running || m.busy} onCopy={(names) => void answer(names)} onSkip={() => void answer([])} onClose={() => setOffer(null)} />}
       {saved && scan && scan.data.month === month && <SyncDialog scan={scan.data} handle={scan.handle} latest={latest} running={running || m.busy} setBusy={setBusy} run={run} setNotice={setNotice} onChoose={(choices) => void choose(scan.handle, choices)} onClose={() => setScan(null)} />}
 
       {linked && <section className="panel pj-section">
