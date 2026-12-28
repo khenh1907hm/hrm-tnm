@@ -4,7 +4,7 @@
   python fill_report.py --data report.json --out bao-cao.xlsx [--photo a.jpg ...] [--template template.xlsx]
 
 report.json: {"projectName", "projectCode", "date": "YYYY-MM-DD", "total", "present", "absent", "absentNames": [..],
-              "otCount", "otHours", "cumulativeWorkdays", "cumulativeOtHours", "cumulativeHours", "openingHours", "cumulativeDays", "openingDays", "openingAsOf", "tasks": [{"no", "task", "leader", "members": [..]}],
+              "otCount", "otHours", "cumulativeWorkdays", "cumulativeOtHours", "cumulativeHours", "openingHours", "cumulativeDays", "openingDays", "otDays", "cumulativeOtDays", "openingAsOf", "tasks": [{"no", "task", "leader", "members": [..]}],
               "warehouse" (không bắt buộc, bản cuối ngày): {"issues", "consumables": [{"name", "unit", "issued", "returned", "used", "open", "groups"}],
                              "tools": [{"name", "unit", "group", "qty", "returned", "resultLabel", "note", "flag"}], "signers": [{"no", "group", "receiver"}]}}
 Có "warehouse" thì thêm sheet "Kho công trình": vật tư đã dùng hôm nay, dụng cụ cấp & thu hồi (chưa trả / thiếu / hỏng tô đỏ), danh sách phiếu đã ký.
@@ -131,6 +131,14 @@ def fill(template: str, data: dict, photos: list[str], out: str) -> None:
     sheet["B2"] = dmy(data.get("date", ""))
     for cell, key in (("D2", "total"), ("F2", "present"), ("H2", "absent"), ("B3", "otCount"), ("D3", "otHours"), ("F3", "cumulativeWorkdays"), ("H3", "cumulativeOtHours")):
         sheet[cell] = number(data.get(key))
+    # Tăng ca ghi bằng công; bản web cũ không gửi otDays thì vẫn ghi giờ như nhãn của mẫu
+    if data.get("otDays") is not None:
+        for label, text, cell, key in (("C3", "Công TC:", "D3", "otDays"), ("G3", "Lũy kế công TC:", "H3", "cumulativeOtDays")):
+            sheet[label] = text
+            align = copy(sheet[label].alignment)
+            align.wrap_text, align.shrink_to_fit = False, True  # nhãn dài hơn mẫu một chút: tự thu chữ cho vừa cột
+            sheet[label].alignment = align
+            sheet[cell] = number(data.get(key))
 
     # Dòng 4 (trống trong mẫu): ngày công lũy kế cả dự án (bản cũ gửi giờ) = công nhập trước (sổ ghi chép) + hiện diện các ngày sau
     if data.get("cumulativeDays") is not None:

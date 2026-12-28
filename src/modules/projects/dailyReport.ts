@@ -3,6 +3,8 @@
  * chỉ huy trưởng kiểm tra / sửa, rồi máy chủ điền Excel kèm ảnh thi công (nếu có) và gửi Telegram. Chỉ lưu dữ liệu, không lưu ảnh.
  */
 
+import { formatWorkdays, toWorkdays } from "./workdays";
+
 /** Một tên đọc từ bảng, đã so với danh sách công nhân dự án. */
 export type NameConfidence = "exact" | "accent" | "fuzzy" | "none" | "manual";
 export type NameRef = { text: string; name: string; matched: boolean; confidence: NameConfidence; fullName?: string; employeeId?: string | null };
@@ -101,13 +103,13 @@ export function draftFromReport(report: DailyReport, date: string): DailyReportD
 }
 
 /** Lời nhắn kèm file trên Telegram. */
-export function telegramCaption(input: Pick<DailyReportInput, "date" | "total" | "present" | "absent" | "otCount" | "otHours" | "tasks" | "absentNames">, project: { code: string; name: string }, sender: string): string {
+export function telegramCaption(input: Pick<DailyReportInput, "date" | "total" | "present" | "absent" | "otCount" | "otHours" | "tasks" | "absentNames">, project: { code: string; name: string; stdHours: number }, sender: string): string {
   const dmy = input.date.split("-").reverse().join("/");
   const lines = [
     `📋 BÁO CÁO NGÀY ${dmy}`,
     `Dự án: ${project.code} · ${project.name}`,
     `TS ${input.total ?? "–"} · Hiện diện ${input.present ?? "–"} · Vắng ${input.absent ?? "–"}${input.absentNames.length ? ` (${input.absentNames.join(", ")})` : ""}`,
-    `Tăng ca: ${input.otCount} người · ${input.otHours} giờ`,
+    `Tăng ca: ${input.otCount} người · ${formatWorkdays(toWorkdays(input.otHours, project.stdHours))} công`,
     `${input.tasks.length} công việc${sender ? ` · Gửi bởi ${sender}` : ""}`,
   ];
   return lines.join("\n").slice(0, 1000);

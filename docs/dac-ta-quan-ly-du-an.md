@@ -407,7 +407,7 @@ Tất cả báo cáo lọc được theo dự án, tổ, người, khoảng ngà
 ### 6.6 Xuất Excel bảng công (PJ-12)
 
 - Làm **theo mẫu kế toán đang dùng** [Đã chốt]. **Đang chờ chủ dự án gửi file mẫu.**
-- Trong lúc chờ, bố cục tạm: mỗi người một dòng, mỗi ngày trong tháng một cột (ghi giờ thường/tăng ca), sau đó là các cột tổng giờ thường, tổng tăng ca theo loại, đơn giá, thành tiền, chữ ký.
+- Trong lúc chờ, bố cục tạm: mỗi người một dòng, mỗi ngày trong tháng một cột (ghi công/công tăng ca), sau đó là các cột tổng ngày công, tổng công tăng ca theo loại, đơn giá, thành tiền, chữ ký.
 - Dùng lại phần xuất Excel đang có trong `src/modules/excel-template`.
 
 ---

@@ -4,7 +4,8 @@ import { AlertTriangle, Pencil } from "lucide-react";
 import { addDays } from "../../../lib/dates";
 import { budgetSummary, formatPct, type BudgetLine } from "../../../modules/projects/budget";
 import { projectDuration } from "../../../modules/projects/calendar";
-import { formatHours, formatVnd } from "../../../modules/projects/cost";
+import { formatVnd } from "../../../modules/projects/cost";
+import { formatWorkdays, toWorkdays } from "../../../modules/projects/workdays";
 import { cumulativeCost, flattenTimesheets } from "../../../modules/projects/reports";
 import { BUDGET_CATEGORIES, BUDGET_CATEGORY_LABELS, type ProjectBudget } from "../../../modules/projects/types";
 import type { TabProps } from "./ProjectDetail";
@@ -21,6 +22,7 @@ export function OverviewTab({ store, data, viewer, reload, setNotice, showBudget
   const rows = useMemo(() => flattenTimesheets(data.timesheets, data.costs), [data.timesheets, data.costs]);
   const approved = rows.filter((row) => row.status === "approved");
   const hours = { regular: approved.reduce((sum, row) => sum + row.regularHours, 0), ot: approved.reduce((sum, row) => sum + row.otHours, 0) };
+  const days = (value: number) => formatWorkdays(toWorkdays(value, project.stdHours));
   const planned = data.budgets.find((budget) => budget.category === "labor")?.plannedHours ?? null;
   const summary = budgetSummary({ budgets: data.budgets, costs: data.costs, expenses: data.expenses, subcontracts: data.subcontracts, payments: data.payments, today, remainingWorkdays: duration.remaining.working });
   const pendingSheets = data.timesheets.filter((sheet) => sheet.status === "submitted").length;
@@ -34,7 +36,7 @@ export function OverviewTab({ store, data, viewer, reload, setNotice, showBudget
           <Kpi label="Còn lại" value={formatVnd(summary.total.remaining)} hint={summary.total.pending ? `Chờ duyệt ${formatVnd(summary.total.pending)}` : "Không có khoản chờ duyệt"} level={summary.total.remaining < 0 ? "over" : "ok"} />
           <Kpi label="Dự báo khi kết thúc" value={formatVnd(summary.total.forecast)} hint={summary.total.forecastOver ? "Dự kiến vượt ngân sách" : "Dự kiến trong ngân sách"} level={summary.total.forecastOver ? "over" : "ok"} />
         </>}
-        <Kpi label="Giờ công đã duyệt" value={`${formatHours(hours.regular + hours.ot)} giờ`} hint={`Thường ${formatHours(hours.regular)} · Tăng ca ${formatHours(hours.ot)}${planned ? ` · Kế hoạch ${formatHours(planned)}` : ""}`} level={planned && hours.regular + hours.ot > planned ? "warn" : "ok"} />
+        <Kpi label="Ngày công đã duyệt" value={`${days(hours.regular + hours.ot)} công`} hint={`Thường ${days(hours.regular)} · Tăng ca ${days(hours.ot)}${planned ? ` · Kế hoạch ${days(planned)}` : ""}`} level={planned && hours.regular + hours.ot > planned ? "warn" : "ok"} />
         <Kpi label="Ngày làm việc còn lại" value={String(duration.remaining.working)} hint={`Đến ${project.plannedEnd.split("-").reverse().join("/")}`} level={today > project.plannedEnd && project.status === "active" ? "over" : "ok"} />
         <Kpi label="Thành viên" value={String(data.members.filter((member) => member.leftOn === null || member.leftOn >= today).length)} hint={pendingSheets ? `${pendingSheets} phiếu công chờ duyệt` : "Không có phiếu chờ duyệt"} level={pendingSheets ? "warn" : "ok"} />
       </div>
@@ -47,7 +49,7 @@ export function OverviewTab({ store, data, viewer, reload, setNotice, showBudget
             <h2 id="pj-budget-title">Ngân sách theo khoản</h2>
             {!editing && <button type="button" className="button" onClick={() => setEditing(true)}><Pencil className="ico" size={16} aria-hidden="true" /> Sửa ngân sách</button>}
           </div>
-          {editing ? <BudgetForm budgets={data.budgets} onCancel={() => setEditing(false)} onSave={async (budgets, reason) => {
+          {editing ? <BudgetForm budgets={data.budgets} stdHours={project.stdHours} onCancel={() => setEditing(false)} onSave={async (budgets, reason) => {
             try { await store.saveBudgets(project.id, budgets, reason); setEditing(false); setNotice("Đã lưu ngân sách.", "success"); await reload(); }
             catch (error) { setNotice(errorMessage(error), "error"); }
           }} /> : <BudgetTable lines={summary.lines} total={summary.total} showBalance={showBudget} />}
@@ -100,8 +102,10 @@ function BudgetTable({ lines, total, showBalance }: { lines: BudgetLine[]; total
   );
 }
 
-function BudgetForm(props: { budgets: ProjectBudget[]; onCancel: () => void; onSave: (budgets: ProjectBudget[], reason: string) => Promise<void> }) {
+function BudgetForm(props: { budgets: ProjectBudget[]; stdHours: number; onCancel: () => void; onSave: (budgets: ProjectBudget[], reason: string) => Promise<void> }) {
   const [draft, setDraft] = useState<ProjectBudget[]>(() => BUDGET_CATEGORIES.map((category) => props.budgets.find((item) => item.category === category) ?? { category, amount: 0, warnPct: 80, plannedHours: null }));
+  // Lưu bằng giờ, nhập bằng công; không sửa ô này thì giờ đã lưu giữ nguyên
+  const [plannedDays, setPlannedDays] = useState(() => { const saved = props.budgets.find((item) => item.category === "labor")?.plannedHours; return saved == null ? "" : String(Math.round(toWorkdays(saved, props.stdHours) * 100) / 100); });
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const update = (index: number, patch: Partial<ProjectBudget>) => setDraft((current) => current.map((item, at) => at === index ? { ...item, ...patch } : item));
@@ -109,14 +113,14 @@ function BudgetForm(props: { budgets: ProjectBudget[]; onCancel: () => void; onS
     <div className="pj-page">
       <div className="table-scroll">
         <table className="pj-table">
-          <thead><tr><th>Khoản</th><th>Ngân sách (VNĐ)</th><th>Ngưỡng cảnh báo (%)</th><th>Giờ công kế hoạch</th></tr></thead>
+          <thead><tr><th>Khoản</th><th>Ngân sách (VNĐ)</th><th>Ngưỡng cảnh báo (%)</th><th>Ngày công kế hoạch</th></tr></thead>
           <tbody>
             {draft.map((item, index) => (
               <tr key={item.category}>
                 <td>{BUDGET_CATEGORY_LABELS[item.category]}</td>
                 <td><input inputMode="numeric" aria-label={`Ngân sách ${BUDGET_CATEGORY_LABELS[item.category]}`} value={moneyInput(item.amount)} onChange={(event) => update(index, { amount: parseMoney(event.target.value) })} /></td>
                 <td><input type="number" min={1} max={100} aria-label="Ngưỡng cảnh báo" value={item.warnPct} onChange={(event) => update(index, { warnPct: Math.min(100, Math.max(1, Number(event.target.value) || 80)) })} /></td>
-                <td>{item.category === "labor" ? <input type="number" min={0} step={1} aria-label="Giờ công kế hoạch" value={item.plannedHours ?? ""} onChange={(event) => update(index, { plannedHours: event.target.value === "" ? null : Number(event.target.value) })} /> : "—"}</td>
+                <td>{item.category === "labor" ? <input type="number" min={0} step="any" aria-label="Ngày công kế hoạch" value={plannedDays} onChange={(event) => { setPlannedDays(event.target.value); update(index, { plannedHours: event.target.value === "" ? null : Math.round(Number(event.target.value) * props.stdHours * 100) / 100 }); }} /> : "—"}</td>
               </tr>
             ))}
           </tbody>

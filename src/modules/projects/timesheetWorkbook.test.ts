@@ -23,9 +23,15 @@ describe("monthly timesheet workbook", () => {
     expect(header).toContain("Thành tiền (VNĐ)");
     const row = withMoney.getRow(6);
     expect(row.getCell(3).value).toBe("Nguyễn Văn A");
-    expect(row.getCell(4 + 2).value).toBe("8/2"); // ngày 02
-    expect(row.getCell(4 + 3).value).toBe("8"); // ngày 03
-    expect(row.getCell(4 + 30 + 1).value).toBe(2); // ngày công (bỏ ngày 01/12)
+    expect(row.getCell(4 + 2).value).toBe("1/0,25"); // ngày 02: 8 giờ + 2 giờ tăng ca
+    expect(row.getCell(4 + 3).value).toBe("1"); // ngày 03
+    expect(row.getCell(4 + 30 + 1).value).toBe(2); // ngày có mặt (bỏ ngày 01/12)
+    expect(row.getCell(4 + 30 + 2).value).toBe(2); // ngày công
+    expect(row.getCell(4 + 30 + 3).value).toBe(0.25); // tăng ca ngày thường
+    expect(row.getCell(4 + 30 + 6).value).toBe(0.25); // tổng tăng ca
+    expect(withMoney.getRow(7).getCell(4 + 30 + 2).value).toBe(2);
+    expect(header).toContain("Ngày công");
+    expect(header.join(" ")).not.toMatch(/giờ/i);
     expect(row.getCell(4 + 30 + 7).value).toBe(440_000);
     const noMoney = await read(await buildMonthlyTimesheetWorkbook({ ...input, showMoney: false }));
     expect(noMoney.getRow(5).values as unknown[]).not.toContain("Thành tiền (VNĐ)");

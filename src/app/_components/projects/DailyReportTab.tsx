@@ -107,13 +107,14 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
       const hoursToDate = cumulativeHours(project, present);
       // Người đọc xem bằng ngày công; giờ vẫn gửi kèm cho mẫu cũ
       const daysToDate = cumulativeDays(project, present);
+      const roundDays = (hours: number) => Math.round(toWorkdays(hours, project.stdHours) * 100) / 100;
       const openingDays = Math.round(openingDaysOf(project) * 100) / 100;
       const body = new FormData();
       body.set("project", project.id);
       body.set("data", JSON.stringify({
         ...input, projectCode: saved.projectCode, projectName: saved.projectName, cumulativeWorkdays: saved.cumulativeWorkdays, cumulativeOtHours: saved.cumulativeOtHours,
-        cumulativeHours: hoursToDate, openingHours, cumulativeDays: daysToDate, openingDays, openingAsOf: project.openingAsOf ?? null,
-        caption: `${telegramCaption(input, { code: saved.projectCode, name: saved.projectName }, "")}\nNgày công lũy kế: ${daysToDate.toLocaleString("vi-VN")} công${openingDays ? ` (gồm ${openingDays.toLocaleString("vi-VN")} công nhập trước)` : ""}`.slice(0, 1000),
+        cumulativeHours: hoursToDate, openingHours, cumulativeDays: daysToDate, openingDays, otDays: roundDays(input.otHours), cumulativeOtDays: roundDays(saved.cumulativeOtHours), openingAsOf: project.openingAsOf ?? null,
+        caption: `${telegramCaption(input, { code: saved.projectCode, name: saved.projectName, stdHours: project.stdHours }, "")}\nNgày công lũy kế: ${daysToDate.toLocaleString("vi-VN")} công${openingDays ? ` (gồm ${openingDays.toLocaleString("vi-VN")} công nhập trước)` : ""}`.slice(0, 1000),
       }));
       for (const photo of photos) body.append("photos", await shrink(photo, 1280));
       const response = await fetch("/api/daily-report/send", { method: "POST", body, headers: await authHeader() });
@@ -134,7 +135,7 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
           document.body.appendChild(link); link.click(); link.remove();
         }
       }
-      const totals = `${input.present ?? 0} người hiện diện, ${input.otCount} người tăng ca ${input.otHours} giờ (lũy kế ${daysToDate.toLocaleString("vi-VN")} công, tăng ca ${formatWorkdays(toWorkdays(saved.cumulativeOtHours, project.stdHours))} công)`;
+      const totals = `${input.present ?? 0} người hiện diện, ${input.otCount} người tăng ca ${formatWorkdays(toWorkdays(input.otHours, project.stdHours))} công (lũy kế ${daysToDate.toLocaleString("vi-VN")} công, tăng ca ${formatWorkdays(toWorkdays(saved.cumulativeOtHours, project.stdHours))} công)`;
       setNotice(result.sent
         ? `Đã gửi báo cáo: ${totals}. File Excel đã gửi vào nhóm Telegram.`
         : `Đã gửi báo cáo: ${totals}. Chưa gửi được Telegram (${result.telegramError}), file Excel đã tải về máy.`, result.sent ? "success" : "error");
@@ -194,7 +195,7 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
 
       {download && <p className="dr-download"><a className="button dr-wide" href={download.url} download={download.name}><Download className="ico" size={16} aria-hidden="true" /> Tải file {download.name}</a></p>}
       <DailySummary store={store} data={data} viewer={viewer} setNotice={setNotice} refreshKey={attempt} reload={reload} />
-      <ReportHistory reports={reports} onCopy={copy} />
+      <ReportHistory reports={reports} stdHours={project.stdHours} onCopy={copy} />
     </div>
   );
 }
@@ -295,7 +296,7 @@ function NameChips(props: { names: NameRef[]; suggestions: string[]; onChange: (
   );
 }
 
-function ReportHistory(props: { reports: DailyReport[] | null; onCopy: (report: DailyReport) => void }) {
+function ReportHistory(props: { reports: DailyReport[] | null; stdHours: number; onCopy: (report: DailyReport) => void }) {
   if (!props.reports) return <SkeletonTable rows={5} label="Đang tải báo cáo ngày…" />;
   if (!props.reports.length) return null;
   return (
@@ -311,7 +312,7 @@ function ReportHistory(props: { reports: DailyReport[] | null; onCopy: (report: 
             </div>
             <div className="dr-history-stats">
               <span>TS <b>{report.total ?? "–"}</b></span><span>HD <b>{report.present ?? "–"}</b></span><span>Vắng <b>{report.absent ?? "–"}</b></span>
-              <span>TC <b>{report.otCount}</b> người · <b>{report.otHours}</b> giờ</span>
+              <span>TC <b>{report.otCount}</b> người · <b>{formatWorkdays(toWorkdays(report.otHours, props.stdHours))}</b> công</span>
             </div>
             <p className="muted dr-history-tasks">{report.tasks.map((task) => task.task).join(" · ")}</p>
             <button type="button" className="button" onClick={() => props.onCopy(report)}>Sửa / gửi lại</button>

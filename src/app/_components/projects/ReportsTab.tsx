@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { Download, Lock, LockOpen, RefreshCw } from "lucide-react";
 import { addDays } from "../../../lib/dates";
 import { dayKind, monthRange, weekdayShort, weekStart } from "../../../modules/projects/calendar";
-import { formatHours, formatVnd } from "../../../modules/projects/cost";
+import { formatVnd } from "../../../modules/projects/cost";
 import { dailyStatus, flattenTimesheets, hoursMatrix, inRange, summarizeByPerson, type PersonSummary } from "../../../modules/projects/reports";
 import { buildMonthlyTimesheetWorkbook } from "../../../modules/projects/timesheetWorkbook";
 import { formatWorkdays, toWorkdays } from "../../../modules/projects/workdays";
@@ -27,8 +27,8 @@ export function ReportsTab({ store, data, viewer, reload, setNotice }: TabProps)
   const allRows = useMemo(() => flattenTimesheets(data.timesheets, data.costs), [data.timesheets, data.costs]);
   const rows = team === "*" ? allRows : allRows.filter((row) => row.team === team);
   const money = viewer.canSeeMoney;
-  // Người tính lương (thấy tiền) xem bằng giờ; SM / Chỉ huy trưởng xem bằng ngày công
-  const unit: Unit = money ? formatHours : (hours) => formatWorkdays(toWorkdays(hours, data.project.stdHours));
+  // Mọi báo cáo xem bằng ngày công; tiền vẫn tính theo giờ đã duyệt
+  const unit: Unit = (hours) => formatWorkdays(toWorkdays(hours, data.project.stdHours));
 
   const range = mode === "day" ? { from: date, to: date } : mode === "week" ? { from: weekStart(date), to: addDays(weekStart(date), 6) } : monthRange(month);
   const scoped = inRange(rows, range.from, range.to);
@@ -66,11 +66,11 @@ export function ReportsTab({ store, data, viewer, reload, setNotice }: TabProps)
       </div>
 
       {mode === "day" && <DayStatus data={data} date={date} teams={team === "*" ? [...teams, ...(data.members.some((member) => !member.team) ? [""] : [])] : [team]} />}
-      {mode === "week" && <WeekMatrix rows={scoped} people={people} from={range.from} data={data} unit={unit} unitName={money ? "giờ" : "công"} />}
+      {mode === "week" && <WeekMatrix rows={scoped} people={people} from={range.from} data={data} unit={unit} />}
 
       <section className="panel pj-section" aria-labelledby="rp-people-title">
         <div className="pj-section-head">
-          <h2 id="rp-people-title">{money ? "Giờ công và tiền công" : "Ngày công"} theo người</h2>
+          <h2 id="rp-people-title">{money ? "Ngày công và tiền công" : "Ngày công"} theo người</h2>
           {mode === "month" && (money || viewer.isLead) && <div className="button-row">
             <button type="button" className="button" onClick={() => void exportMonth()}><Download className="ico" size={16} aria-hidden="true" /> Xuất Excel bảng công</button>
             {viewer.isAdmin && (locked
@@ -81,6 +81,7 @@ export function ReportsTab({ store, data, viewer, reload, setNotice }: TabProps)
         </div>
         {locked && mode === "month" && <p className="muted"><Lock className="ico" size={14} aria-hidden="true" /> Tháng {month} đã khóa sổ: không ai sửa được chấm công của tháng này.</p>}
         <PeopleTable people={people} money={money} maxOt={data.settings.maxOtMonth} showOtCap={mode === "month"} unit={unit} />
+        <small className="muted">1 công = {data.project.stdHours.toLocaleString("vi-VN")} giờ. Tăng ca (TC) cũng tính bằng công, chưa nhân hệ số.</small>
       </section>
     </div>
   );
@@ -102,12 +103,12 @@ function DayStatus({ data, date, teams }: { data: TabProps["data"]; date: string
   );
 }
 
-function WeekMatrix({ rows, people, from, data, unit, unitName }: { unit: Unit; unitName: string; rows: ReturnType<typeof inRange>; people: PersonSummary[]; from: string; data: TabProps["data"] }) {
+function WeekMatrix({ rows, people, from, data, unit }: { unit: Unit; rows: ReturnType<typeof inRange>; people: PersonSummary[]; from: string; data: TabProps["data"] }) {
   const matrix = hoursMatrix(rows, from, 7);
   const topOt = [...people].filter((person) => person.otHours > 0).sort((a, b) => b.otHours - a.otHours).slice(0, 10);
   return (
     <section className="panel pj-section" aria-labelledby="rp-week-title">
-      <h2 id="rp-week-title">Bảng tuần ({unitName === "giờ" ? "giờ thường" : "công"} / tăng ca)</h2>
+      <h2 id="rp-week-title">Bảng tuần (công / công tăng ca)</h2>
       {!people.length ? <p className="muted">Chưa có chấm công trong tuần này.</p> : (
         <div className="table-scroll">
           <table className="pj-table pj-matrix">
@@ -126,7 +127,7 @@ function WeekMatrix({ rows, people, from, data, unit, unitName }: { unit: Unit; 
           </table>
         </div>
       )}
-      {topOt.length > 0 && <p className="muted">Tăng ca nhiều nhất tuần: {topOt.map((person) => `${person.name} (${unit(person.otHours)} ${unitName})`).join(", ")}</p>}
+      {topOt.length > 0 && <p className="muted">Tăng ca nhiều nhất tuần: {topOt.map((person) => `${person.name} (${unit(person.otHours)} công)`).join(", ")}</p>}
     </section>
   );
 }
@@ -137,23 +138,23 @@ function PeopleTable({ people, money, maxOt, showOtCap, unit }: { unit: Unit; pe
   return (
     <div className="table-scroll">
       <table className="pj-table">
-        <thead><tr><th>Mã</th><th>Họ tên</th><th>Tổ</th><th className="pj-num">Ngày công</th>{money && <th className="pj-num">Giờ thường</th>}<th className="pj-num">TC thường</th><th className="pj-num">TC nghỉ tuần</th><th className="pj-num">TC lễ</th><th className="pj-num">Tổng TC{money ? "" : " (công)"}</th>{money && <th className="pj-num">Thành tiền</th>}<th>Ghi chú</th></tr></thead>
+        <thead><tr><th>Mã</th><th>Họ tên</th><th>Tổ</th>{money && <th className="pj-num">Ngày có mặt</th>}<th className="pj-num">Ngày công</th><th className="pj-num">TC thường</th><th className="pj-num">TC nghỉ tuần</th><th className="pj-num">TC lễ</th><th className="pj-num">Tổng TC (công)</th>{money && <th className="pj-num">Thành tiền</th>}<th>Ghi chú</th></tr></thead>
         <tbody>{people.map((person) => (
           <tr key={person.employeeId}>
             <td>{person.code}</td>
             <td>{person.name}</td>
             <td>{person.team}</td>
-            <td className="pj-num">{money ? person.daysPresent : unit(person.regularHours)}</td>
-            {money && <td className="pj-num">{unit(person.regularHours)}</td>}
+            {money && <td className="pj-num">{person.daysPresent}</td>}
+            <td className="pj-num">{unit(person.regularHours)}</td>
             <td className="pj-num">{unit(person.otByType.weekday)}</td>
             <td className="pj-num">{unit(person.otByType.weekly_off)}</td>
             <td className="pj-num">{unit(person.otByType.holiday)}</td>
-            <td className="pj-num">{showOtCap && person.otOverMonth ? <span className="pill bad" title={`Quá trần ${maxOt} giờ tăng ca/tháng`}>{unit(person.otHours)}</span> : unit(person.otHours)}</td>
+            <td className="pj-num">{showOtCap && person.otOverMonth ? <span className="pill bad" title={`Quá trần ${unit(maxOt)} công tăng ca/tháng (${maxOt} giờ theo luật)`}>{unit(person.otHours)}</span> : unit(person.otHours)}</td>
             {money && <td className="pj-num">{formatVnd(person.amount)}</td>}
-            <td>{[person.hasPending && "Có phiếu chưa duyệt", money && person.missingRate && "Thiếu đơn giá", showOtCap && person.otOverMonth && `Quá ${maxOt} giờ TC/tháng`].filter(Boolean).join(" · ")}</td>
+            <td>{[person.hasPending && "Có phiếu chưa duyệt", money && person.missingRate && "Thiếu đơn giá", showOtCap && person.otOverMonth && `Quá ${unit(maxOt)} công TC/tháng`].filter(Boolean).join(" · ")}</td>
           </tr>
         ))}</tbody>
-        <tfoot><tr><td /><td>Tổng ({people.length} người)</td><td /><td className="pj-num">{money ? sum((person) => person.daysPresent) : unit(sum((person) => person.regularHours))}</td>{money && <td className="pj-num">{unit(sum((person) => person.regularHours))}</td>}<td className="pj-num">{unit(sum((person) => person.otByType.weekday))}</td><td className="pj-num">{unit(sum((person) => person.otByType.weekly_off))}</td><td className="pj-num">{unit(sum((person) => person.otByType.holiday))}</td><td className="pj-num">{unit(sum((person) => person.otHours))}</td>{money && <td className="pj-num">{formatVnd(sum((person) => person.amount))}</td>}<td /></tr></tfoot>
+        <tfoot><tr><td /><td>Tổng ({people.length} người)</td><td />{money && <td className="pj-num">{sum((person) => person.daysPresent)}</td>}<td className="pj-num">{unit(sum((person) => person.regularHours))}</td><td className="pj-num">{unit(sum((person) => person.otByType.weekday))}</td><td className="pj-num">{unit(sum((person) => person.otByType.weekly_off))}</td><td className="pj-num">{unit(sum((person) => person.otByType.holiday))}</td><td className="pj-num">{unit(sum((person) => person.otHours))}</td>{money && <td className="pj-num">{formatVnd(sum((person) => person.amount))}</td>}<td /></tr></tfoot>
       </table>
     </div>
   );
