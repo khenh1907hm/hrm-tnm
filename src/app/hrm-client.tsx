@@ -28,6 +28,7 @@ import { useBackend, type Backend } from "./_components/useBackend";
 import { filtersFromSearch, filtersToSearch } from "./_components/listQuery";
 import { getSupabaseClient } from "../lib/supabase/client";
 import { LoginScreen, PendingAccessScreen } from "./_components/LoginScreen";
+import { MaintenanceScreen, useMaintenance } from "./_components/MaintenanceNotice";
 import type { FileFolder } from "./_components/fileStore";
 import { photoRef } from "../modules/employees/photo";
 import { canOpenView, firstOpenView, mobileAppPath, parseRoute, PREFER_DESKTOP_KEY, projectPath, purchasePath, routePath, shouldUseMobileApp, VIEW_TITLES } from "./_components/routes";
@@ -97,7 +98,8 @@ export default function HrmClient() {
       window.location.replace(mobileAppPath(window.location.pathname, window.location.search));
     }
   }, []);
-  if (backend.status === "loading") return <SkeletonShell />;
+  const maintenance = useMaintenance(backend.status === "loading");
+  if (backend.status === "loading") return maintenance ? <MaintenanceScreen /> : <SkeletonShell />;
   // Kho Skill xem công khai được, không bắt đăng nhập
   if (backend.status === "signedOut") return parseRoute(pathname)?.view === "skills" ? <SkillsClient /> : <LoginScreen onSignIn={backend.signIn} />;
   if (backend.status === "switched") return <AccountSwitchedScreen previousEmail={backend.previousEmail} email={backend.email} onKeep={backend.keep} onSignOut={() => void backend.signOut()} />;

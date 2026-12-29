@@ -4,10 +4,11 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GridBackground } from "@/components/GridBackground";
 import { LogoLoader } from "@/components/LogoLoader";
+import { MaintenanceNotice, useMaintenance } from "@/components/MaintenanceNotice";
 import { ToastProvider } from "@/components/Toast";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { useOrientationPolicy } from "@/lib/layout";
@@ -17,20 +18,22 @@ import { colors, fonts, gradients } from "@/lib/theme";
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 /** Màn hình mở app: nền Bầu trời + lưới, logo TNM có vòng tải chạy quanh. */
-function LoadingScreen({ fontsReady }: { fontsReady: boolean }) {
+function LoadingScreen({ fontsReady, maintenance = false }: { fontsReady: boolean; maintenance?: boolean }) {
   return (
     <LinearGradient colors={gradients.skyline} locations={gradients.skylineStops} start={{ x: 0, y: 0 }} end={{ x: 0.8, y: 1 }} style={styles.loading}>
       <GridBackground tone="light" />
       <LogoLoader />
       {fontsReady && <Text style={styles.loadingName}>Thiên Nhật Minh</Text>}
-      {fontsReady && <Text style={styles.loadingSub}>Đang tải dữ liệu…</Text>}
+      {fontsReady && !maintenance && <Text style={styles.loadingSub}>Đang tải dữ liệu…</Text>}
+      {maintenance && <View style={styles.loadingNotice}><MaintenanceNotice /></View>}
     </LinearGradient>
   );
 }
 
 function RootStack() {
   const { status } = useAuth();
-  if (status === "loading") return <LoadingScreen fontsReady />;
+  const maintenance = useMaintenance(status === "loading");
+  if (status === "loading") return <LoadingScreen fontsReady maintenance={maintenance} />;
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: "fade" }}>
       <Stack.Protected guard={status === "signedOut"}>
@@ -80,5 +83,6 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
   loadingName: { marginTop: 8, fontSize: 20, lineHeight: 28, fontFamily: fonts.black, color: "#fff" },
+  loadingNotice: { width: "100%", paddingHorizontal: 20, alignItems: "center" },
   loadingSub: { fontSize: 12, lineHeight: 16, fontFamily: fonts.regular, color: "rgba(255,255,255,0.85)" },
 });

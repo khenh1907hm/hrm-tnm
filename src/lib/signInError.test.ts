@@ -6,9 +6,10 @@ describe("signInErrorMessage", () => {
     expect(signInErrorMessage({ status: 400, code: "invalid_credentials", message: "Invalid login credentials" })).toMatch(/mật khẩu không đúng/);
     expect(isWrongPassword({ message: "Invalid login credentials" })).toBe(true);
   });
-  it("dự án Supabase bị khóa hạn mức (402) không đổ lỗi cho mật khẩu", () => {
+  it("máy chủ tạm ngưng (402): báo bảo trì, không đổ lỗi cho mật khẩu, không lộ chi tiết kỹ thuật", () => {
     const error = { status: 402, message: "Service for this project is restricted due to the following violations: exceed_storage_size_quota." };
-    expect(signInErrorMessage(error)).toMatch(/vượt hạn mức/);
+    expect(signInErrorMessage(error)).toMatch(/đang được bảo trì/);
+    expect(signInErrorMessage(error)).not.toMatch(/Supabase|hạn mức/i);
     expect(isWrongPassword(error)).toBe(false);
   });
   it("tài khoản khóa, thử quá nhiều, mất mạng", () => {

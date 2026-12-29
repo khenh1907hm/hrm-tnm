@@ -6,6 +6,7 @@ import { Glyph } from "@/components/AppIcon";
 import { HeaderBand } from "@/components/Brand";
 import { GradientButton } from "@/components/GradientButton";
 import { GridBackground } from "@/components/GridBackground";
+import { MaintenanceNotice, useMaintenance } from "@/components/MaintenanceNotice";
 import { Mascot } from "@/components/Mascot";
 import { useAuth } from "@/lib/auth";
 import { useLayout } from "@/lib/layout";
@@ -31,7 +32,8 @@ export default function LoginScreen() {
     if (message) setError(message);
   };
 
-  const shownError = error ?? notice;
+  const maintenance = useMaintenance(true);
+  const shownError = maintenance ? null : error ?? notice;
   // Nhân vật chào: điện thoại 130–180, tablet 180–260 theo chiều cao cửa sổ; cửa sổ quá thấp thì ẩn.
   const { height: winHeight, tablet } = useLayout();
   const mascotHeight = winHeight < 620 ? 0
@@ -48,6 +50,7 @@ export default function LoginScreen() {
 
           <View style={styles.cardWrap}>
           <View style={styles.card}>
+            {maintenance && <MaintenanceNotice />}
             <View style={styles.field}>
               <Text style={styles.label}>Email hoặc mã nhân viên</Text>
               <View style={[styles.inputRow, focused === "login" && styles.inputFocused]}>

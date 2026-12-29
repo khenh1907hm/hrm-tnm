@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { takeKickMessage } from "./singleSession";
 import Image from "next/image";
+import { MaintenanceNotice, useMaintenance } from "./MaintenanceNotice";
 import { Clock, LogIn, LogOut } from "lucide-react";
 
 function LoginBrand() {
@@ -19,6 +20,7 @@ export function LoginScreen(props: { onSignIn: (email: string, password: string)
   // Vừa bị đăng xuất vì đăng nhập nơi khác / quá 24 giờ: báo lý do
   const [error, setError] = useState(() => (typeof window === "undefined" ? "" : takeKickMessage() ?? ""));
   const [busy, setBusy] = useState(false);
+  const maintenance = useMaintenance(true);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -34,9 +36,10 @@ export function LoginScreen(props: { onSignIn: (email: string, password: string)
       <form className="login-card panel" onSubmit={(event) => void submit(event)} noValidate>
         <LoginBrand />
         <h1>Đăng nhập</h1>
+        {maintenance && <MaintenanceNotice />}
         <label className="field"><span>Email hoặc mã nhân viên</span><input type="text" autoCapitalize="none" autoComplete="username" placeholder="vd: TNM001" value={email} onChange={(event) => setEmail(event.target.value)} aria-describedby={error ? "login-error" : undefined} /></label>
         <label className="field"><span>Mật khẩu</span><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-        {error && <p id="login-error" className="form-error" role="alert">{error}</p>}
+        {error && !maintenance && <p id="login-error" className="form-error" role="alert">{error}</p>}
         <button type="submit" className="button primary" disabled={busy}><LogIn className="ico" size={16} aria-hidden="true" /> {busy ? "Đang đăng nhập…" : "Đăng nhập"}</button>
         <p className="muted login-hint">Tài khoản do quản trị viên cấp. Liên hệ Admin nếu quên mật khẩu.</p>
         <a className="login-site" href="https://www.thiennhatminh.com" target="_blank" rel="noopener noreferrer">www.thiennhatminh.com</a>

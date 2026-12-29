@@ -93,6 +93,7 @@ tbody tr:hover{background:var(--soft)}
 .login-card h1{font-size:22px;margin:4px 0 0}
 .login-card .button{width:100%;min-height:42px}
 .login-hint{font-size:13px;margin:0}
+.maintenance-notice{display:grid;gap:6px;background:var(--warn-bg);color:var(--warn);border:1px solid currentColor;border-radius:8px;padding:12px 14px;font-size:14px;line-height:1.5}.maintenance-notice p{margin:0}.maintenance-notice b{display:flex;align-items:center;gap:6px}
 .login-brand{padding:0;gap:12px}.login-logo{width:56px;height:auto;flex-shrink:0}
 .login-site{justify-self:center;font-size:12px;color:var(--muted);text-decoration:none;padding-top:10px;border-top:1px solid var(--line);width:100%;text-align:center}.login-site:hover,.login-site:focus-visible{color:var(--brand);text-decoration:underline}
 .side-user{font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
