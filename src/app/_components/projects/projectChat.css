@@ -1,5 +1,7 @@
 /* Trao đổi và giao việc trong dự án */
-.pc-chat { position: relative; display: flex; flex-direction: column; min-width: 0; height: max(460px, calc(100dvh - 190px)); overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.pc-chat { position: relative; display: flex; flex-direction: column; min-width: 0; --pc-below: 12px; scroll-margin-bottom: var(--pc-below); height: max(320px, calc(100dvh - var(--pc-top, 252px) - var(--pc-below))); overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+/* Trang nhân viên trên điện thoại: chừa thanh tab cố định ở đáy */
+@media (max-width: 768px) { body:has(.emp-tabbar) .pc-chat { --pc-below: calc(76px + env(safe-area-inset-bottom)); } }
 .pj-dock-body > .pc-chat { height: 100%; border: 0; border-radius: 0; }
 .pc-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .pc-composer { position: relative; display: grid; gap: 8px; padding: 8px 12px 10px; border-top: 1px solid var(--line); background: var(--surface); }

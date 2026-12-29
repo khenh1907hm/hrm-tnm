@@ -78,6 +78,24 @@ export function ProjectChatTab({ data, viewer, setNotice, active = true }: Pick<
 
   const messages = page?.messages;
 
+  // Khung cao vừa đúng phần màn hình còn lại dưới đầu trang (tên dự án, thanh tab dài ngắn tùy dự án) để ô nhắn luôn hiện.
+  // Điện thoại: đầu trang chiếm gần hết màn hình thì giữ khung cao, mở tab là cuộn tới ô nhắn. Khung nổi (ChatDock) tự có chiều cao riêng.
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const view = frame.current;
+    if (!view || view.closest(".pj-dock")) return;
+    const measure = () => {
+      const top = Math.round(view.getBoundingClientRect().top + window.scrollY), fits = window.innerHeight - top >= 320;
+      view.style.setProperty("--pc-top", `${fits ? top : 190}px`);
+      return fits;
+    };
+    if (!measure()) view.scrollIntoView({ block: "end" });
+    window.addEventListener("resize", measure);
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    watch?.observe(document.body);
+    return () => { window.removeEventListener("resize", measure); watch?.disconnect(); };
+  }, []);
+
   // Cuộn: đang ở cuối thì theo tin mới; đang đọc tin cũ thì giữ nguyên chỗ, chỉ hiện nút "Tin mới"
   const box = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
@@ -141,7 +159,7 @@ export function ProjectChatTab({ data, viewer, setNotice, active = true }: Pick<
   const itemProps = { me, isPm: viewer.isPm, isAdmin: viewer.isAdmin, today: data.today, projectId, setNotice, act, onReply: setReplyTo, onQuote: setTarget };
 
   return (
-    <div className="pc-chat">
+    <div className="pc-chat" ref={frame}>
       <div className="pc-top">
         {people && people.length > 0 && <span className="muted" title={people.map((person) => person.name).join(", ")}>{people.length} người trong nhóm</span>}
       </div>
