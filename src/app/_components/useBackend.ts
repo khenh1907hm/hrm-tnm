@@ -7,6 +7,7 @@ import { fixedClock, systemClock } from "../../lib/clock";
 import { randomIds, sequentialIds } from "../../lib/ids";
 import { getSupabaseClient } from "../../lib/supabase/client";
 import { loginCandidates } from "../../lib/workerLogin";
+import { isWrongPassword, signInErrorMessage } from "@/lib/signInError";
 import { effectiveAccess, needsHrWorkspace, type AccessKey, type Actor, type ActorRole } from "../../modules/auth/permissions";
 import { cacheRepositories, TAB_REFRESH_GAP_MS, type CacheStatus, type RepositoryCache } from "../../repositories/cached";
 import { createDemoRepositories } from "../../repositories/memory/seedDemo";
@@ -195,12 +196,13 @@ export function useBackend(): Backend {
     try {
       for (const candidate of loginCandidates(email)) {
         ({ error } = await client.auth.signInWithPassword({ email: candidate, password }));
-        if (!error) break;
+        // Lỗi khác sai mật khẩu (mất mạng, máy chủ khóa): thử đuôi email khác cũng vô ích
+        if (!error || !isWrongPassword(error)) break;
       }
     } finally { localSignIn.current = false; }
     // Một tài khoản một nơi: máy này thành phiên duy nhất, các nơi khác bị đăng xuất
     if (!error) await claimSession(client);
-    return error ? "Email (mã nhân viên) hoặc mật khẩu không đúng." : null;
+    return error ? signInErrorMessage(error) : null;
   }, [client]);
 
   const signOut = useCallback(async () => {

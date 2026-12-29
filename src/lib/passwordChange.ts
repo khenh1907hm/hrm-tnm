@@ -1,4 +1,5 @@
 import { MIN_PASSWORD_LENGTH } from "./accountAdmin";
+import { isWrongPassword, signInErrorMessage } from "./signInError";
 
 export type PasswordChangeInput = { current: string; next: string; confirm: string };
 
@@ -21,7 +22,7 @@ export async function changeOwnPassword(auth: AuthClient, email: string, input: 
   const invalid = passwordChangeError(input);
   if (invalid) return invalid;
   const verified = await auth.signInWithPassword({ email, password: input.current });
-  if (verified.error) return "Mật khẩu hiện tại không đúng.";
+  if (verified.error) return isWrongPassword(verified.error) ? "Mật khẩu hiện tại không đúng." : signInErrorMessage(verified.error);
   const updated = await auth.updateUser({ password: input.next });
   if (updated.error) return /different|same/i.test(updated.error.message) ? "Mật khẩu mới phải khác mật khẩu hiện tại." : "Không đổi được mật khẩu. Thử lại sau.";
   return null;

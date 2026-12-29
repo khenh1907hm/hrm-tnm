@@ -4,6 +4,7 @@ import { AppState } from "react-native";
 import { checkSession, claimSession, dropLocalSession, forgetSessionKey, kickMessage, safeSignOut } from "./singleSession";
 import { supabase, supabaseConfigured } from "./supabase";
 import { loginCandidates } from "./workerLogin";
+import { isWrongPassword, signInErrorMessage } from "./signInError";
 
 export type AuthStatus = "loading" | "signedOut" | "pending" | "ready";
 
@@ -84,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     for (const email of loginCandidates(login)) {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (!error) { failed = false; break; }
-      if (!/invalid login credentials/i.test(error.message)) return "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.";
+      if (!isWrongPassword(error)) return signInErrorMessage(error);
     }
     if (failed) return "Email (mã nhân viên) hoặc mật khẩu không đúng.";
     await claimSession(supabase);
