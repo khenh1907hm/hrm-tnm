@@ -56,8 +56,10 @@ export function ApprovalChain(props: { store: PurchaseStore; docType: ApprovalDo
       setNotice(`Đã nhắc ${sent} người (thông báo + email).`, "success");
     } catch (error) { setNotice(errorMessage(error), "error"); }
   };
-  // Giám đốc duyệt ngay: bước Lãnh đạo còn chờ, phiếu chưa bị trả về
-  const leaderPending = steps.some((step) => step.role === "leader" && step.result === "pending") && !steps.some((step) => step.result === "returned");
+  // Giám đốc duyệt ngay: nút nằm tại bước Lãnh đạo còn chờ (bước cuối nếu có nhiều), phiếu chưa bị trả về.
+  // Đã đến lượt Giám đốc ký bước đó thì dùng nút Ký / Trả về bình thường.
+  const leaderStep = returned ? undefined : steps.filter((step) => step.role === "leader" && step.result === "pending").at(-1);
+  const directorStepId = isDirector && leaderStep && !leaderStep.canSign ? leaderStep.id : null;
   const approveNow = async () => {
     const note = await promptDialog("Giám đốc duyệt ngay (các bước trước chưa ký sẽ được bỏ qua). Ghi chú (có thể để trống):");
     if (note === null) return;
@@ -70,9 +72,7 @@ export function ApprovalChain(props: { store: PurchaseStore; docType: ApprovalDo
   };
   return (
     <section className={`panel pj-section${props.compact ? " ap-chain-compact" : ""}`} aria-label={props.title ?? "Chuỗi ký duyệt"}>
-      <h2 className="ap-chain-head"><span><ClipboardSignature className="ico" size={18} aria-hidden="true" /> {props.title ?? "Chuỗi ký duyệt"}</span>
-        {isDirector && leaderPending && <button type="button" className="button primary" onClick={() => void approveNow()}><Crown className="ico" size={15} aria-hidden="true" /> Giám đốc duyệt ngay</button>}
-      </h2>
+      <h2 className="ap-chain-head"><span><ClipboardSignature className="ico" size={18} aria-hidden="true" /> {props.title ?? "Chuỗi ký duyệt"}</span></h2>
       <ol className="ap-chain">
         {steps.map((step) => {
           const [label, tone] = RESULT[step.result];
@@ -90,6 +90,11 @@ export function ApprovalChain(props: { store: PurchaseStore; docType: ApprovalDo
               {step.id === currentId && !step.canSign && (
                 <span className="ap-actions">
                   <button type="button" className="button ap-remind" onClick={() => void remind(step)} title="Đẩy thông báo gấp tới người cần ký"><BellRing className="ico" size={15} aria-hidden="true" /> Nhắc</button>
+                </span>
+              )}
+              {step.id === directorStepId && (
+                <span className="ap-actions">
+                  <button type="button" className="button primary" onClick={() => void approveNow()} title="Duyệt phiếu ngay, các bước trước chưa ký sẽ được bỏ qua"><Crown className="ico" size={15} aria-hidden="true" /> Giám đốc duyệt ngay</button>
                 </span>
               )}
               {step.canSign && (
