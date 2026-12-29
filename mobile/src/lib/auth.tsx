@@ -21,8 +21,10 @@ type AuthValue = {
 
 const AuthContext = createContext<AuthValue | null>(null);
 
-async function loadRole(userId: string): Promise<{ role: string; employeeId: string | null }> {
-  const { data } = await supabase.from("profiles").select("role, employee_id").eq("id", userId).maybeSingle();
+/** null = chưa đọc được (mất mạng, máy chủ lỗi): không được coi là mất quyền. */
+async function loadRole(userId: string): Promise<{ role: string; employeeId: string | null } | null> {
+  const { data, error } = await supabase.from("profiles").select("role, employee_id").eq("id", userId).maybeSingle();
+  if (error) return null;
   // Giống web (workspaceRole.ts): giá trị lạ hoặc thiếu → chờ cấp quyền
   const known = ["admin", "hr", "engineer", "employee"];
   const role = typeof data?.role === "string" && known.includes(data.role) ? data.role : "pending";
@@ -47,8 +49,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!userId) { setRole(null); return; }
     let active = true;
-    void loadRole(userId).then((next) => { if (active) setRole({ userId, ...next }); });
-    return () => { active = false; };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = (wait: number) => void loadRole(userId).catch(() => null).then((next) => {
+      if (!active) return;
+      if (next) setRole({ userId, ...next });
+      else timer = setTimeout(() => load(Math.min(wait * 3, 10_000)), wait);
+    });
+    load(1_000);
+    return () => { active = false; clearTimeout(timer); };
   }, [userId]);
 
   // Một tài khoản một nơi: kiểm tra mỗi phút và mỗi lần mở lại app

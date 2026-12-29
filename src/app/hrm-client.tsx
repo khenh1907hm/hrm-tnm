@@ -23,6 +23,7 @@ import { useReportTemplates } from "./_components/useReportTemplates";
 import { usePartners } from "./_components/usePartners";
 import { useToast } from "./_components/Toast";
 import { ReasonDialog } from "./_components/ReasonDialog";
+import { AccountSwitchedScreen } from "./_components/AccountSwitchedScreen";
 import { useBackend, type Backend } from "./_components/useBackend";
 import { filtersFromSearch, filtersToSearch } from "./_components/listQuery";
 import { getSupabaseClient } from "../lib/supabase/client";
@@ -99,6 +100,7 @@ export default function HrmClient() {
   if (backend.status === "loading") return <SkeletonShell />;
   // Kho Skill xem công khai được, không bắt đăng nhập
   if (backend.status === "signedOut") return parseRoute(pathname)?.view === "skills" ? <SkillsClient /> : <LoginScreen onSignIn={backend.signIn} />;
+  if (backend.status === "switched") return <AccountSwitchedScreen previousEmail={backend.previousEmail} email={backend.email} onKeep={backend.keep} onSignOut={() => void backend.signOut()} />;
   if (backend.status === "pending") return <PendingAccessScreen email={backend.email} onSignOut={() => void backend.signOut()} />;
   if (backend.status === "employee") return <EmployeeWorkspace role={backend.role} canUseTools={backend.canUseTools} actor={backend.actor} mode={backend.mode} email={backend.email} onSignOut={() => void backend.signOut()} onExitPreview={backend.exitPreview} />;
   return <HrmWorkspace backend={backend} />;

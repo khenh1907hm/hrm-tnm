@@ -14,6 +14,7 @@ import { createSupabaseRepositories } from "../../repositories/supabase/createSu
 import { createStorageFileStore, type FileStore } from "./fileStore";
 import { readyLive, reconcileLive, type LiveBinding } from "./liveSession";
 import type { App } from "./shared";
+import { readTabAccount, switchedFrom, writeTabAccount, type TabAccount } from "./tabAccount";
 import { parseProfileRole, type ProfileRole } from "./workspaceRole";
 
 const DEMO_NOW = "2026-10-12T09:00:00+07:00";
@@ -26,6 +27,8 @@ export type Backend =
   | { status: "signedOut"; signIn: (email: string, password: string) => Promise<string | null> }
   /** Đã đăng nhập nhưng chưa được admin cấp quyền (vai trò pending / không có hồ sơ). */
   | { status: "pending"; email: string | null; signOut: () => Promise<void> }
+  /** Tab khác của trình duyệt vừa đăng nhập tài khoản khác: hỏi trước khi đổi tab này theo. */
+  | { status: "switched"; previousEmail: string; email: string | null; keep: () => void; signOut: () => Promise<void> }
   /** Không có mục nhân sự nào: chỉ Kho Skill AI (và Công cụ nếu được cấp), không dựng app nhân sự. */
   | { status: "employee"; role: Exclude<ActorRole, "admin">; canUseTools: boolean; actor: Actor; mode: "demo" | "live"; email: string | null; signOut: () => Promise<void>; exitPreview?: () => void }
   | {
@@ -41,10 +44,16 @@ type Live = LiveBinding<App> & { cache: RepositoryCache };
 type Profile = { userId: string; role: ProfileRole; permissions: unknown; positions: string[]; deptAccess: string[] | null };
 type SupabaseClientLike = NonNullable<ReturnType<typeof getSupabaseClient>>;
 
-/** Vai trò và các mục quyền của người dùng; không đọc được hoặc vai trò lạ → chờ cấp quyền. */
-async function fetchProfile(client: SupabaseClientLike, id: string): Promise<Profile> {
+const PROFILE_RETRY_MS = [1_000, 3_000, 10_000];
+
+/**
+ * Vai trò và các mục quyền của người dùng; không có hồ sơ hoặc vai trò lạ → chờ cấp quyền.
+ * Lỗi mạng / máy chủ → null (chưa biết), không được coi là mất quyền: trước đây Admin rớt mạng một nhịp là bị hiện "chờ cấp quyền".
+ */
+async function fetchProfile(client: SupabaseClientLike, id: string): Promise<Profile | null> {
   // "*" để vẫn chạy khi máy chủ chưa có cột dept_access (khi đó quyền chức danh tính như cũ)
-  const { data } = await client.from("profiles").select("*").eq("id", id).single();
+  const { data, error } = await client.from("profiles").select("*").eq("id", id).maybeSingle();
+  if (error) return null;
   const row = (data ?? {}) as Record<string, unknown>;
   return { userId: id, role: parseProfileRole(row.role), permissions: row.permissions ?? null, positions: Array.isArray(row.positions) ? row.positions as string[] : [], deptAccess: Array.isArray(row.dept_access) ? row.dept_access as string[] : null };
 }
@@ -66,6 +75,8 @@ export function useBackend(): Backend {
   const [demoEmployee, setDemoEmployee] = useState(false);
   const [live, setLive] = useState<Live | null>(null);
   const liveRef = useRef<Live | null>(null);
+  const [switched, setSwitched] = useState<TabAccount | null>(null);
+  const localSignIn = useRef(false);
   const userId = session?.user.id ?? null;
   const ownProfile = profile && profile.userId === userId ? profile : null;
   const access = ownProfile ? effectiveAccess(ownProfile.role, ownProfile.permissions, ownProfile.positions, ownProfile.deptAccess) : [];
@@ -86,8 +97,17 @@ export function useBackend(): Backend {
   // Chế độ thật: theo dõi phiên đăng nhập (kể cả hết hạn, đăng xuất ở tab khác)
   useEffect(() => {
     if (!client) return;
-    void client.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = client.auth.onAuthStateChange((_event, next) => setSession(next));
+    const apply = (next: Session | null) => {
+      if (next) {
+        const account = { id: next.user.id, email: next.user.email ?? "" };
+        const previous = switchedFrom(readTabAccount(), account, localSignIn.current);
+        if (!previous) writeTabAccount(account);
+        setSwitched(previous);
+      }
+      setSession(next);
+    };
+    void client.auth.getSession().then(({ data }) => apply(data.session));
+    const { data } = client.auth.onAuthStateChange((_event, next) => apply(next));
     return () => data.subscription.unsubscribe();
   }, [client]);
 
@@ -95,8 +115,15 @@ export function useBackend(): Backend {
   useEffect(() => {
     if (!client || !userId) return;
     let active = true;
-    void fetchProfile(client, userId).then((next) => { if (active) setProfile(sameProfile(next)); });
-    return () => { active = false; };
+    let timer: number | undefined;
+    // Chưa đọc được (mất mạng…) thì thử lại, trong lúc đó vẫn hiện "đang tải"
+    const load = (attempt: number) => void fetchProfile(client, userId).catch(() => null).then((next) => {
+      if (!active) return;
+      if (next) setProfile(sameProfile(next));
+      else timer = window.setTimeout(() => load(attempt + 1), PROFILE_RETRY_MS[Math.min(attempt, PROFILE_RETRY_MS.length - 1)]);
+    });
+    load(0);
+    return () => { active = false; window.clearTimeout(timer); };
   }, [client, userId]);
 
   // Đồng bộ app chế độ thật với phiên: khác người hoặc khác vai trò → xóa bộ nhớ tạm cũ, dựng lại
@@ -121,7 +148,7 @@ export function useBackend(): Backend {
       current?.cache.refreshExpired();
       if (!current || Date.now() - lastRoleCheck < TAB_REFRESH_GAP_MS) return;
       lastRoleCheck = Date.now();
-      void fetchProfile(client, current.userId).then((next) => setProfile(sameProfile(next)));
+      void fetchProfile(client, current.userId).then((next) => { if (next) setProfile(sameProfile(next)); }, () => undefined);
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
@@ -164,10 +191,13 @@ export function useBackend(): Backend {
     let error: unknown = null;
     // Bỏ khóa phiên cũ của trình duyệt trước khi đăng nhập (kiểm tra định kỳ sẽ nhận phiên mới)
     forgetSessionKey();
-    for (const candidate of loginCandidates(email)) {
-      ({ error } = await client.auth.signInWithPassword({ email: candidate, password }));
-      if (!error) break;
-    }
+    localSignIn.current = true;
+    try {
+      for (const candidate of loginCandidates(email)) {
+        ({ error } = await client.auth.signInWithPassword({ email: candidate, password }));
+        if (!error) break;
+      }
+    } finally { localSignIn.current = false; }
     // Một tài khoản một nơi: máy này thành phiên duy nhất, các nơi khác bị đăng xuất
     if (!error) await claimSession(client);
     return error ? "Email (mã nhân viên) hoặc mật khẩu không đúng." : null;
@@ -181,6 +211,8 @@ export function useBackend(): Backend {
     setProfile(null);
     forgetSessionKey();
     clearAccountCache();
+    writeTabAccount(null);
+    setSwitched(null);
     if (client) await safeSignOut(client);
   }, [client]);
 
@@ -188,6 +220,7 @@ export function useBackend(): Backend {
   if (!client) return demoApp ? { status: "ready", mode: "demo", app: demoApp, actor: demoActor, setActor: setDemoActor, email: null, fileStore: null, signOut: async () => undefined, dataStatus: NO_STATUS, previewEmployee: () => setDemoEmployee(true) } : { status: "loading" };
   if (session === undefined) return { status: "loading" };
   if (session === null) return { status: "signedOut", signIn };
+  if (switched) return { status: "switched", previousEmail: switched.email, email: session.user.email ?? null, keep: () => { writeTabAccount({ id: session.user.id, email: session.user.email ?? "" }); setSwitched(null); }, signOut };
   if (profile?.userId === session.user.id && profile.role === "pending") return { status: "pending", email: session.user.email ?? null, signOut };
   if (ownProfile && ownProfile.role !== "pending" && ownProfile.role !== "admin" && !needsHrWorkspace(access)) return { status: "employee", role: ownProfile.role, canUseTools: access.includes("tools"), actor: { id: session.user.id, role: ownProfile.role, access, positions: ownProfile.positions }, mode: "live", email: session.user.email ?? null, signOut };
   // Chỉ trả app dựng cho đúng người và đúng vai trò hiện tại; trong lúc dựng lại thì hiện "đang tải"
