@@ -22,6 +22,13 @@ export const ATTACHMENT_LABELS: Record<keyof ExplanatoryAttachments, string> = {
 };
 export const noAttachments = (): ExplanatoryAttachments => ({ customerRequest: false, overQuote: false, incident: false, drawing: false });
 
+/** Tệp đính kèm riêng của một mã: loại tệp "line-<mã>" trong bảng explanatory_attachments. */
+export const lineFileKind = (code: string) => `line-${code}`;
+export const lineFileCode = (kind: string) => (kind.startsWith("line-") ? kind.slice(5) : null);
+/** Mã phải kèm tệp khi gửi ký: vượt ngân sách hoặc đã ghi giải thích riêng. Trả về các mã còn thiếu tệp. */
+export const linesMissingFile = (lines: readonly ExplanatoryLine[], kinds: ReadonlySet<string>) =>
+  lines.filter((line) => (lineE(line) > 0 || (line.note ?? "").trim() !== "") && !kinds.has(lineFileKind(line.code))).map((line) => line.code);
+
 export type ExplanatoryReport = {
   id: string;
   projectId: string;

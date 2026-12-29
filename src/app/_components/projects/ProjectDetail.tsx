@@ -19,8 +19,8 @@ import { AsideSlotContext } from "./asideSlot";
 import { CONTRACT_STATE_UI, myAccount, projectApprovers, projectContractStates, type ContractState } from "../accountApi";
 import { SubmitForSigning } from "./SubmitForSigning";
 import { OverviewTab } from "./OverviewTab";
-import { errorMessage, viewerFor, type EmployeeSource, type ProjectViewer } from "./projectShared";
-import { canPrepareContract, isProjectEngineer, signsInProject } from "./ownProjectCreator";
+import { errorMessage, projectTabAllowed, viewerFor, type EmployeeSource, type ProjectViewer } from "./projectShared";
+import { canPrepareContract, isProjectEngineer, signsInProject, seesProjectPurchases } from "./ownProjectCreator";
 import { formatDateVn } from "./ProjectsPage";
 import type { ProcurementStage } from "../purchases/ProjectProcurement";
 import { confirmDialog, promptDialog } from "../dialogs";
@@ -155,15 +155,22 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
     void isProjectEngineer(project.id).then((value) => { if (active) setIsEngineer(value); });
     return () => { active = false; };
   }, [store.mode, project.id]);
+  const [purchaseView, setPurchaseView] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (store.mode !== "live") return;
+    let active = true;
+    void seesProjectPurchases(project.id).then((value) => { if (active) setPurchaseView(value); });
+    return () => { active = false; };
+  }, [store.mode, project.id]);
   const viewer = useMemo(() => {
     if (!data) return null;
-    const base = viewerFor(actor, data.myEmployeeId, project, data.members);
+    const local = viewerFor(actor, data.myEmployeeId, project, data.members);
+    const base = { ...local, seesPurchasing: purchaseView ?? local.seesPurchasing };
     return isEngineer ? { ...base, isLead: true, canSeeMoney: true } : base;
-  }, [actor, data, project, isEngineer]);
+  }, [actor, data, project, isEngineer, purchaseView]);
   const signsHere = approverAccess.isApprover || approverAccess.isDirector;
   // Overview chỉ Admin và Giám đốc xem; người khác (kể cả mở bằng đường dẫn) vào thẳng Org Chart & Members
   const seesOverview = actor.role === "admin" || approverAccess.isDirector;
-  const tab: Tab = picked === "overview" && !seesOverview ? "members" : picked;
   // Kỹ sư lập được Confirm Contract thì thấy tab này (không kèm tiền ở các tab khác)
   const [preparesContract, setPreparesContract] = useState(false);
   useEffect(() => {
@@ -172,6 +179,9 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
     void canPrepareContract(project.id).then((value) => { if (active) setPreparesContract(value === true); });
     return () => { active = false; };
   }, [store.mode, project.id]);
+  // Mục không được xem (kể cả mở bằng đường dẫn) thì về Org Chart & Members
+  const allowed = (key: Tab) => key === "overview" ? seesOverview : !viewer || isMaintenance || projectTabAllowed(key, viewer, { seesOverview, signsHere, preparesContract });
+  const tab: Tab = allowed(picked) ? picked : "members";
   // Tin mới trong Trao đổi & giao việc (mở tab là coi như đã đọc)
   const [unread, setUnread] = useState(0);
   const [chatOpen, setChatOpen] = useState(false);
@@ -192,7 +202,7 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
   }, [store.mode, project.id, data]);
   const stateUi = contractState && !isMaintenance ? CONTRACT_STATE_UI[contractState] : null;
   // Dự án Bảo trì: người làm bảo trì (Org Chart & Members) chỉ PM (và người quản lý dự án) thấy
-  const visibleTabs = isMaintenance ? MAINTENANCE_TABS.filter(([key]) => key !== "members" || viewer?.isPm || viewer?.canEditProject) : TABS.filter(([key]) => key === "overview" ? seesOverview : (key !== "budget" && key !== "contract" && key !== "explanatory") || viewer?.canSeeMoney || signsHere || actor.role === "admin" || (key === "contract" && preparesContract));
+  const visibleTabs = isMaintenance ? MAINTENANCE_TABS.filter(([key]) => key !== "members" || viewer?.isPm || viewer?.canEditProject) : TABS.filter(([key]) => viewer !== null && allowed(key));
   /** Daily Report, Monthly Report nằm trong tab Reports (đường dẫn cũ ?muc=bao-cao-ngay, ?muc=kiem-tra-dung-cu vẫn mở đúng). */
   const REPORT_TABS = new Set<Tab>(["reports", "daily", "monthly", "tools"]);
   const canDaily = Boolean(viewer?.isLead || viewer?.canEditProject || viewer?.isSafety);
@@ -244,11 +254,11 @@ Gõ lại mã dự án để xác nhận:`);
       </div>
       {stateUi && stateUi.tone !== "ok" && <div className={`cc-banner cc-${stateUi.tone}`} role="status">
         {stateUi.tone === "bad" ? "Confirm Contract bị từ chối: sửa lại ở tab Confirm Contract rồi gửi ký lại. Dự án chưa được tạo thành công." : "Dự án đang chờ: chỉ được tạo thành công khi Confirm Contract được duyệt (tab Confirm Contract, cần đính kèm Báo giá có ký)."}
-        {tab !== "contract" && <button type="button" className="link-button" onClick={() => setTab("contract")}>Mở Confirm Contract</button>}
+        {tab !== "contract" && allowed("contract") && <button type="button" className="link-button" onClick={() => setTab("contract")}>Mở Confirm Contract</button>}
       </div>}
       {/* Mở dự án là gửi ký được ngay; ở tab Confirm Contract / Ngân sách đã có nút riêng */}
       {!isMaintenance && viewer && tab !== "contract" && tab !== "budget" && <SubmitForSigning store={store} projectId={project.id} setNotice={setNotice} onOpen={setTab} onSent={() => void reload()}
-        canContract={viewer.isLead || viewer.canEditProject || preparesContract} canBudget={viewer.isLead || viewer.canEditProject} />}
+        canContract={(viewer.isLead && viewer.canSeeMoney) || viewer.canEditProject || preparesContract} canBudget={(viewer.isLead && viewer.canSeeMoney) || viewer.canEditProject} />}
       <div className="pj-tabs" role="tablist" aria-label="Mục của dự án">
         {visibleTabs.map(([key, label, form]) => <button key={key} type="button" role="tab" aria-selected={tab === key || (key === "reports" && REPORT_TABS.has(tab)) || (key === "materials" && PROCUREMENT.has(tab))} aria-label={label} title={form ? `${label} · ${form}` : undefined} onClick={() => setTab(key === "materials" && PROCUREMENT.has(tab) ? tab : key)}>{label}{key === "chat" && unread > 0 && picked !== "chat" && <span className="pj-tab-count" title={`${unread} tin mới`}>{unread > 99 ? "99+" : unread}</span>}</button>)}
       </div>
@@ -284,12 +294,12 @@ Gõ lại mã dự án để xác nhận:`);
         return (
           <>
             <div className="pj-subtabs" role="tablist" aria-label="Loại báo cáo">
-              {canDaily && <button type="button" role="tab" aria-selected={tab === "daily"} onClick={() => setTab("daily")}>Daily Report</button>}
-              <button type="button" role="tab" aria-selected={tab === "reports" || (tab === "daily" && !canDaily)} onClick={() => setTab("reports")}>Timesheet Report</button>
+              {canDaily && <button type="button" role="tab" aria-selected={tab === "daily" || (tab === "reports" && !viewer.seesWorkdays)} onClick={() => setTab("daily")}>Daily Report</button>}
+              {viewer.seesWorkdays && <button type="button" role="tab" aria-selected={tab === "reports" || (tab === "daily" && !canDaily)} onClick={() => setTab("reports")}>Timesheet Report</button>}
               <button type="button" role="tab" aria-selected={tab === "monthly" || tab === "tools"} onClick={() => setTab("monthly")}>Monthly Report</button>
             </div>
             {tab === "monthly" || tab === "tools" ? <MonthlyReportTab {...tabProps} section={tab === "tools" ? "tools" : "site"} />
-              : tab === "daily" && canDaily ? <DailyReportTab {...tabProps} /> : <ReportsTab {...tabProps} />}
+              : (tab === "daily" || !viewer.seesWorkdays) && canDaily ? <DailyReportTab {...tabProps} /> : <ReportsTab {...tabProps} />}
           </>
         );
       })()}

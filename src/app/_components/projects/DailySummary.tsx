@@ -44,13 +44,13 @@ export function DailySummary({ store, data, viewer, setNotice, refreshKey, reloa
   const [cumulative, setCumulative] = useState<{ key: string; workdays: number } | null>(null);
   useEffect(() => {
     let active = true;
-    if (cumFrom > range.to) return () => { active = false; };
+    if (!viewer.seesWorkdays || cumFrom > range.to) return () => { active = false; };
     void store.listDailyReports(project.id, { from: cumFrom, to: range.to }).then(
       (list) => { if (active) setCumulative({ key: cumKey, workdays: list.reduce((sum, report) => sum + (report.present ?? 0), 0) }); },
       () => { if (active) setCumulative(null); },
     );
     return () => { active = false; };
-  }, [store, project.id, cumFrom, range.to, cumKey]);
+  }, [store, project.id, cumFrom, range.to, cumKey, viewer.seesWorkdays]);
   // Kỳ đang xem nằm trước mốc nhập công cũ thì không tính lũy kế
   const afterOpening = cumFrom > range.to ? 0 : cumulative?.key === cumKey ? cumulative.workdays : null;
   const cumulativeValue = openingAsOf && openingAsOf > range.to ? null : afterOpening === null ? null : cumulativeDays(project, afterOpening);
@@ -107,9 +107,10 @@ export function DailySummary({ store, data, viewer, setNotice, refreshKey, reloa
         <>
           <div className="dr-kpis">
             <div><span>Ngày có báo cáo</span><b>{summary.reportedDays}<small>/{summary.days.length}</small></b></div>
-            <div><span>Tổng công</span><b>{summary.workdays}</b><small>trong kỳ</small></div>
+            {viewer.seesWorkdays && <><div><span>Tổng công</span><b>{summary.workdays}</b><small>trong kỳ</small></div>
             <div><span>Ngày công lũy kế</span><b>{cumulativeValue === null ? (openingAsOf && openingAsOf > range.to ? "—" : "…") : cumulativeValue.toLocaleString("vi-VN")}</b><small>{opening ? `gồm ${opening.toLocaleString("vi-VN")} công đến ${dmy(openingAsOf ?? "")}` : "từ đầu dự án"}{canEditOpening && <button type="button" className="link-button" style={{ marginLeft: 6 }} aria-label="Sửa số công nhập trước" title="Nhập tổng số công cả dự án đã làm trước khi dùng hệ thống" onClick={() => setEditingOpening({ days: String(opening || ""), asOf: openingAsOf ?? addDays(cumFrom, -1) })}><Pencil size={12} aria-hidden="true" /></button>}</small></div>
             <div><span>Tăng ca</span><b>{formatWorkdays(toWorkdays(summary.otHours, project.stdHours))} công</b><small>{summary.otPersonDays} lượt người · {project.stdHours} giờ/công</small></div>
+            </>}
             <div><span>Hiện diện TB</span><b>{summary.avgPresent}</b><small>cao nhất {summary.maxPresent}</small></div>
             <div className={summary.missingDates.length ? "warn" : ""}><span>Thiếu báo cáo</span><b>{summary.missingDates.length}</b><small>{summary.missingDates.length ? summary.missingDates.map(dm).join(", ") : "Đủ"}</small></div>
           </div>
@@ -128,7 +129,7 @@ export function DailySummary({ store, data, viewer, setNotice, refreshKey, reloa
 
           <div className="table-scroll">
             <table className="pj-table dr-summary-table">
-              <thead><tr><th>Ngày</th><th className="pj-num">TS</th><th className="pj-num">HD</th><th className="pj-num">V</th><th className="pj-num" title="Lượt người tăng ca / số công tăng ca">TC (người/công)</th><th className="dr-col-tasks">Công việc</th></tr></thead>
+              <thead><tr><th>Ngày</th><th className="pj-num">TS</th><th className="pj-num">HD</th><th className="pj-num">V</th><th className="pj-num" title="Lượt người tăng ca / số công tăng ca">{viewer.seesWorkdays ? "TC (người/công)" : "TC (người)"}</th><th className="dr-col-tasks">Công việc</th></tr></thead>
               <tbody>{summary.days.map((day) => (
                 <tr key={day.date} className={day.missing ? "dr-missing" : day.kind !== "workday" ? "dr-off" : ""}>
                   <td><b>{dm(day.date)}</b> <small className="muted">{weekdayShort(day.date)}</small></td>
@@ -136,23 +137,23 @@ export function DailySummary({ store, data, viewer, setNotice, refreshKey, reloa
                     <td className="pj-num">{day.report.total ?? "–"}</td>
                     <td className="pj-num"><b>{day.report.present ?? "–"}</b></td>
                     <td className="pj-num">{day.report.absent ?? "–"}</td>
-                    <td className="pj-num">{day.report.otHours ? `${day.report.otCount}/${formatWorkdays(toWorkdays(day.report.otHours, project.stdHours))}` : "–"}</td>
+                    <td className="pj-num">{!day.report.otHours ? "–" : viewer.seesWorkdays ? `${day.report.otCount}/${formatWorkdays(toWorkdays(day.report.otHours, project.stdHours))}` : day.report.otCount}</td>
                     <td className="dr-col-tasks">{day.report.tasks.map((task) => task.task).join(" · ")}</td>
                   </> : <td colSpan={5} className="muted">{day.missing ? "Chưa có báo cáo" : day.kind === "holiday" ? "Ngày lễ" : day.kind === "weekly_off" ? "Nghỉ tuần" : ""}</td>}
                 </tr>
               ))}</tbody>
-              <tfoot><tr><td><b>Tổng</b></td><td /><td className="pj-num"><b>{summary.workdays}</b></td><td className="pj-num">{summary.absentDays}</td><td className="pj-num">{summary.otPersonDays}/{formatWorkdays(toWorkdays(summary.otHours, project.stdHours))}</td><td className="dr-col-tasks muted">{summary.reportedDays} ngày có báo cáo</td></tr></tfoot>
+              <tfoot><tr><td><b>Tổng</b></td><td /><td className="pj-num"><b>{viewer.seesWorkdays ? summary.workdays : ""}</b></td><td className="pj-num">{summary.absentDays}</td><td className="pj-num">{viewer.seesWorkdays ? `${summary.otPersonDays}/${formatWorkdays(toWorkdays(summary.otHours, project.stdHours))}` : summary.otPersonDays}</td><td className="dr-col-tasks muted">{summary.reportedDays} ngày có báo cáo</td></tr></tfoot>
             </table>
           </div>
 
-          {summary.tasks.length > 0 && (
+          {viewer.seesWorkdays && summary.tasks.length > 0 && (
             <details className="dr-task-summary">
               <summary>Theo công việc ({summary.tasks.length})</summary>
               <ul>{summary.tasks.map((task) => <li key={task.task}><span>{task.task}{task.leaders.length ? <small className="muted"> · {task.leaders.join(", ")}</small> : null}</span><b>{task.days} ngày · {task.personDays} công</b></li>)}</ul>
             </details>
           )}
 
-          <button type="button" className="button primary dr-wide" disabled={!summary.reportedDays} onClick={() => void exportExcel()}><Download className="ico" size={16} aria-hidden="true" /> Xuất Excel {kind === "week" ? "báo cáo tuần" : "báo cáo tháng"}</button>
+          {viewer.seesWorkdays && <button type="button" className="button primary dr-wide" disabled={!summary.reportedDays} onClick={() => void exportExcel()}><Download className="ico" size={16} aria-hidden="true" /> Xuất Excel {kind === "week" ? "báo cáo tuần" : "báo cáo tháng"}</button>}
           {!summary.reportedDays && <p className="muted dr-hint">Kỳ này chưa có báo cáo ngày nào ({dmy(range.from)} – {dmy(range.to)}).</p>}
         </>
       )}

@@ -1,4 +1,5 @@
 "use client";
+import { lineFileCode } from "../../../modules/purchases/explanatory";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 
 /**
@@ -114,7 +115,10 @@ export type PurchaseAttachment = Attachment;
 export const listAttachments = (orderId: string) => purchaseFiles.list(orderId);
 export const uploadAttachment = (orderId: string, kind: string, file: File) => purchaseFiles.upload(orderId, kind, file);
 
-/** Báo cáo giải thích (P-COST-05): tệp bằng chứng, lý do. */
+/** Tên loại tệp để hiện: tệp theo mã ngân sách ghi "Mã 175", loại cũ ghi tên cũ. */
+export const attachmentKindLabel = (kind: string) => { const code = lineFileCode(kind); return code ? `Mã ${code}` : LEGACY_ATTACHMENT_LABELS[kind] ?? kind; };
+
+/** Báo cáo giải thích (P-COST-05): tệp bằng chứng, lý do (chung của báo cáo và riêng từng mã). */
 export const explanatoryFiles = attachmentApi("project-files", "explanatory_attachments", "report_id");
 
 /** Confirm Contract (P-COST-01). */

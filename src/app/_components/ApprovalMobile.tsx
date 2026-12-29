@@ -4,7 +4,7 @@ import { ArrowLeft, Check, ChevronRight, CircleDashed, Crown, ExternalLink, File
 import { systemClock, todayVN } from "../../lib/clock";
 import { getSupabaseClient } from "../../lib/supabase/client";
 import { DOC_TYPE_LABELS, stepTitle, type ApprovalDocType, type ApprovalStep } from "../../modules/purchases/approval";
-import { EXPLANATORY_KIND_LABELS, ATTACHMENT_LABELS, explanationText } from "../../modules/purchases/explanatory";
+import { EXPLANATORY_KIND_LABELS, ATTACHMENT_LABELS, explanationText, lineFileCode } from "../../modules/purchases/explanatory";
 import { CONTRACT_ATTACHMENT_LABELS } from "../../modules/purchases/contract";
 import { quoteTotal } from "../../modules/purchases/materials";
 import { MILESTONE_LABELS, AMENDMENT_REASON_LABELS, AMENDMENT_STATUS_LABELS } from "../../modules/purchases/schedule";
@@ -344,7 +344,7 @@ function ApprovalDetail(props: { card: BoardCard; projectLine: string; isDirecto
               <li key={item.id}>
                 <button type="button" onClick={() => void files.api.open(item).catch((error: unknown) => setNotice(errorMessage(error), "error"))}>
                   <FileText size={18} aria-hidden="true" />
-                  <span><b>{item.fileName}</b><small>{formatSize(item.sizeBytes)}{item.uploadedByName ? ` · ${item.uploadedByName}` : ""}</small></span>
+                  <span><b>{lineFileCode(item.kind) ? `Mã ${lineFileCode(item.kind)} · ` : ""}{item.fileName}</b><small>{formatSize(item.sizeBytes)}{item.uploadedByName ? ` · ${item.uploadedByName}` : ""}</small></span>
                 </button>
               </li>
             ))}

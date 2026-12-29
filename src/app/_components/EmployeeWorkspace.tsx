@@ -51,8 +51,8 @@ const NAV_META: Partial<Record<PageView, readonly [string, LucideIcon]>> = {
 
 /**
  * Nhân viên thường chỉ có Chấm công (tự chấm, lịch tháng, giải trình). Thêm:
- *  - Dự án: được tick quyền xem dự án, hoặc là PM / Chỉ huy trưởng của một dự án.
- *  - Đặt hàng: có quyền mua hàng (purchases.*), xem dự án, hoặc giữ vai trò quản lý trong dự án (PM, CHT, giám sát, kỹ sư, tổ trưởng).
+ *  - Dự án: được tick quyền xem dự án, hoặc là PM / Kỹ sư / Chỉ huy trưởng / An toàn của một dự án.
+ *  - Đặt hàng: có quyền mua hàng (purchases.*), xem dự án, hoặc giữ vai trò quản lý trong dự án (PM, giám sát, kỹ sư, tổ trưởng); Chỉ huy trưởng và An toàn thì không.
  *  - Chấm công: mọi tài khoản đã liên kết hồ sơ nhân sự.
  */
 function useHasProjects(store: ReturnType<typeof useProjectStore>["store"], ready: boolean, actor: Actor | undefined): { has: boolean; buys: boolean; attends: boolean; known: boolean } {
@@ -66,8 +66,8 @@ function useHasProjects(store: ReturnType<typeof useProjectStore>["store"], read
       // Tổ viên không đọc được bảng thành viên: dự án mình đang làm lấy qua hàm my_attendance_context
       const [memberships, attending] = employeeId ? await Promise.all([store.listMembershipsOf(employeeId), store.myAttendance()]) : [[], []];
       if (active) setFound({
-        member: memberships.some((item) => item.role === "pm" || item.role === "commander"),
-        staff: memberships.some((item) => item.role !== "worker"),
+        member: memberships.some((item) => item.role === "pm" || item.role === "engineer" || item.role === "commander" || item.role === "safety"),
+        staff: memberships.some((item) => item.role !== "worker" && item.role !== "commander" && item.role !== "safety"),
         attends: employeeId !== null || attending.length > 0,
       });
     }).catch(() => { if (active) setFound({ member: false, staff: false, attends: false }); });
@@ -81,7 +81,7 @@ function useHasProjects(store: ReturnType<typeof useProjectStore>["store"], read
     return () => { active = false; };
   }, []);
   const has = byAccess || creator || found?.member === true;
-  return { has, buys: has || buyAccess || found?.staff === true, attends: has || found?.attends === true, known: found !== null };
+  return { has, buys: byAccess || creator || buyAccess || found?.staff === true, attends: has || found?.attends === true, known: found !== null };
 }
 
 /** Trang Công cụ: các công cụ làm việc dùng chung (kèm Sơ đồ tổ chức nhà thầu để ai cũng in được). */

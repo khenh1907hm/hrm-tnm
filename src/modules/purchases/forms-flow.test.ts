@@ -4,7 +4,7 @@ import { createMemoryProjectStore } from "../../repositories/projects/memoryProj
 import { createMemoryPurchaseStore } from "../../repositories/purchases/memoryPurchaseStore";
 import { CHAINS } from "./approval";
 import { contractIssue, missingAttachments, noContractAttachments, type ContractDraft } from "./contract";
-import { budgetChanges, explanatoryIssue, explanatoryTotals, noAttachments } from "./explanatory";
+import { budgetChanges, explanatoryIssue, explanatoryTotals, noAttachments, lineFileCode, lineFileKind, linesMissingFile } from "./explanatory";
 import { cheapestByItem, materialIssue, needsSecondQuote, ordersFromQuote, quoteTotal, type MaterialQuote, type MaterialRequest } from "./materials";
 
 const clock = fixedClock("2026-11-12T09:00:00+07:00");
@@ -44,6 +44,18 @@ describe("báo cáo giải thích P-COST-05", () => {
     const { store } = setup();
     const id = await store.saveExplanatory({ projectId: "proj-1", ...base, attachments: noAttachments(), orderId: null });
     await expect(store.submitExplanatory(id)).rejects.toThrow("PO_NO_BUDGET");
+  });
+
+  it("PRC_42 mã vượt hoặc đã ghi giải thích phải có tệp riêng của mã đó", () => {
+    const lines = [
+      { code: "175", budgetA: 10, orderedB: 8, neededC: 8, note: "Đổi tủ" },
+      { code: "177", budgetA: 10, orderedB: 2, neededC: 1, note: "Bỏ bớt" },
+      { code: "178", budgetA: 10, orderedB: 2, neededC: 1, note: " " },
+    ];
+    expect(linesMissingFile(lines, new Set())).toEqual(["175", "177"]);
+    expect(linesMissingFile(lines, new Set(["overQuote", lineFileKind("175")]))).toEqual(["177"]);
+    expect(linesMissingFile(lines, new Set([lineFileKind("175"), lineFileKind("177")]))).toEqual([]);
+    expect([lineFileCode("line-175"), lineFileCode("drawing")]).toEqual(["175", null]);
   });
 
   it("PRC_41 Lãnh đạo duyệt thì mã được cộng E và đơn vượt ngân sách gửi được", async () => {

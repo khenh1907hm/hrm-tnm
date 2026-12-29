@@ -37,6 +37,10 @@ export type ProjectViewer = {
   /** An toàn dự án: lập báo cáo ngày, Manpower, báo cáo tháng, biên bản kiểm tra (không thấy tiền, không duyệt chấm công). */
   isSafety?: boolean;
   canSeeMoney: boolean;
+  /** Xem các khâu mua hàng (YCVT, PO Draft, PO, đề nghị thanh toán). Chỉ huy trưởng và An toàn không xem. */
+  seesPurchasing: boolean;
+  /** Xem ngày công (chấm công, GPS, báo cáo công). An toàn không xem. */
+  seesWorkdays: boolean;
   canEditProject: boolean;
 };
 
@@ -46,12 +50,28 @@ export function viewerFor(actor: Actor, myEmployeeId: string | null, project: Pr
   const isPm = isAdmin || (myEmployeeId !== null && project.pmEmployeeId === myEmployeeId) || mine.some((member) => member.role === "pm");
   // Kỹ sư của dự án làm được như PM (trừ thiết lập dự án); máy chủ còn tính thêm nhân viên kỹ thuật
   const isEngineer = mine.some((member) => member.role === "engineer");
-  const isLead = isPm || isEngineer || mine.some((member) => member.role === "commander");
+  const isCommander = mine.some((member) => member.role === "commander");
+  const isLead = isPm || isEngineer || isCommander;
   const leaderTeams = mine.filter((member) => member.role === "leader" && member.team).map((member) => member.team);
   // Tiền (vốn, ngân sách, đơn giá, chi phí): Admin, PM của dự án và người có quyền Tài chính dự án. Chỉ huy trưởng không thấy tiền.
   const isStorekeeper = mine.some((member) => member.role === "storekeeper");
   const isSafety = mine.some((member) => member.role === "safety");
-  return { isAdmin, isPm, isLead, leaderTeams, isStorekeeper, isSafety, canSeeMoney: isPm || isEngineer || hasAccess(actor, "projects.finance"), canEditProject: isPm || hasAccess(actor, "projects.manage") };
+  // Vai trò công trường: người có quyền mua hàng / tài chính toàn công ty vẫn xem được (máy chủ tính thêm phòng ban, người ký)
+  const siteOnly = !isPm && (isCommander || isSafety) && !hasAccess(actor, "purchases.view") && !hasAccess(actor, "projects.finance");
+  return {
+    isAdmin, isPm, isLead, leaderTeams, isStorekeeper, isSafety, canSeeMoney: isPm || isEngineer || hasAccess(actor, "projects.finance"),
+    seesPurchasing: !siteOnly, seesWorkdays: isPm || !isSafety || hasAccess(actor, "projects.view"), canEditProject: isPm || hasAccess(actor, "projects.manage"),
+  };
+}
+
+/** Các tab của dự án mà người này được mở (dùng cho cả thanh tab và đường dẫn ?muc=). */
+export function projectTabAllowed(tab: string, viewer: ProjectViewer, extra: { seesOverview: boolean; signsHere: boolean; preparesContract: boolean }): boolean {
+  if (tab === "overview") return extra.seesOverview;
+  if (tab === "budget" || tab === "explanatory") return viewer.isAdmin || viewer.canSeeMoney || extra.signsHere;
+  if (tab === "contract") return viewer.isAdmin || viewer.canSeeMoney || extra.signsHere || extra.preparesContract;
+  if (tab === "materials" || tab === "podraft" || tab === "purchases" || tab === "payments") return viewer.seesPurchasing || extra.signsHere;
+  if (tab === "timesheets" || tab === "checks") return viewer.seesWorkdays;
+  return true;
 }
 
 export const canCreateProject = (actor: Actor) => actor.role === "admin" || hasAccess(actor, "projects.manage");

@@ -30,7 +30,7 @@ export async function canPrepareContract(projectId: string): Promise<boolean | n
   return error ? false : data === true;
 }
 
-/** Được thấy số đã đặt / số dư theo mã (Admin, Giám đốc, PM, kỹ sư dự án). Null: chế độ demo / chưa đăng nhập. */
+/** Được thấy số đã đặt / số tiền còn lại theo mã (chỉ Admin, Giám đốc; PM và kỹ sư không thấy). Null: chế độ demo / chưa đăng nhập. */
 export async function canSeeCodeBalance(projectId: string): Promise<boolean | null> {
   const client = getSupabaseClient();
   if (!client) return null;
@@ -44,6 +44,14 @@ export async function signsInProject(projectId: string): Promise<boolean> {
   if (!client) return false;
   const { data } = await client.rpc("i_sign_in_project", { pid: projectId });
   return data === true;
+}
+
+/** Xem được các khâu mua hàng của dự án (Chỉ huy trưởng, An toàn không xem, trừ người thuộc phòng ban / ký duyệt). Null: demo hoặc chưa hỏi được. */
+export async function seesProjectPurchases(projectId: string): Promise<boolean | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client.rpc("i_see_project_purchases", { pid: projectId });
+  return error ? null : data === true;
 }
 
 /** Kỹ sư / nhân viên kỹ thuật có trong dự án (làm được như PM, trừ thiết lập dự án). */

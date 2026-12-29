@@ -155,7 +155,7 @@ export function SettingsTab(props: TabProps & { onEditInfo: () => void }) {
         <p className="muted">Người phụ trách dự án. Đổi người thì người cũ về vai trò Thành viên, không mất lịch sử chấm công. Các vai trò khác đặt ở tab Org Chart &amp; Members.</p>
         <div className="ps-roles">
           {pmCard}
-          {roleCard("commander", "Chỉ huy trưởng", commander, "Phụ trách công trường: chấm công, báo cáo ngày, nhận hàng")}
+          {roleCard("commander", "Chỉ huy trưởng", commander, "Phụ trách công trường: chấm công, báo cáo ngày (không xem tiền, mua hàng)")}
         </div>
       </section>
 

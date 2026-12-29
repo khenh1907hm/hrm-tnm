@@ -5,7 +5,7 @@ import { Download, Paperclip, Trash2, Upload } from "lucide-react";
 import { AttachmentViewer, canPreview } from "./AttachmentViewer";
 import { downloadBytes } from "./FormExport";
 import type { Notify } from "../Toast";
-import { ATTACHMENT_KINDS, LEGACY_ATTACHMENT_LABELS, formatSize, purchaseFiles, type Attachment, type AttachmentApi, type AttachmentKindInfo } from "./purchaseFiles";
+import { ATTACHMENT_KINDS, attachmentKindLabel, formatSize, purchaseFiles, type Attachment, type AttachmentApi, type AttachmentKindInfo } from "./purchaseFiles";
 import { confirmDialog } from "../dialogs";
 
 export type PendingFile = { key: string; kind: string; file: File };
@@ -45,7 +45,7 @@ export function AttachmentsField(props: {
   return (
     <div className="po-files">
       {[...kinds, ...[...new Set(props.existing.map((item) => item.kind))].filter((kind) => !props.onlyKinds && !kinds.some((info) => info.kind === kind))
-        .map((kind) => ({ kind, label: LEGACY_ATTACHMENT_LABELS[kind] ?? kind, required: false, legacy: true }))].map(({ kind, label, required, ...rest }) => {
+        .map((kind) => ({ kind, label: attachmentKindLabel(kind), required: false, legacy: true }))].map(({ kind, label, required, ...rest }) => {
         const legacy = "legacy" in rest;
         const saved = props.existing.filter((item) => item.kind === kind);
         const waiting = (props.pending ?? []).filter((item) => item.kind === kind);

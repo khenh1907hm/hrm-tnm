@@ -647,12 +647,14 @@ export async function fillPaymentRequest(template: ArrayBuffer | Uint8Array, inp
 }
 
 /* ───────────────────────── P-COST-05 Báo cáo giải thích ───────────────────────── */
-export type ExplanatoryFormInput = { report: ExplanatoryReport; project: ProjectInfo; steps: readonly SignStep[] };
+export type ExplanatoryFormInput = { report: ExplanatoryReport; project: ProjectInfo; steps: readonly SignStep[];
+  /** false: người xuất không được xem số tiền còn lại, để trống B (đã đặt), D và E. */ showBalance?: boolean };
 
 export async function fillExplanatory(template: ArrayBuffer | Uint8Array, input: ExplanatoryFormInput): Promise<Uint8Array> {
   input = { ...input, steps: await prepareSteps(input.steps) };
   const { workbook, sheet: ws } = await open(template);
   const { report, project } = input;
+  const showBalance = input.showBalance !== false;
   merge(ws, "S2:U2");
   putDate(ws, "S2", vnDay(report.submittedAt ?? report.createdAt));
   ws.getCell("S2").alignment = { horizontal: "center" };
@@ -680,12 +682,13 @@ export async function fillExplanatory(template: ArrayBuffer | Uint8Array, input:
     const row = 24 + index;
     put(ws, `A${row}`, Number(line.code));
     put(ws, `B${row}`, line.budgetA);
-    put(ws, `F${row}`, line.orderedB);
     put(ws, `J${row}`, line.neededC);
+    if (!showBalance) return;
+    put(ws, `F${row}`, line.orderedB);
     put(ws, `N${row}`, { formula: `F${row}+J${row}`, result: lineD(line) });
     put(ws, `R${row}`, { formula: `N${row}-B${row}`, result: lineE(line) });
   });
-  for (const col of ["B", "F", "J", "N", "R"]) put(ws, `${col}38`, { formula: `SUM(${col}24:${col}37)` });
+  for (const col of showBalance ? ["B", "F", "J", "N", "R"] : ["B", "J"]) put(ws, `${col}38`, { formula: `SUM(${col}24:${col}37)` });
   merge(ws, "A42:U46");
   const text = ws.getCell("A42");
   put(ws, "A42", explanationText(report));
