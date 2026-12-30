@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="vi" class="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tự thiết kế điện mặt trời | Thiên Nhật Minh</title>
+<meta name="description" content="Nhập tiền điện để có cấu hình điện mặt trời gợi ý, giá tham khảo và thời gian hoàn vốn.">
+<style>
+:root{--ink:#eaf3fc;--mute:#a3b9d1;--head:#8fd3ff;--line:#23507f;--soft:#17385c;--bg:#041022;--bg2:#0a2342;--card:#0b2546;--card2:#0e3160;--field:#081c36;--btn1:#1874cf;--btn2:#0c4c90;--edge:#4aa8f5;--okt:#35d98a;--badt:#ff8f88;--warnt:#ffc766;--okb:#0b3040;--badb:#3d1c2b;--warnb:#3a2f1c;--track:#1b3d63;--hover:#12355f;--sel:#134a80;color-scheme:dark}
+:root.light{--ink:#14263a;--mute:#4c6178;--head:#0a55a0;--line:#b9cfe4;--soft:#dde8f2;--bg:#e6eef6;--bg2:#fff;--card:#fff;--card2:#f4f9ff;--field:#f7fbff;--edge:#1874cf;--okt:#0c7440;--badt:#b3261e;--warnt:#855400;--okb:#e9f8f0;--badb:#fdeceb;--warnb:#fdf3da;--track:#d3e0ec;--hover:#edf5fc;--sel:#d3e7fa;color-scheme:light}
+*{box-sizing:border-box}
+html{scroll-padding-top:100px}
+body{margin:0;min-height:100vh;background:linear-gradient(var(--bg2),var(--bg) 520px) var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",Arial,sans-serif}
+.wrap{max-width:1500px;margin:auto;padding:0 20px}
+header .wrap{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding-top:10px;padding-bottom:10px}
+.logo{display:block;background:#fff;border-radius:8px;padding:5px 9px;line-height:0}
+.logo img{height:74px;width:auto}
+.ttl{flex:1;min-width:230px}
+h1{font-size:21px;margin:0 0 4px;color:var(--head)}
+.strip{position:sticky;top:0;z-index:5;background:var(--bg2);border-bottom:1px solid var(--line)}
+.strip .wrap{display:flex;flex-wrap:wrap;gap:8px 36px;align-items:center;padding-top:9px;padding-bottom:9px}
+.kpi{font-size:13.5px;color:var(--mute)}
+.kpi b{display:block;font-size:21px;line-height:1.25;color:var(--head);font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi b.ok{color:var(--okt)}.kpi b.bad{color:var(--badt)}.kpi b.miss{color:var(--warnt)}
+nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px}
+nav a,nav button{display:flex;align-items:center;gap:8px;border:0;background:none;color:var(--mute);padding:10px 13px;border-radius:9px;text-decoration:none;font:inherit;cursor:pointer}
+nav svg,#bTheme svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav a:hover,nav button:hover{color:var(--ink);background:var(--hover)}
+nav a.on{background:#1874cf;color:#fff;font-weight:600}
+.btns{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+button{font:inherit;padding:8px 14px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--edge)}
+button.pri{background:linear-gradient(var(--btn1),var(--btn2));border-color:#2b8be6;color:#fff;font-weight:600}
+#bTheme{padding:8px 10px;line-height:0;color:var(--head)}
+:focus-visible{outline:2px solid var(--edge);outline-offset:2px}
+main{padding:18px 20px 40px;display:grid;grid-template-columns:minmax(350px,450px) minmax(0,1fr);gap:18px;max-width:1500px;margin:auto}
+section{position:relative;background:linear-gradient(var(--card2),var(--card) 260px);border:1px solid var(--line);border-radius:14px;padding:20px 22px;min-width:0}
+section::before{content:"";position:absolute;left:-1px;top:-1px;width:28px;height:28px;border:solid var(--edge);border-width:2px 0 0 2px;border-radius:14px 0 0;pointer-events:none}
+section.wide{grid-column:1/-1}
+h2{font-size:19px;margin:0 0 14px;color:var(--head);line-height:1.3}
+h3{font-size:15px;margin:20px 0 8px;color:var(--head);font-weight:600}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;align-items:end}
+.f.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.f+.f{margin-top:12px}
+.all{grid-column:1/-1}
+label,.fld{display:block;font-size:13.5px;color:var(--mute)}
+input,select{font:inherit;font-size:15px;color:var(--ink);width:100%;height:42px;padding:6px 11px;border:1px solid var(--line);border-radius:9px;background:var(--field);margin-top:4px}
+select option{background:var(--field);color:var(--ink)}
+input::placeholder{color:var(--mute);opacity:1}
+input:hover,select:hover{border-color:var(--edge)}
+input:invalid{border-color:var(--badt)}
+.fld select{display:none}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.seg button{flex:1 1 auto;min-height:42px;padding:6px 10px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:linear-gradient(var(--btn1),var(--btn2));border-color:#3b9cf5;color:#fff;font-weight:600}
+.hint{margin-top:6px}
+.verd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.v{border-radius:12px;padding:14px 18px;color:#fff;background:linear-gradient(#1874cf,#0c4c90)}
+.v.bad{background:linear-gradient(#bf3a35,#8a1f24)}
+.v.miss{background:linear-gradient(#8a6212,#684708)}
+.v b{display:block;font-size:34px;line-height:1.25;font-variant-numeric:tabular-nums}
+.v.miss b{font-size:24px}
+.v small{display:block;font-size:14px}
+.ans{margin-top:16px;border:1px solid var(--okt);border-radius:12px;background:var(--okb);padding:16px 18px}
+.ans.bad{border-color:var(--badt);background:var(--badb)}.ans.miss{border-color:var(--warnt);background:var(--warnb)}
+.ans>strong{display:block}
+.ans .big{font-size:25px;font-weight:700;line-height:1.3;color:var(--okt);margin:2px 0 4px}
+.ans.bad .big{color:var(--badt)}.ans.miss .big{color:var(--warnt)}
+.ans p{margin:0}
+.use{display:grid;grid-template-columns:auto minmax(80px,1fr) auto;gap:9px 14px;align-items:center;margin:12px 0 0}
+.use i{display:block;height:16px;border-radius:9px;background:var(--track);overflow:hidden}
+.use i span{display:block;height:100%;border-radius:9px;background:var(--okt)}
+.use i span.bad{background:var(--badt)}
+.use b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ans #bUse{width:100%;margin-top:14px;color:var(--head);border-color:var(--edge);font-weight:600}
+.ans #bUse:hover{background:var(--hover)}
+.outs{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 34px}
+dl{margin:0}
+dl div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--soft)}
+dt{color:var(--mute)}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.calc{font-family:Consolas,monospace;font-size:13.5px;background:var(--field);border:1px solid var(--soft);border-radius:9px;padding:12px 14px;overflow-x:auto;white-space:pre}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.bar h2{margin:0}
+#sum{font-weight:400;font-size:15px;color:var(--mute)}
+.tw{overflow:auto;max-height:600px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;background:var(--soft);text-align:right;font-weight:600;padding:9px 10px;white-space:nowrap}
+td{padding:7px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--soft)}
+th.l,td.l{text-align:left}
+#tb tr{cursor:pointer}#tb tr:hover{background:var(--hover)}
+#tb tr.sel{background:var(--sel)}
+td button,td button:hover{all:unset;cursor:pointer;color:var(--head);font-weight:600}
+td button:focus-visible{outline:2px solid var(--edge)}
+.t{font-weight:600}.t.ok{color:var(--okt)}.t.bad{color:var(--badt)}.t.miss{color:var(--warnt)}
+#phead{display:none}
+dialog{border:1px solid var(--line);border-radius:14px;padding:0;width:min(980px,94vw);max-height:90vh;color:var(--ink);background:var(--card)}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:#020a16cc}
+.gh{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
+.gh h2{margin:0}
+.gb{overflow:auto;padding:0 20px 16px}
+.gb table{border:1px solid var(--line);border-radius:9px}
+.gb th,.gb td{text-align:left;white-space:normal;vertical-align:top;position:static}
+.gb td:first-child{font-weight:600}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:12px 10px}section{padding:16px 14px}.wrap{padding-left:12px;padding-right:12px}.strip{position:static}.strip .wrap{gap:8px 22px}nav{margin-left:0}html{scroll-padding-top:8px}}
+@media(max-width:520px){.verd{grid-template-columns:1fr}.f.three{grid-template-columns:repeat(2,minmax(0,1fr))}.use{grid-template-columns:1fr auto}.use i{grid-column:1/-1;grid-row:auto;order:0}.use span.n{order:0}nav a,nav button{padding:8px 10px}}
+@media print{@page{size:A3 landscape;margin:10mm}:root,:root.light{--ink:#000;--mute:#333;--head:#000;--soft:#e4e9ee;--okt:#0c6438;--badt:#a01b14;--warnt:#6d4500;color-scheme:light}body{background:#fff;min-height:0}header,.strip,dialog,.noprint{display:none!important}main{display:block;padding:0;max-width:none}section{border:0;padding:0;background:none}section::before{display:none}.tw{max-height:none;overflow:visible;border:0}table{font-size:10px}td,th{padding:3px 5px;border:1px solid #bbb}th{position:static;-webkit-print-color-adjust:exact;print-color-adjust:exact}#phead{display:flex;gap:18px;align-items:center;margin-bottom:10px}#phead img{height:80px}#tb tr.sel{background:none}tr{break-inside:avoid}}
+
+#inp{align-self:start}
+footer{border-top:1px solid var(--line);padding:18px 20px;text-align:center;color:var(--mute)}footer b{color:var(--head)}
+:root{--s1:#e76624;--s2:#00a888;--s3:#338ced}
+:root.light{--s1:#f47230;--s2:#00b894;--s3:#257de0}
+.warnbar{background:var(--warnb);color:var(--warnt);border-bottom:1px solid var(--warnt)}
+.warnbar .wrap{padding-top:9px;padding-bottom:9px;font-weight:600}
+.tel{color:var(--head);font-weight:600;font-size:18px;text-decoration:none}
+nav button.on{background:#1874cf;color:#fff;font-weight:600}
+input[type=range]{padding:0;height:26px;accent-color:#2b8be6;background:none;border:0}
+.two{display:flex;justify-content:space-between;color:var(--head);font-weight:600}
+.big3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.big3 div{color:var(--mute)}.big3 b{display:block;font-size:21px;color:var(--head)}
+.lead{font-size:18px;font-weight:600;margin:0}
+.mut{color:var(--mute);margin:4px 0 12px}
+.step{display:flex;gap:8px;align-items:center;margin-top:4px}
+.step button{width:42px;height:42px;padding:0;font-size:20px}
+.step b{min-width:84px;text-align:center;font-size:17px}
+.try{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.try button{text-align:left}.try b{display:block;color:var(--head)}.try span{display:block;color:var(--mute);font-size:13.5px}
+.lg{display:flex;flex-wrap:wrap;gap:4px 18px;color:var(--mute);margin:6px 0}
+.lg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
+.ch svg{display:block;width:100%;overflow:visible}
+.ch text{fill:var(--mute);font-size:12px;font-family:inherit}
+.ch text.v{fill:var(--ink);font-weight:600}
+.ch .hit{fill:transparent}.ch .hit:hover{fill:var(--mute);fill-opacity:.13}
+.ch line{stroke:var(--line)}
+#tip{position:fixed;z-index:20;pointer-events:none;background:var(--card);border:1px solid var(--edge);border-radius:8px;padding:7px 11px;font-size:13.5px;white-space:pre-line;color:var(--ink);display:none}
+details{margin:8px 0}summary{cursor:pointer;color:var(--head)}
+details table,.price{margin-top:6px}
+.price td,.price th{white-space:normal}.price small{display:block;color:var(--mute)}
+.price tr.sum td{font-weight:700;font-size:17px;color:var(--head);border:0}
+.sc{overflow-x:auto}
+#cv{width:100%;height:430px;display:block;border-radius:10px;border:1px solid var(--line);background:var(--field);touch-action:pan-y;cursor:grab}
+.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.cta a{padding:9px 16px;border-radius:9px;text-decoration:none;color:#fff;background:linear-gradient(var(--btn1),var(--btn2));font-weight:600}
+.cfgt input{height:34px;padding:3px 7px;margin:0;min-width:80px}.cfgt input[data-t$=",gia"]{min-width:118px}.cfgt td,.cfgt th{padding:4px}
+.cfgt td button{all:revert;cursor:pointer}
+.chk{display:flex;gap:9px;align-items:center;font-size:15px;color:var(--ink);margin:12px 0}.chk input{width:20px;height:20px;margin:0}
+[hidden]{display:none!important}
+#pr{display:none}
+@media(max-width:520px){.big3{grid-template-columns:1fr 1fr}#cv{height:320px}}
+@media print{@page{size:A4 portrait;margin:14mm}main,footer,#tip,.warnbar{display:none!important}#pr{display:block}#pr img{height:70px}#pr small{display:block}#pr table{font-size:11px;margin:5px 0}#pr p{font-size:12px;margin:5px 0}#pr td,#pr th{white-space:normal;text-align:left;padding:3px 6px}#pr td:last-child,#pr th:last-child{text-align:right}#pr h2{margin:8px 0;font-size:19px}}
+</style>
+<link rel="stylesheet" href="/tools/calc/embed.css">
+<script src="/tools/calc/embed.js"></script>
+</head>
+<body>
+<header class="noprint"><div class="wrap">
+  <span class="logo"><img id="logo" alt="Thiên Nhật Minh - MEP Engineering &amp; Construction" src="data:image/webp;base64,UklGRrppAABXRUJQVlA4IK5pAACwoQGdASp0AqQBPj0ci0OiIaEW+gyYIAPEsTdHag9asjtBThMX/7GWpTPZ8oo0+zdI/Xfxg9x/of3M/vP7T/L5yH2befPw36e/tf7d/eJ/S7HPfv+r/3POQ8//aP+N/ef9B+1HzC/4H/e/3f44/Uf+jf4n/t/5v99foN/U//c/3n/Kftj7WPvr/ej1K/tt+6H/o+E7/qft377P6b/uf3F+Db+j/67/+dlR6Lvm7/+T93/ia/cP9zfae//+eYeVj5j2D+h34N7h/lT91+IPt71Te9P9z/hP8h/1viZ98HlH89P9f/JexH+Yf1H/RfcX8oUjlxZ79yD+EH+7ctuafxvPPWNEMUo99OAUoKErGXzx7ONT7roBkaMNNQYxQRiI6iojtdbkH9xX8C8oRlNB2DpRmS/TAqx76TSWZkoloMi7U5G3NIcXooZ8jXPuhJMh3BifHfTkr31q1HD/NMlJB/qfyLcXnP69WcXCnXJIBu+XVza3D/V1luEPekfmHIaS7b1Cvy/EeEnHbR/Z/majhyqU9zANsWc2UwllPn+LRQWOTmP+UTwnul7mzDS0y+6EkvwCh9Pze30Ltjh7aUPyhXliPKHF9wFtFeXQ/MMtUcR21f1Y1XoV7ggJT5DRNdezYo1rVzLqG5tXdFErYlFVJxMLBoXqVeIT6fFu8NmjwZej2kO6qewxPjvpzxRKQ1KVSac5GdFv9G2xmwVyruVSu4qrH2h4AnYb17Oix210BwSlASuJbSwevNikf5AXIWcnXet3ZQaaT6IuqAyuE3XQKGZDwgOLQmYz4DHoSlOv2W23r+MzuXVn6l8T699sgpkO4MScXHgQGQyTw93nhG+MBOkR33Tv4g3E5hvNVh/iIOEoLCHe7cEIL7KjEWdGwx4N2zmjg3TDDhVQUd3fiHAuzwPl0BIDm1MAzOWVJKiq9UlFfPigChIyNHoyXzMLuQ7RZJZE53J8obt6QWIt4qZ9rJUVWJ3T/+eIDryhEv3s+NpWfCpunl5paZ298Wsmro202bIyNtZXzfviFHytQWkqmjNdqpfNMUiiOYNPPYAL2eBMxrKsLEfsZvjvpynFrj99j2ni+Ms+65SZAs/eGeDXuEPxtPn28pRzd6ukIqQHMOmlBqwmSYZK7rjVkwSXnMzN9gMD2+frR4LOyS3n5RyciB/kXkKIiprTp8Qm24hWkj3VPlOxaVdqHCnuJFkMjsXD3DkMsz+UkyK2HqTBGr8oH6A/3m96ax6CULw9rglpar8xQql5+MpbU8bAC79EeL7hqFJiYhWCqLfHeTkyEvBoU+eRhVqFZs2uaGDVHpysLgBfBCN6DYh2ivjwyH42CxiWDsVD+jdbdiKotblCqTlPlQsDQWED7pFFlbWCFmLlzpIvlfSetdi19MNIWN3REQY8lVYqL4ts9PqI7U4YjD5MerEuUYDIDvj/3uoFeRsdWgxRXb98oaIehqB0dOhJ92hOPhd0GDI3AyDFQR75zvMmI5p0Bd/2nZkMNUqnJg/N6LU7vq/oJ/9KyXpGLDCh99D3+Uh3BifT3h/DpqI5WyGRKCJk4GnFRJy9jgo8yxy9GYDawPduxYFykz4WkgdCuzGJh76z6I9GKBKcpwI1kHOxrs7hzP2tnczHdTfDfDXnOoY0NkiLK78MYvbXK86c8w9m4pjyPvCxYTXoy7Bdu4/ZbSnvpy8arZzgS9cvrqPzC/c2AB+aZgj9AexUUpHIzuYRr0pR9l8hpmGbjfUoRoK10lDx1Ds6eblBNgLKY1LekfngrQ8ohEqHXANZeBCTM+wQIVQFJ499z9vzALZQxsz2Lgzc2YsejReKJrxBTakCeyUEVDFCu6t9dyd1UtGgaygvRgiaMRiSZYobjKus0PlF/O3vDw0Wb/AFq4H05pY6BZg6VbR/4phU7mrQozXIl/NSoOMlmGRqlZa1LwK4QNvugwA4P7Wl1PyYZ10UU3mKO+nNmGiIvvJdKqgq/vEFaD6HICfT4uAaqgRzZcfYb8c5PXzDSy+UIsVEnfHmIhVlMtZViwDR5Dz2netjWsTSGi5PAW/bRLElvoTOAeCtOaTqEhnWWsHKOLxm3FfJvJZ11Ti5/7Tad0JF7DJiU9BZKRbQpN9UkCCcHt9XAA33KyXUR1IFITf4hvtBOvuMa8AIzvp1dDlrFc6UrQTf8jyoICD4yUVgQuGhjkDA5Qp9FhyiSOPjmlvI4EwrgeqQe2/g6RsTHb1WnIlFlTFF8Z/wFy3mem4ZDCX489KjZ+KNk+6JQ1QLhPy7NXZOwpCcDLBoROGiJV4g63WE4Rcv7Js59zaYaJQVrMTsuPcmb6UVL2DgACMxolR0HMFA9bW+cjzN9wGduEZMJmpv+wIeKOgaWtEg9GUnJhtgo9NnOQEVCsgYdhFwYl9Ns7GWjYeiYaoP921k9kQQ5jTL7oSTIdwYks0X6WTxAXZKVoR/YvkKLkyX6h2z0ZuY3FpURdBq6vq/0qRaXey/9YFPszYktgwex3Iavx+m2Bz2XIbm9n/CNQNqqwTli2jcOn92jHusA0HVYVVYJYDpluGlpl90JJkO4O3ImKTBamZUJAX4wH9R9NvqjrtZM3xCUq2PNR44zNDBGI1WE/w8r6ixMATUZoimhPdOHhUavQmm12FsdM6NneWdBKcb6RJI/f7HGnG9k119ObMNLTL7oSUxXNFEDxhCtKuMYq8+Sr+7Ssi5tGIFVzlK8OgrSVyfgrlLNKHrfvw+t2NXW/vnV1sxgr/aLZ/tMgBzMefHfTfP4HCarZf19T2fELrZ3++LRYk9PhTcn27nMEe1GjYQ0FQ0fUMMSBRwWmxcp/XPtC/NSNj9L1brq7XPH7lXKGjYLEO14hhHTe6GrpkGy6vWE4DYvaZjttp97Ss7aQ9XUapMymo3Ii1K+SApCLdnWE0jd1MKQouAWnoAmSHmdkA4aOQEQCDbuuEgVt+d6SHc9jYaILO1XIDkbzgvKw+k4Dl7Nqbj44CCs7ELYBO7FCljysMkjCiosQ2RTPIz7x91bOwxLanjuKF9QGRuEiyCcSv8mZ6NwJBysmL8teNdf/PZd0UcvJVqO5m6tL7Wx7MOOA9ThfXulkqwR1SjBaAx+f4702bc9sXLPz9cMq+X3SB10CbHhHQ10nl0ZOyj20S3KVqvqcc0mSlDdjtsWEKAMCIOFe0xvJEsgMUpRmikzVLvkOAWeCe1/S3cdCNDszCRRW3uvlOfME9DVIsK8Lks5aSjJU40DaO+PUiLGSqHwbDFOEdx0MzMohuz3F00LPu5Au8Pc4q370ZCuBVGv5xxP+MEFophUUGhwahf08ugzVLeO6iUofB+LYCx+HVSCT9AHd9Es8K9AlV/b6nmb0SzoYwQmfqKu0QmOP7c7t+DRZYYNg46F9fhrwgbUO9UY83Im3Nt1R9ImZHD5aY13mebEhRGWBrSGFZ198wJHJHGTAUm491lw7MieB2Lz9aVKsqgeHFEX1FwObmnQk0DQhAKjIPyzQNnT+JWq9g1lWzwueDc0csoJAME3ZnxcPYJFZtH+kIGXeetY3c3giaxKZSuXuFZpe03zluciS6b1DN+3Ponyzduuh1N58V23lLdfbdiR81t1LbWvXWPTuC8Aei378Ud3XXoRhIvB/roT7tNKGiwuCqbclNEBynB0XxghcQJ86pmlY++9VpTh57XouAPfzM9l//QhZWrtMqSYbUwA0YjkVYPSk4crY1TbccUqWwvcWLgdUM0wvVHi+M5/qkxSuvzBw+80tHuz/L4zkVj7n3IrlX2GMUmwIMeTd570MvzNIrd+S/iaw7grFrP13HTzNkwqvVigrSbd11uKJYC87lTIag95bqK2tv/IkrTiMOUfaNzHEdpTWC5WJ2GjNqmDPdm2Jq9rcAPpq2wdx+GYIyd6QGImagCqgQzArT/YFlTfXpyJcUczKirWQpQeyn6bDmZF0Vtf8DqFeoJLP49CO6bIPda1/F7hGI5Oi3wb9r52r9jrhVNmOYkbsz3vqIhT00j5W9Fbbo2pz31c4auok52WQvDEOGdyhESebgsVDj3NmU6r5xCezSOMx0QfQmHjk4bHzc1R8F+mztEV7HQ7TdvdZUFBYjM3Y8MRzwZ7TJlVxYrGgNyLUBw1KsNtWHrom3M+eAGrSE/9z5fbaelOJaQ6TIjrl4FxCO7Pl5nywCbw1BNQWeVKgs5oHHURCe3u5HBmLY4g5sOaWkhMnh73+yRvF8/DumPmhdUxuywrJ0ZH/L+6x7sa7B3pA+RzettpdAVLcR8ty0MvbBm/VCI6oK267yvGOMeknp023SWL6JZ650MTHB7aPkQdiSYK29895I5kUX23dt9Bfn3VvcpYUXUEfm/UkeHihG5evkRsnoCxmmrWxHtvoLG/llOlEm8ruZRT07FeLLNRHovgWsI3Pf9Izv2V0YM6V/t/EKtauCciB6YlP6M8+fkUqviSrqdkUUp2h9RPANhyYVfqqJzVcs+ztZKgAD+/oPBToB/BcpACBqahzH7j5cT56TZpu0EiPidVJ2X2TIkyYBlMei9LRvhkt1i7NS+AomfV1OjBA3HxgY8pwaLcF4xuUIC+zVNmFTeCb07WsW+KaQ8YcuipKsnzfdFnrpoGdfDje4Lxz0Mote/zZuf5PgqwjyeoBiCdjKSc3DanNgHVJ3oSM/ijxkb+oaKqMkczpAW+7EhnfcuhAgKUjyIH90KEPpv/ytw55bqWDW1AX4Zi4ffbCtgd3l5wnfcR2OFRHtmpJMj0HHdLJKcBoNWRE1ShP1bylg9/s7bqa2CnydjaPrxFjVjKfr+cxeNoG0a95Jnb8sxO1/YYjU91Klk+21V6sc1p9eUknJkIiag9uB6p6dyDgRq3Rv4z3MrNQtQyFSrOrmc6FhZsS/zaQrIk9taJR+o4Viy9K2jc4CmxFcTvAU1aayktLs8hoDIRJQoe/UAwTdeTWM9QEP6ntx3LSXv2ejn+FV/GP9IPsKF77x48CmAb5Fk3v/8FlQP2tAPciZq19yJDiIwFf2tz70lD8meSAPCcYsAAAAAs7C2Ct2Fhpwyok0uskfyLlvQL6+JzfqmLSe0By0ctfMYoDbqCicIHcoyNuNoVDJzHq1FWVEUfBaux8hG1X6Zrqq+8/2QRRzw/WQG1j7CkX7r5hCgovkWp0cOKzIzh1zzhxDT5uMbgOdGjk/hKpqTNgsnXSzTKmyV5F4ywUZfLNkffjEfLG8/XtzxC04vgE1DGhOILEp7+hb0apZWCVzqjkr5Uix8mSwioZkd1IocLKgdeAL40XtNOOCjGwknktYbRWfzuATBu2lUmxUxTHt2WBuFnlKR6R4uagqkuJwf1x8oytWShz8KPrFTy0u3spqldnYed6ONs/Nkpn0xIL7uXuVnIEyQkRAwWu/5kJk+REoCBRqS3HN4YZMwKWVa1hYEEmes9o/viSlI2QYgfVcxx9B8Uq1IyYWrYv7SdXygTh90Stb58CNJb374ZBKyD9MLVQ0kQsIbkoDWtCMDp8Aq+50Ey8ktQjXyctoQwQJl9afgLJEkHrkwtaFiEqlvOWitmFiKmTyWMxXVeCISq7T5RIGw2Jo5PATbWXOLr0zCV48LRsNk+WBjW0eHtXMxy04qhHpaQWStz09gIzKV3mUnvlRi/viLZ4QizLpLtXiBsbNDk3iOhdget80Ngja0MOH7BENC1qAC/X/+HLM17LXhh8kAkvfJF7ZzDSuZjTPgeBr5DJ53wCQYruhVhMWvPnReiEl+9xr7E61F0tRyi5StW/GgQy+Hnd6KsGmzqR7HreQOYCUlFjbiv3HjJN64QBUGy7xvhGuRUDNip0YFisdd+mCv5BSjs4nhw2DLhpRSzKNw5HJ29AAAADwyYG5B2Nb17M/dGS+Keh8d16AGypT2mpiQFEqBpJ3b+TcdTrG8lHP1uaM3atABgcTphvroaYUdTmMhwK4HIs59ksgO30aYC6M2O/iHnTGMcCqS3k4gKMa5/Y/QkIxCJMOR0ZpphxQNw5nvybq0AsCD7M9lQwpdkNn7CTaO2JlcR7oL4ozJHXjmU4foL2zsDB4AFyiWWdRwfFMGD9SFTJLfJIEs1eiXRp1jT0Q1VK+60prG5vpbaLnRPZiGDxsbOrJzTxdkyp97gFZI+VpPw3YT6vnQySDt+S7KDcYj20SOonxe6u95VYmMrLdOMMJ5SulMo69/4VFsygs6Wje9vMGcxbPKQOjZeClJ4X93KW25zzOdHFRRPk5+QavP9X9qjcTJNUbg4IZgwrByaw7mw9suKkdkLW8EIvOVd2yC6zjeiMUbQt1JyxEFokVvqYhBt5Y7d1+ITi3blDBN1J/YR4u8rNb+XxBm3UfQYQF2do7Am/9fJjulWHGnJZmvuWnokQu7fvvGRolugMGM29WyIJ/O2Yuv4u/49M/qax7zUA7GX4Lt1Y2vDaXB0B3vwEVgKpJQblK8a71h6mQHUPXADVt9qHOxEejRjXqk9NTFRRPVdVKtyEdVy55TDPsMcyTnXwT+Ht/ou6viz0vxVg+tUQus4SBtD56KQ8eft5IRAiYQ9ArlvUOQybQm3wuPU+0mpY4qu2GhdNkE3gpjZNXYq7cBAnFddEPbHUK9SuQaAF1RS6PSp8V2Cp4rwlaeq6w6hDBXmM79/+bHLsmAAe8DguJvP6/gQIbxl2ncXjU+uV2xNSvY6s4rhI8jJIls/eGHZyVD6fbtSeAk0FR1ZVbTKgF2wD9lVG5HzRsOe5XClyIrjOJOj3rrv1elUnDgySKEdZ8RImVcKNAuKRwd7ltfYfALohJoUbhsyP7kViQb+GulhoADffULXSR7cajdjGYywc6UUwwyPa9iMF11ZobA4sHvwQXpFcupeZavgeLEnFBHqjaSVkjjZtFRT/fB/68gnctYap899tvIZNXFWQOABp6g53dhBrdgRlkQ40ZyQaPXzT0DMCdbT2qJav6tUZJfasmsZN114v/k3oxclBISEbkaf6qBUP+tE6h/7QCof/uOgya85tXZ966QrKSZ/BNJKl3QIF6D7VSEaThsA7vN24Ir0O1fZbBXexZd0EBPCzfYWko5zXmCLsr57q/46PDHv95T5qUeQnIEyZoCe3NY4AoNPvcn28ZeDP9vMBmWPgtcU25nbsuNCcKVpsr1/nPALwM+fHBqXeFmDL5Bwc/bO8II4gDddIgkl3RKucBth6E6Fh2XwhQYGrieVG296vjM5rq4NRY5Y8zZabIKiGqfmevKJMIbGzpneF6ZdYiWUYIdZo1HXin5GV4ehIjAGUrCkG3CyFJWYysByzhB9HNpVKZyyENq0688XI6pug0T10/+bY4FSC/lotirCer33TsAFrD/M1mGaFQuqkvBy2KJiBr7fkgVN31Ommx2KFRKpwPFPmekAXwFH1YnoVEYuxsFgpMgTC+FAtl88TMlK3dRKnuZwXhJm90CLxi1MiirqAb8d2OFOPEyPq8Qi0PYxAYCmtmmOCGXJXnCf1eWZ9n5nTZH9AyewdWNmt8xdX60i2A5cwl2bLGqw8/d0ATTwkBLgYaDey1FLtwl0Bd0G1jcnYz1MbEYboMJ7zIkUzVctlN8Pkyr48c32bneu1F+eiVwPsZw9qPAIrr+r3cU4DUG7+nmepEgCuuxSpFvzPOmoeEcTpT8HNZ6ExcnShwQtqB2YP6L459lMsIvVII0rr0blLcF0yhiJ+6qEdd6ffmPvRs3lCJn4XaNB/o9UY2zvZue48wMsQhIf7vZ3wB18qr55qdntLJVjXo+7/4evpgSg5ejrGH2ABbhy4F+RVDNd94OByJgXRHkvgxuYDU/lIGddlIen51h6CexDlSiXXhDHD8a8bP7oSIKTuJnp54SWODvumVCwo+AG+Aqh+4rd1GZAtduTQhdqbvtvtkqSd4BtJ/sXb5YKyw6TSzgFs7HQd3K0mxEqwFPowfsE3K9O3FD4ElazS+lkRstot0CdfihjeWN3cpPj3gFILhQ/v5DC+snD9byRyy8txNrtfDHVVm+Z4badmvrb0qnrGiklfenGwnqw6Xhc8u31Y70J5dB/ljnS+3vKiAYbPA/HvJJdDZcjIBMZGDkY2TNigVrRF1FEtnUy7ydJoCLXEDWaNNnmZby5fGkiC79ISy6tkt+I/wjxmzhd+SD0GpMF1fitpf6J+L0z80hwmK4QHoLcFELSloD24wP47CPUlr2Sjb+5F3lYYM7rQhg2ur2Q3Hn0ItaaD5AsGmgF8uQwjfC1SIQRqY4MWOSzzkb6YniJZ9aaYARJodoSSDaka7lcs9LFnh8LbZttGqT28oq6c60dfHBaYouKqBKhw56Kt0WAiLtSgdPu7SIWA8bT6RBbqC4e5XgBvpyqjdzXRmstodjqeNN6ACaXPTxHUBTN59dUJ5xBR6CGSLxn4DZyG+IcYPoGLwhFMAKdwCYQ6ybHaBsYSNsiP3R9j631cQESEYuinPohbBvCQg0yx7wcftRnrSNWaj8IBVXC3w78Urg9yvQiyVp8l5Q4yDcnrbR/p7iCl8w5SJq1Hy5QQT7a/r6Cr8bh9PykeL5nPBkuioWwVCjJk+Oi6dWenFGB6sEXuBboCsyXirH7WBc7MD2jb5memESdmEasg4/1Ppzh1dl20V7J4FYggGA4aGdMn4WK839XBCNLd7z1DIg97nb/fEUObzOzf1lljutdToBXggU3vFdnpyVF0q5eAFQ6yprNTb15h00hYJo9L6AY6KgzAL3/uo4tyiNBo2htw2iTISafBXPCYCd4/JUlHFsxAwra576U905XyBRlZ/9A/MLmLNVtG28KuXQ7aU6edMma1LYB2OJr1rIFJjP0eM0gEDsW8BGF65hBUsnDn1rOhT2++Bdfgej+ZVHH3Bzl7iO9shaeUQNUtGF3V0bcNofpSmDJWkqyuMN9YzsKUoHN2OEdhqJCN/29GCDHKmR29fsQcJgJ9g/sOnK2dYRwFrG1DSDvYgFyW3QII4F77KzjbhV4GmGK4cGRffpVTL7dD+A1lEfJiMHi5DfxZ9p8bsmyskipUnSg36V0tjZZpfJmiC7YGDldK7qVDcz+1uPN4w/Shb9iKvrHkh98iFV/FpU0hgAb6wVEVQGvvTXDGexGqdcIXLbvTKpQ6qwOsbYDUxpKjP1NK14uY13pamffZu+Lj87lSYCjNiXFLNH38HE/GntNfCMLvpaJ9fBG+jYEEzjBNmyBCMhNGbCBfM5WOXh1To5l+9fPwpEJaeGkm5BBPMQfL5QXZGxl5MYqsfwTpzg20pl+mjRS7LCc1Orpsa9I4vsLT6ssDCsGbI4aek8ihctgxNpCXUm+ICT1+Af0mdgSdH8FgSb0bw2v6f1WaUVuxHeTKjteJc6DLDj3o5A9Zj00gCRDK8l5sMYfKJqQfbe2Ai3HMr9y8AdSS59gAEA6nvDYTna9465bTivsFNyKPaY7eGP3IY+wr53mFwIBgg6NO5za4A7Vr2Ez1DjHa5LuFg8aFXhIO+QWsF15ijaUaYHM3Pdw8FUrkQTGNXYgL/O+8gQA6K9hitY+QMn1Lp4iMnQh2nac0ojhbYrQkGz6nQY4/svzadkHLqfNL6dPzntAOa7RMnPpRPUTFjdI5qu2ZY0+1s29MjowmiTlHVKzYIkC/xLyH8SHs7ZbZlmiEORnYOE3teLKb9s01zDe8xMo2UNrOw/YbMJ8u4GTOmJIdJ+kV1kd6ZebwRswsik+wn4i/Ik64uBmp1ZhE9O/HlaJ7DMpgs/SfPeiz+C9z+mNmNqT/aP2uFzBxZdFkS2tpu2jnzn30CKc8cf81DkqhaqMAaOo048C+XDLs8PariLKiA3xL+eHZKpoZ/puH7RP2pL47rSB6ryfbLNN2hPoullqcqLuqr+2no/C3FBV+YbOTYIYFuz/3GuetdZfj348E8H70yIFRzWkwAyIjR+fTZb65yiSNnXeF18vefPx/Lu05Vefv7uVPPHX5PftUoI35Fa+tu17MzD6htYsb2vKxT4xUp8l2PD8OtVH/sO0vXoF2U0U7hfz9XZJKTOuGfZ5Tw94U0yD9g/cCryrOqaZqjabFyoj3C0enYF/aIRDkrZO3A3EMJHZucP6R2PDUd7fqJVqN6TnzPC6T7/6Pp5JabSwMNm97y9c7f6V0b/9F0G3aO81p8JPAz+KqJWXTf5Si6IACEk9df9GxhTds9Y0DxT+wX0knFUVOKb5sjAOUom5KMbiNbrJMPt62iPIahnj6tKnX6NdX18Gf/3JBwWu0k66daOpH2Gt7k6aDqyaXyZabw03v6TJgdvjnlK/s9zXVQT9iJb6Kgog000DIZZcGJvjnet6BaUcQNGx5fe6PDGOErmjPToIHNTHYB1zRVy0nEzbH0Mn+NZxuUJT07iB5SPEbCNl7aIpMrnmsljgtm0Z0BYH/IRmvTKG/claYaPf+OhI5JVXcAjUR74uBTaUq0/OOFrxuU2ivrDuCj4H1oe+YY4WIjHJ0vKoMF2lRdu19hCp0u699R7w/TG5GAJgx1uxqG1kasZpcVQjgsUJVQ6NvBts/oed833cRFmcTmqm5eiu2vKpDuJ5bJ3LmCKx2FzFztrlV9VN6k8RBwfq4ODUm9UUT2cwygq/+9tCVUa7DKQNYQ5UZ5sznyyqA8KRqZ9LhAgc/9AJnpjPJYWwndUxkRckC3uBGoTj8qyei61UcS9PFXF3J//aXs5pKjUVI1dSU2t7DsbwtjOR9QJbOdJ9mtaz6PPj5WuUJd+OhzVyacLOGGiRe1BGar3q1JfQehQzLKYqGgqX8jcWN17uhXz34MlG44w8vzQWZWU9EFno1U/cL3ppJin9I+mzrxjIvrYYGcfCKbjlHTkrwtl52UrmyIzEknks432+MavYN7nDYek5a0ZoISKtLHpBdyutvt6y+n1WXA2dkrJPXjw+/F4oQlTPZBVaNlfOKXPoa5pDgF+H76jAjVUWsDsx2IJdU0GgaEOQXx1g4LzGAE6DPTrXtpOyzjdxfeUp2rMn/jDorvk3CbMWfInrHUJ4D58fSzRMpCNnUjd4f/46sfPVaVGV/73mAB3kK7vW9XynWTcphnSXIqYgSJZVQKzq6+kB1Z7acoWWDXvUgY59Vth/UnwRZEi27rAGPvJzhFLVcIMB+x/avDnVHFTQa2XvNUlqSz+KMmZfEHR6d1aUa2WcGr4H6BY0TiedvpJHgKY5/H4ZPb/rWE+vxMEOUJh65JlbPr5CPbSlIMxztuDOF6DvVJ5ttISMHat0b7P6zgLLi5HG/q2ZvcRJBCOcznRn996Zy4NMmKdEzzfpcN3BNel5zfUkI3g/Gh5b+wXg7fR0yfZ0rc99zoZVpnTqVFJ2js6b8ZgabAQgZso+eSrtqTjhl88sHeZpbMo6eAehBik8Vhxg/4p+Q1iHeG4Nsm/n+JcYo86+W/pQNxfGNdWqhIiA2KIshMzt/KaYyldgen02npZZtu8qdr0FvORbWroybYhJMcBoUwsEVn3pLAvWH5vwEOoShSLkbMCwIbF3g/E603R3rmtcePUBGa+63/ZXBTy7jzXZ//RTp/JRn9GOzNwPMps0vPd3MO9DEwsmbrjLMb/4HcPFoWFVQbeorvdhJOZkGa9hkqFn3KXEK+lpqcv98oDbnl0qcQPfIGObYjkK+kWy0QQG2D3DpCkXj0i0GvIlq0asacGx6T12W5L3tvEv4dQFVYiDRdzzIf2BPFlz/ds7qdLqV6lfzimsjkjvwnDBzpnSsiqilGLFIUX1nHLuhIiVxa0Gsjku9eCBgF+DXVCl//zBD90y7hL0ZOV17lB7W74F2mJKdr0hYdBJCKwFBvkK+gDz/1at1qgC1jm9GI7Y1vrp+1Gh8+AWyn/MpqCncjOz/bOjqcDeJ5dfA4fOT3EZOqLzmY6WHNA7T1gc0Ez8GcJiE6ND5EntbQ+Tr/6VqIMkV+400fNt7aupzKE2A7zn96xiuNBpGDvaq2eO0iWIFe2bh7VRoT8r+0+44Z3wn2khyQPbUYgJGMi35mSJ5jOosb4gahZ/2GJsR8OudcsB1Lrs4Pflzbc5SUQ+mZhHtxKLGskXlVAtXrAwx1uUYHtmeIgLxRvFrZaDKiLccnFZvEnMABgA+9oD7Yzp1ROuLUVo/enMMwzFVQ/rY65nSQHloBBtOi77ngOLiNAf7DsKhxfvV7G2Leyh7qJ7Nf14isMSc4iwvEB0lSpG83LrYBOMMjXI+aO7kBQ5yVU9hLI3S1aWiWl+67U7zvHVd7T0WsW7IJoJcFRUJfHbXx4N0TuN01+GOYZnVIk+il1yV6dr1NzkeCE9NI7H8zob8U9M/PlAjXyNhxvKgfuYouFh48SF8gsNmLCeMvkPm8U+KNeJr5mvquydItBt3VGJJYFPqBlXO5hMSz+pDlLr61w3jh3E+6QI15AE9+JcPM5Ax2HR1fQAuP0DIEMbuF9x4dyLqPZ5VwArjWC/SY7IYW7pYTVAjDYvT02lKATjbFBWcBUnKReCO++Zfe1YZiUWjJOJ+C1T03xOLFBM8J17ufYRIbacEElZwShNzmoMqEBfBeCrYNhKKNBiCkI9uO/+KZETExurO654+pAKrHxi8KWEQExIRwya0sZjVnxk/ferXBs37KIvhqD/FJTvtNGKxtGvrxQDpQ/XglOgpgODrpqWCmyfucNe7KeW9ToFzlqnlnAzGpQogsnAkWso2QU4CfnsGpIgc36aW7CSKIkaYaU5IJA1cd94LSMXaKrM7JrFPE3dgbhp4QKJdYEgTkBNYBquSH5K42OCKOVEmR4llRaMgbMq5WrX/JVvw6omZhnRhRDTqHB+PPRQxep6IMSIiDhsuBk+smvluHnSJUNNgvWhwinxSvzWLxiESnjYYRBiThr4poYt4cn0hyPxgchHB1gWkWAAA/9B6R96r1cKP8aCXC92kKlC4ZiqvITMSAV4F8JcCb36yBu+v6L738CHJ3fU/BeH/eWYo7LykuAPrajSSWpDYuFs6M2gVE/6D+359M7q06ms9RzkZp3+dUpTJwQuCkRhoilp+YlN2jwyCMSLEBvY3w2h6oFNXN3i8sSmHLzRJErVMhXckPPzTvwIXBlm43li16q7q3F8OGZvpwqEMF6WimXJXj7/tks67sBDD1a5qOBcWHHMfFVdti/Cd5pk0DJAFZakccCdiCY++V9KYhcrx6sQcB23AdaJugHzVxsJdPZH8i4zsJRlWMQbn5JcXQgvz1ct+QZG1V+tsT1GSjrzysTfk7xotZWKDWhFmYKCuP1pXSih7PHhgsZ6n2Oh8GwHVLVDmJjwiIvjxRnm35CSBzL5DibVzr8Z4SQz26kmLVMF6Voboun1nzYF8Y7DZ/FV+3Cvtzb8xch5C/6Z0bEI/wbHBCYjpPLizkjjzKD7phIy6NBHeWGswNoBYnIFTJCPAOEmIZoUxFO/2xardhHU/nsjOPMUbh6AbocLKyZp4f+fG1t9c67wjCZH20SKjv9f/5LtUy+cy9v2IUEG99gmmFoKHBB0xg2rvbQpPF21ANOMIYKA9tBmWGCe48LbjiNnCSURgQrlO/ByjkyPdfKsqWaA3DenYsgPRpZqTIKdYXc7Z0zSTDrY06yROkFIjALA1mN+VJNw1xcyK/M+fL5Dj7OyeCH+/F32QhbmCcD+oUQ207oWV+2Z7Nq1uLyRcwH8e+3DuV4T1HYnnOCuG3dC3dXo2gxljrWJLB6SjSlgKcCtW5aJ5/72vLF7OtMdUDKekgZfdefDFViEUmsKkVX6uZXOnYsfmqYihgKyTuRRpPxJYlIPoOq1mxlpM5RkHiB18WbEsUsAPFtln3g/KW6v4FbMPEk503BPRgMMePvqLl0uuc2r/E/AMc5g7W0T1aBcudv+UEeGxsNP/Gs2TxKrjb5mPcoIz/KfgmmnDSH9uJ9nLejx2zeMpwbNNLJnFR6LUKeZab/59IOd5OAUt9xyBvteXzZXTDyWDzgAgD0cgCcu4tJqMmU7RLrTOTZPuDZ3MOffsZWxoyMmXSj5nd8jKzRxQF8zsxrfHVioqeRIRbCzOdA3kDZEuj/emNfM2tqUltOsHW+OwBm7MvO5AiDswXkMUO1JW2LhUyjH4aDYoeJrBDcNxVyuNBXsmH4RBlWezXCuWBBqqm+/IlbW0P7zlqyovgksX1aFui6/UYJMMmvMc3ICBzg17t+ip5QwIWztHhHDrtq/Zo+6AKdhZLQOL0+zZAJFH0E8/zllhJe/4OtmgCmaCOfV0aGBiityh0kvCFpEm2vAgE6ag/c3b4DtQgLngpEt3F66iycMQKnfk3bC67YfjmrZazPOypwPJ35cqRW0Ly0mrdy9nvEPmNalUoMSVK8eNnUw7IevhdHCSAS1nE4rNSZ5fqAUaYxkGfBcGnyJ/vqZKlzvnArtDKfqwdPwjTBu1Jqhh6Y5sFj2LqBoRvfHs2R2FsSy8poSEmlNKll7XKs3T1Ynh5y3K4PgVX6ILfCJcezEm3YvYQqTEZWjwJR1YHt7rQ/Wkojcouhnz1VUKHRInn2NVDhhM/HiQ/oE3w0g9+ynFFsMTKQlNgQiHM8sejm7eWVT2RrC9BPfWjdIWQ5dlsi+4J3MdRvklls+Flzcm8cBPFGfwM0FiD4GLS+LXq0wLaHVDMYUl1MKu/InOh1/7uE/krHeEOUs7bGl1tkMgXMQxDHuZKPFprcqsnulV+4cAmAxffBAkbUw5mrQ4WUkNg8xjcZx0VY5Pekyc8nHqa7wSinDOW/DQdWfdE0tHJZE22O37dX7cNbYyW47gwR1pcu6d0eJPEi/F8bhNhqXN4VNj/9qbva/8F83tXdgs//+NPN98o0GcQr1WDzF2zuhyOykgtn9Tdt5uvRFUFOgDUDQdi1/4I35U/4DXb+MvyMm2dQ8PPbh1DUu1rU9uWOp1XI5PVz18CnVWvYTdhY/hQxsJABeMxccrMzt/JxJS0Pc/x93nqGD634aq2rhoe1aCxKq+8VUUDtsF/8gk5Rns1FzbDNva7grI30ApmcybO4KoQtfRfzCi1gAAf1T9N630upF2s4pCsjNp+KuDMmHR52LWh+r3UOFpDJ5ACq/r5M1oaPheIRL2J79IvPorPpQ33g9sKV1/9nG9n6jLGWZCUmY12Ucfr78vP9/qNPb0uEifjgsC9xfEDBGfXIFEM8rXgukEdhWAVkzH/gLDWw/3bwlyvimDTDal1HyLHO4gXI6Cp9J8hYcC3lwKl5vBS9MAnEZx+Z+TaJIkyUpuC5UMP8MswCGMqmsg4VxG32gwZ0AkRTexUCRO3Be4fC2ifSgUdITR9jkK5lJ4XMtJXTW5ZfktGDWQUCc7CVTFqXHgehTur7MQz09rOUVl+9zmuIjsljze8ChaOHMdHIv0Lt8scJO57RKyHg0OoV/ogpw4vBji2Grb4zOTS30E2pjH4LoUvejcmm+hn2tcEfMluIy1TElHRfIZdf4Hdlfba1JuPAKzwHEITIZXz6sByFU826KZUuaaGZ0OMryavlgFeOawRb7d6eg06k9Wa+VPARiZ8UViAYTQyLgv6TlKl++1v/koqGGyItLWYCR0fqJ625iL31LGLc9w+emSJut9DREmSmTtYxFkpeYH1HoxtH2q/PUBB8a9enh8YCKqcjq2XdkXDE85PLMDAR3gBRkLVHeel212tRi3MJGmo47GR5cIiz0gBCofZBQC060v30qXU97YN91sKkodqOMfHjUi5lSNXuaLreln+0HEPFOGN0B0mWiVmVn4w7mLc+F5G3Fb0tetgSPnNHOFL0EmZRf/8ggogj95pZ782t/pA14nk46Zc5uN9zP/Zul6VsgmWEnxzEjoeClxcWW0dbhVVzZEl9+kF4XFhj0a3u7PIakJYBhjnF9zglf6L6ehR62b3PZ82LliMoSUuBEay1v6ct8BXk6Q2LVaXB7aHKtz3LJCopgVl87OQVp6YkqgBnFqcijhfT3RRpoOCRyAuEslLmYW2Ov+PZN14Lv7sRp0TLDoAYsTP/HAimPAsIUqUppp15n+ohfR4g6x9JJLJQFKSPCqXDbLp6uZNi0+npHksSsH1Ld/oZm1wG4gLMOjX3HpVOFvhlS2EFF1EtMln7qKCagX5i6A/FAPVV/L6B7oCDwcEDO3gooOW9Ukh28Fd80c1EyUkBkFKIMeZSkreGGusBaPy5jMf0+kOfM1E+PeXjQxlI/G2HRVJs7LXlXGZrV/ZjLM3QMWCEJ8M2Utv7EwACdjbBTyUm+INicpB4q8LVPyfQ9Y+f5OvW7y+fWF4VdPv9zy2s8MDcXVIFg4GrCLeVK4G3wcnof323iCXwwVoVHmTfBCvbeuL36JhirujGfRmZiiZVRBhaRR+FjmKplYeBJFiaiVYzoqKyW5hfGq1OruXesavEN6r1ucD92tarKNW2pqcgy/QuwZ3IEQOvlHBXa+e7LscJGpuCEpRYZexQRrX4OSkNFKrZNVLOpCYDKMIeBtSkgBhOZsaCCkbqoK32pQKw3YDjpC/NbmMyXhXU3lD6XzISOIf7sVAPyqs/SuEwtg8FsjmI8Jtws7LhQKpZ7YYt3kTffn0/UqFKXZq3VkUlEE0+sRJOM3frBD9LClSSptil+BUXyq5QHANW+ouphuLhe8/odPKXshntyWOp5qyXVbJTBdYT+BM8AaVbORbLgcoHwIkSGHorHMT7BZntdVQg7GsfdI3PQX1qk1kYpl9/IC/xYeT+8mOEo70a/dmW1tLEblhH3pYzCm3PqA6pkNhnltpLxNzpm5vzBhH34aEa14wtfVd7NaxibY2tJE2vD8t8qjdCsbPHBhilvmj4aybHE/l8tdI+nttCHEMmG0ZdT3bBjCTi6n+6EdsFQ89pm56MVH1BY0rhWMPfPeEgBYwyTs0TMJc1kdJ6A2Ka1yB+EE/85mv0p5t+pBftpx4kxWNELbc5PYhmgL5T8M3dMG99YbdoF3Q9qm8LSElWIhumureVpzMTqeBDMtZhqw3df0YOlFtqgD8rCuHozYz5ijulFHNMBQTVqUa0dLDApD1h04xrlAo+6b+BqdlUut1QZTNRNczDzgEdXsy9u1B+KTao4IEiNE2HlRP9GSmHjbjcVq8o1mdIXW3KbAff8KSSjBBfJpeqkyTPG97i2TrllxxbQYzcwYNH6Xb8aK8vq8xaQR8c5LwrqqQ0uuQpgI/v/XF8TrmiH12aw6y3L6r52Y7E6E7XGK2ghPF1WarLGpnqNDVgsm7+N3UT4+bYcPTHwSG0cwzlJJ1HCD7KW4emESERLHMBK0y5J5KdECiULYJ5PyYtCz4UjFRPVYNoDnDPNyCTAJzFFXYuvURn0cZzJ+OO2y7apIf2N/jwveY/st4X9l56FCN68aPsmceOq1LEXJshexg+lsv6h6V5qtIzPYaYAvvXWNT/WUABk9KpgAc6gJoxjnhYb/R2HL0hjQu6ZB/aP1/Qh4eCMVQC5MEDKenrnpqk8WFFYfeJyB1DBy+dBy/wZWa95F3dpfjwCdDU8yQXknrtIc8b3Pf+j3NpXipfTX8P3sAJEBv+X+4qX1ghRLxpoK2LLa2F/21dIM7HyuEq7Yh+HrtJacxFVCPGh65i6hMSASecRB7brQhVkC21Gfdf1zvPHsXT6lOz4izblqU9P+Kt8m/9MWTmYcbY5zaaMLSI1AJVA++Ho5IHbtAa6zci9OitUyGf8ZnMTEa6Gr+cvIW4MxSOjRjMrCkQAr+J1VfoAyR90np+aZKQiXhhR35+HWp/jekdBjbEg81okCTd7oogvFOw75PBgNc4/s4670f+1FmO9i25V6bQKAN8wMOh4ErmKb3HU3CLCMXYjRtNtk8N59MGKkpEK/fpVx168PXztN/5KdMwx79d01pMs+G/Zon5rx3eFDVG+y50/UngeOI7+q4wmkGCQY16BE6R9wEG8WLT4xKeKuJ5eKoMr5jszftf/pEeWThDp2m40Xp64XBad8EBvfgurll053L+guL1e9Vmb4uJBHX/qqrFsiailm0ePXvCMX/Cfpk9ctXgHcYRvgDbVfESCpKJWeY91l2Ga56OCnp47dIbLpPhvRN1OPofrLCo5nz3x+oGvp3KBEjZEfWNbs60s6ajDDNHZP2n5PT02ks2jOF0oFxyNAWHn29xrSFblGNSIoh+dYMso7C9Ulbe4av2B4yNlwvswY2XaC3P2atmzDTiVvPK1fyWnvZMCCjX9bBcJSEyCEw1iyFWaabYaAzUCGkUh5ESw4dpc92Wgkr90WUhwV9lvCdS9iZsggLq2OqXo/AcJMZtbjbSt7OzKuBRnt+ZQ4HImtj3HheXOsYGyS3FQUI/tf1Vwq7qWVt5LigVxA/Oi2scuJxgG/ySBFyz48lwbM7p8CxtvIG2ttGtnJyaFmJ0DPgwvBrm1FJphF2oHB/udfeR9f/VTmUSX0oqJGsXP9EuHixF75HT3M/DPRU99RnFrPVPcUMYy19yoGC4wZA5ByIS3Frncq/q+OQu8nux0A/FHJCBb/EQwNKIZR8LNbVfTqxuE09EfwVkXax/7QejZu9y9ERFwvxmg444ssClUMA/kbm4HnNSos8gAHEzuhOAvL/kHgaQAOKwL7g4diJ25tykJRSiq/eQCX0yeY6TQatgSOQrdrpOueGd7FEd9+5frpoXsMsntW6rvFJ58Wy9XmpliAqD+j9ITfg6z4r9st9Le5SXj/bn81esTHELg/bzyIjeKknGJ9oEky2GpzdbBMcspMfFJnqqMZ+T1WQKXTZ97fBnvJUhLKL+6rNkazdetvkZ93G8pUh3jqXRC5wbUWG9siLNygp0KIfqfz1s/ufhieZLlgzU7KcpP4MitqaG7ZSmbTp0bg21awTKQeY0l/kCQAHPxSuWAA72E+d2h5hug5BXdrurgKybQpALiCM+XwbnLQ3kYI5ofT8QZd0pQqOrYRzruL1TUAW/bCBafOm9QNPNrwH7opHcfOpzYwfemcLu6+Rtccs5W3nK2e6y3tZnVq+l4ii6QZwHM19K3oVPKRGZX0dmXEuTHBiHXQaQkrSVxLXcOduA/pEuQPZpDXTmHTMCgK+tvYsP7/AJyoxxtxQzqi989W31fUAzd0Vy098zWzQp+hWRE3Tin2V6NZChcXvXrAV6usEoj6Uexpb0oGMlOnbFGGrgOiqhHs8DUp/ku2Bk6IVIoOi3JbbyzyY28GH7SFdR+d5Pb/uMrjxkBWhblkRT6h89OtHwQfoGMjrrrVqs44C8SYn6MJrQ8KJ5omUZ7Djnwy+xqebrKl06xwzKWGkSC5yWGK26aoWIBlQiQtSyrV4cxLOp/DCNyuv5gUXgFcxmXUHpI1TFTTNFxFgKgL5dWKN25UaEA766OGSl4uATgoOQrMXJH0Xcg2f9nbTkhKGLOoL08035JfAfl1WL0EDXxcTuY9NntsnUQhQzY46ah1atBvyJb4WbQn61C0VgLbHK7IbwrauKP7cATGdVcR6qFKu6XxT5WXvf0yir4bQzn6x5fImgUbWLKUMvuHEztWF+S1iftYZ7nWzlM04X1YVmrc5mMxHV/PbyZntrCMkUyxKSTJhcaOIoGsFVlI8fAxSYb1/7/w6HesMTq2a6nscyL4Ut9aErrVR6nXRLF24qqV61oJn5hgiYduvmAgM5uwINcpqLDd2506nUG8ArK9BJFYFq5ZCkyM4pIWXpZE/z0Vr7Fr20Q3plGm99uR0r/uv1m8V9YZbJnS2CvqO/X/tEr4N9xNf5ZGck2EQTDQuDNTGu9uYbzptoG4xPQJ3+vnDzuRHuYouN+rojacPJ2aDoMLevaS48oL2Tk5jtz8XAT5iPuSvr1w47dCsD1lO947DscSUw8vgL5ACELjAOqs7gBjNGAYTnN1fonazSDaCmBGKt4rJuP0+DtcHwaIaAYSTGcpP37pigxoPNvw5/ep5fMSbSy9/+9M4Oa6R4Cyy4Ks1qG8e47JkTcYgHWcvd+oex8Ugfg9hdosj37dw7qrEFNJvE+5/xRjUTQWpb9xAWOIxj+c0KFr38t6Zo5Omh9lYuDauZ24yVBCh16yaq9oCpb6NBuxtOSjDwNwoV0a3n3cTcdLqcTYiwJTO0NfZstLvUUKb+t8Id+2ITxgpK6p5TWJSxgQmZvcgyU9LxsygRZHPEQvRME//sOSmfa7dY/ZJMuMIcck08lfy7qZaJTusW49Woz8gvaPDjLKcse9nFVNvYAEjqUoH1nHe0v9b/AV4FpGKtJw44lIfAryH+WueFgx8ykfsgHkTpSfbvmxhcgxdSNLOPlOmCn+7trDGJyacNgMvVWAE7eOGVFr2XeR3Sz8UuGLU8cxiMcViEGmkPnWScGbH/AzulqcSFQ5KcbFRoi8bPkxwSXfIRi8b3DAvNA2gIv7xOwvtviMcbbZt4slQq02e1T80INRYJSIuTAXjOUuHAycKKSwrgmVco4tH94M7dRkheg2TmzpkCUmbLOl0a2LB+UiYUg5R7/zyqTHsz3vGZ+1NxdoScdgT1kIpb+IYdBfPICLI7KHURYre5QSCMEAZGHBsqKNsW6FMmj4HXWPkVYB2tu+yaoQYbkE2kB+TJ8JIWiAt51om1+V5WfC9peyRDRK/mvEcRbKFOsC5Mwk0rK4TJzlHMX1ZiaTrx+7qffYzGlx87efYyWja/znb9Bp1ace3QbHuQh0AAAAryP8Bsr6o2W6fcHcK1EfkgsbalI9i1j34FQcksxyLSHh/KbYAUOJjyuPLl9S/D03uyFuY5pLRofHKHURlM8alyJyGm1N9+EP7NIuavM+SUAwc0YqUnBMVWeVgJq+K2W3l0gQ50i7r2AWwRmvVwEwGmMZAOhm+2S7Svb3/tTu/Wk33Wpwwt0cSXSb5Gd8KZxANyFMjsweEi/dXNr6yxWFh0prgA2Gf6PL7B88tXnyLQnx2qRSghxX6E0TxtaGQ9j5tM7jWDHpPm+p6k238iEYt9KA7NM39zpIpXpcMckHJRNYRFRdbnCveDPKn+J2Y8TPYo5WrqbZthsg2WohpWkTnqOugt0rQ4h1exxB70q2Xs6rpHH4lN6HS1XcOWGOxSmX0NJYgIPL01L42/J5bInkn6uHMe9ELHbMhpaL7Jpb57XtAqPtSMMqq71tPhrCt6QB9gZNMr6b9HRejzq0Gf6LcPvFLNbSsEgPi3WSC4nYXDdd+AJBzV/WsL33XR/JRaDEkt7g5j9ToqkAtyOOm5JyOlXtr50slYKnW/ezvn1uErCv4+Exf7LPcDHlc5O3944JJnUL1QuuFmAD62hWT6SYhXpSiAc/lHLQ1cYEaEtJMVQPR3padPUIbVl9zhWG+KASohU7V5Kjv0KYliOFgx8Rby5UE8/dRkLEGT1U7mH33gE+8BnCoeA3ElJ8xy/7ZzkusONxJxXbXLxPqfhp5B62jcMHNZSUuXU6aGWIVaxYxRzjXWkFMlW4v6Q5u8AAAT7gGvxR2WxvmNK43UP1uz9cnm3s1lM8UaCAbnYjvPyBQdtAsMqadKLMnFiY+7PVEh+7bjLEMlKbV32i/NZf8gbkAibuvqPOmh/z/1UMn5FK1+SXnhx2kpARGQQqTERVceroLEFLJbdqzMHfURy34uDY7L6h3fyG1Oin6R2GEJXDoX+wjG1kgSw2jUIDGZjfuPcSESrJ76lhubb77jJno4teeX57eCo/hrkrdjEOUE7jKxFqMbF1RRHYw3D9KCEAu/jjvHpb+jmZA4uxHo9prPoTTAYxDcs3cpMQEoqnsCvGg312+n+qojfC145kZNWImcmgp02I1DGy+EGc4LNE8wb7s7eKbp5nNMoR+bGMtERyKAsa/iHtV17steXV1cB7h1vVjpoHQ/cpJgtXrmhtvaBsSIM41eqD1ToQv1MdjQ6W7uJg/3FsjEr2P/oMLJChyDuQuPdFSQl0JsY3I3SxrX9GO+4rTO9YE9FQTBJ9sSDe2R2VFti8bCmfpX9gtICmMJc+Bw1ywZ7hfLfml3WPMDNFxD7ksD+Emn7BAtdaFrbOFD8wLCfEiQ/2AWAOIX9/dHtfrGur5a1KeH91y2ExM0r0rkdn7BCLTHE9L/E5Ylz7kJGNIPeD3UosUAAcxLsnK5twAnJ80sV4bNEa1urKiqWtaOsrvO4qoBLb7jDzIkDSxKdZ/yinIexH1sX247qOpRZWI1w2+I7ndyFWWqGVuxEmVveZdFa8+HoUlBJBIQLAwGphREJ9nuVOAvKcVcKOIPgq0Lm/L0N77mGbB3TAiU9CNLnbIivPPbADeyPxqV7f50c1Wwn9r93tEq3SS/sMGC44uW3VG3ZW9CHp0wMO6W15P9oZS1s9QA+6MlKmnTwyHJahXPShvSuqWyV4NWWjBcjom2f2X7TJoLbSpuUM7FjN5tptKw7JZhAbGKsbzBDh9Pg1j7yL2o2LGbqujqWG3rzRDzG5gWE4tIO3aUI0Cy7cek6IOmamJUdyDdWCfH7h1JI++32P5OK4Ns1UKk/0VsU2Urq1NtF1+INzQnow2inCnONEMnZW0EZ0l/u3YfAEbwGo76L9Jd3MdivD84ssN1Xnv0n4ZXLTNoMAiotFfRP7nl2Jsj+LbPvGT7z+FT54i+xkafcsVFoo6Dh+fOlpSa2ZIsQNgll+VaGP4nKTZAZDLry42tt9Qujol9kLklqf80xPFKbGuLXJj5cRqh3lDUo1+VF/3OOKKy649auBztKsGpBWfzjb+DYZbvEMpsQUICn41vV/W3QOP3FDmK/+bAVXHPE8dvODaFzcK9o4yuuZJ3GM7jX7GXQlvTV7fUOuGvKNcmu7MMynvVUwRLKtZ7Ah9OUkuWtbQ4BH9Opwy5lsQcs5+8ED6vYHpfHDyb99l3Cv11V0SDPPyqqDxz1h7zCJgtEViY0ttXYS+gC1xgor1tY8oVP8rD1tND0B9hiqre4R4hILiVsrRVrqMo67wb8zbG8cT6AFwLqB+Pe9TADCy1RqmqFppJuPm5S0PiTR3Ycmgtvdb+TLzuMDRv2D3eyH0FAHSj7A/Ol+GkwWZD3jbFAoodjp4Oda6jvuSxzb8e82GB2rx0Qou4ogJuntGj4NQpoR/FJIOznFOLrXr38IFkzeFxoBsupxEpxf16zhp5x6/uMFK1Shi/eYeMjxai1Jd5130V/6hob5HWJ4OLOgyav5t/8uHwTgVgVjJgvuYIZ6LpbrrCX01gWKER6VNF2BrcPLwlAR3veE/MXs30MMLdoRDadiod6FgG/8Y77ik4H06xm2w8kNYqcdwCzc9Yp+7tekeqtGeiauxNec+2XmjnX8hw11dE8gIxQTqwjJ/xIWEwxrlQLbjsQllP4mTkWv8sAiCY+yRrCmAV1KIEkpvoKn6CT6k0LveDImU/tNeUQfVvfr8QsDm5yBthFmTMjnOle4HHZQnQxHMc9DdC6TTOfeGdw3Nc29EZ5MJwFCTUpegkQhpuDBN9p5HAkwuQPJNwR/2YtLlALMVybSntQH5s6WMUpiveaBcO9J78wNG9EfWZibQfY82TX95MWOz/DzaEy49NfkZeJrAfKsq9Fc66FVCqbst3ctv+rC3ZWH3NyNtZlkSML9+L4WTfLVoBpRYI7tmbUSsMz95Cr7WtJW9Cw6pMVTBbbTa1JdtkQ2Piu/oC+NI+EUAy2QVQyFFdpxigdLQi1tyd20r/GVJR7Hq26dLIL5B0O/Lr2tIwhPg29tBxQ/LbIzrJe7P5h+rkm9/1UKxGfTL11ZU10T0Y23QPbuvw5s/MlVVXDYnsJNxJX9i1gICUj9UwX/RHptwv3iYIBGp+D5QWmqbLMsTz+0dBrvZsDEdUFeCFCfUWbtF4A4H4EvZXF74BS+p/xLqWufVjIVbMno6ea7r+U5t+GSVQyImiMoEajySynSyyrO1VYG6IWnIBMHGZc1u4FImGaeqlkjQ2hItTgiMcyftZXMWQbdD/aGJNSa7tXjyYQZgPqygG44gGuX+VOe0S/UP0se1XBPNO+NWE6gQyYVPSePHMWS+yjxdT0H7qjMaJQZRVnz00IETg6nILuy+mhtNFytUCMK8JseXg6J/HhgIkzmifjWuax74YXXXUv8Ahs97z6awxOaigbioSrowIBR6PUX+tVRqnGuGG2FNGB/a7ilN8ApHPPIZh7peoZhwdk3yW2Tdo5/4IsskaeuUBZkf5RncN4dSrKtzN1JPE1dORf2/kTF9LVq8bTgW59Uzo3gTK01rCwELDhRFp/tPG96tQrCvocCzPrH6WeyVNJbh9qSruMbsANicI59aNNplaqr0Lo+pc9ZWubN/AaIrP39S6fxXNa123H1UtwBCrBfIs6F0CMQC6uCOH2vCTbniJmu09s9LoGbokv3NTlrRNESnds416e1r80kozqJ2W3KI/XnTFP/zj0jqHBocrS/t6BASj8XZZK6lU4fdlDRT8/TMJH+IfIm2mDUD9kOaaeLVCxDrFah+WlYjopV4eGe7N0n20LmvaRibFNlqCu0ix7ZBJiBboiU2bYcWG6i1M7zPhIqEDiQCI4N0PcReGWnLP+SuNUt5Wmg3tOK/AgCapwqmXau3APoT2rOHGbex9XBtDbnFcCwKcPjvQQdiyw8xixuW29GjaaApK6duqT7L1EXWbP0dhr1bqQXTkBL9J7dQmRaRmzR6zBYbouwL3Lj2eT/g+0qdXHae2lC7KL+4MZjPyM40O8gy06Hb2F5kdeckE8Vh2CG4Mn4mG8FXCQ9hKePm6shC30BdyDaff24tt9aJTcmSN8n9EHShHZzOkgn2kFHs7lDYL918OF8A+0VxROwa2MOpmheDxr4yQmQgwWCgiTg9UUAJR4yVRwOh7QdaE3oQ/JDkSZ72aEJi5vrI45nSekDXePoEGGbZ7AJMRlX+Q42ULlqqbcx9dF2acn7dFcHNiJ85Bm0CC/Y2u1i+2plKmVNXHLMjMj74IqVieanKLqlb4sEvWPzRjU947+iK7+oXMCTFhxOFJGOruXMUdm14J3pFBu/2rZMD+KuUce+Jtry2xlSh1JUbKc9mSlI1IzvBEjbH3+HBOPYGLPXIefLszjzQ17Gjzcm12zIzdbG4EDqlxr2kf0gtIj/xrho0jhaMcNh3L2gC12nGk4fe2lIntsVM+GLHO2U2rj9QCXScPRu1XG6uaPrs0jFzzL/vHFGLFZ1qJP6QsKuHnIbZEuuCYUy3ago6ksS87qBEV7T+KpOXPgGMguxaEzwgZQvWLRz5Iu/s/vY3kDh/b/nLW0faYJaBEgOUmfFBn5hw4EenmiD9VC8B31ZG5p1ZTkFtMpVgOelwNJQn3ai442eSLVk6a/GxROrpHUmu/gGzOROnRLrh79K56BWPttmuVfZDaOiRYHrod6pfGtCD0P6l1oZhV9BZbd6Kg1QivZeM6EsLbpXUvjcQO9LlFh9St2EpFxIqJ18JtPydaWIj0sshATaB02JzwXvC/502qdnfO7SksrqgFiCjBMQN35WibBoPjZ0TjlWQ+tP+YNLXcM+2o4Yqv5GytB68slUrDa79DYCI9s727lURGZ/D05wdm12nbAS46vSnJLcbXO1/qMasCLRGNZ9pd6cywO9Kwwe1HQHQJtOP2YZCax9sVCRJVL+PHdwUP6N3AktBUEYSs14EsarkbB9/tG8MMbUfhZFRxVKn/I4wKKZ3+e9agG8MK09sCUjeUMiOB58JJwmf805mg93CgD7SmSTnmaa89TC2+SizRiwXqPLznJSLd47EkubWSWU3ZvGQViETJ2MPNEHI72Oq25VGu78Xdy/WoqivPG20zH8s5og0yY759NZ+QwLOde5pNLVJw2p9f8uVvGtxVxkIWznFqGHxvP7aN1tOVEAvCNTiEODEIOSl3ZzChZoSgV/RQS5FSUGifiw0p8r2bbvtgrADJmAYr5A9FXlX9k5SFZzdx5vCWfgmcToGXFeim372KjX/6AgslWfx4hrfW/c/ciLES9fRHpZ166uKo0+4IFgQxFNfZjJV8Avbp1ThFL9jdWAhJRKc9+xlWRnHYDkl5xI1h3QPS8agQ+9c+0F7JRSVx/ZGBkXMRcUjiNVogl2P0rY65sPBDiRcpXWrxvXurVvfevn2ezTreUdN/6DoE8TpjIrQYVZMNBEY7NEkbzPB6ovIbGaSgD6Q/BQ9v/0ZYLvuiJGyxNJeC2uHcX588Nq06TGBMAaHayfzq26gSMrBCf+QmuyBQ6TLpwcot3XZ+J4UGZwugJmMbj2yKjoNeGMsFwrtYz4r4PpEBYXoan4v7h8m1gBT6Vo/3u4GMWQI1inzUJ894opvavCMTymVkyME6/HGsdN23mjLqFDvHe6uXc6dM9FwqP7S03eaHs+SstFIyBSyO/+AC/hJZsqw2YAYaKxanmKUYpJOdBsn2KcAN8Pb9jRpoBdndE5p/3S83wFwDnaDYn1zLAT+xjXtbD+uLJELFFf62usYNzwHqUoxYsliGseeE77jw5LGtYHVUhi3UBjh1NOGJ+Ru6l8ETramV2Mqgsg0yz0GjpzJBEa3/uLEDe8Mdcy4zNzHJKm/FN4noyyfLCf6llkE5IRfw3shVmgkk2YxX3PPDu4NnhStkf+hxBZyS0iYSTEAd36mq+gLxDn9YN7jJv6HeXYGYPb+sOkvgLvKZfCyD2YlkqTqoB1tjFe1VHtDJBJIH6untfcTpaIUvvOmie9TOTZAiT97wJEUcLjLVjj4kZpNPVp8pcc1UByWiLfqIfQaPQw31taZ55C9E+Izhwn+0EmrRPr7LOxFRGJhvBJq8hYfZDYOmvA0x6ovq9FwEYTiNp9lHyZGw5hnWlH8KIRqEW+Nmvv4ZbORqfVrcTPDiocWRdcPh+hg8XGHvigEUc8CqVNLvRglifzKoaGwOzrVKzC/2Ni7KTemTbC93fgiWZK/4Rm16fKYoWx7YqTOIoDWzjnjHjjMp2yMk+8lk6vukKSukxKluVe0bVJrL7hpbnlkJvemwjgLbFeAZQSXhZCBEh8f6mD9zEcsVEO92yivpFSRF1URcGzF0I1asn9JSSDmu+4jBe+pldx4ml+ZcbHENzYKsAsGBbZqBL/CNWu1Q2f8++wbu0hKEx/n4tpnaGggsOF88rnEmby3P5/PVussnYPObVANUZlu2Nwg3HD04l+7sd/9tmvpDHRcg2WI/X00SFHP6TAAAGojh6mgYjXIwBBopO6snw+D0qRY1s6zAi/9LDkuyCijZScHtM3GwF9ujQJzccvSsTcOF17hxqRzeW5EU9ExXG5prOUpIZ/H4LgZgFL6ysmKkRy6l873GD82xP+tyh9sQyFXd0kT9bkpIhT4rfCirlrAGoowiR0y14mVMb1Iz4986kMzBsqUi9zOfJcuAzrckUjgOv46+28WmPsWFhouKTKpiOd6mdJ6NTGMvOVj8xusayC7JULX0OTKibAa7w9iNazQ4BtCBnCUxyn1/E2sFrRWPwHX7ddenPJMgaQnfQiQIr7BynvPKxZprcsW5Toz6dVLSF2qUlrbm1wYATMuY0CMe+yKas7JUu4qT2rWtBQ+yGMr7SOGun3kxoIvctbXlJZxUD4t6C11CTGkaxbU4HZ4n5CZNRpJjDWznrC5D65KpET9zaxZsOh51jOt975ju8PCFOLnjsZd3hiYqm6Lr3khE5B79elowlTl39DosH2ZXlxFvgnXd6Tqdu0dv6NSoAeg035LozstON4MPMxuH6XmuznbSAlQkOzKMK8EWDZJ+6ksGuNkJ55EnvLjC/fKdBDs6+vbRs+hTX3IQsVJOPelJC0dsMLpheAacPuBlCz/hONnk0NADMSEiCZDtZdhrNqVI+/PmJXN2rAAwOp989y3BnyAjQH0ZiCw/us0HDeZaVJxqLF4hvDZ4+aGDRA6iea+OF6UsSS+59i+Ovot6MHqtm8O7j/F4QTBjHh4IBKMy26LMgr1+YbarWIlZ7OBw3e+giEbw7KBjs5wp2i9f8mt5D7pfcHqfbJZ1+medg1M8WL1hOOe/1PXdQIV8oAxqVsSVTsq0ymCGiCTfooO784/oXe05ZgDT1fl9OBmOosk2rhCEvZYnfXRh3cIrUfY/tcZ41DqLHyaVdEnES+ItZjTIe5oHR6juknbiqFaNS0aK1oPHEboacelKlGVrzthqro7x7tva4+2D95GktSi57jBcdBCZ99qzrDkPxe+UjhMKbQFYeLrTKUdjzagUleACxbgpSWYCazxcFAsi1sokm842ZdCKZrMfp31CRXYsarIchomBOfnMlyg0opsXX70ju/ElC4B22H4CCDWzX+mUETe5jnOIpt+Hs9kkfSHlt0Nj4hTj/F3Q3twUvgSxxHiYHAlHiL7TQ9dPxrNPtr1BH89BOU3vgY1gKUXF3Fa1VivnHf9pW9Sw0hQv/deW2o/eMNvqJvqtVsj/EFSDJxP3DV2+IiQ0SN9mTR4vZ9ENl8yTnviWOzuWtxlJ3q8MSzkMCDYgo3bPrNWEpPo+zL8lPK+11yBGnxOvMurHHtoiQN1dU5vR5hudOUIEgYQZ7fGXP8q1R5bEgTnAIUEyT1tYc7sFSMInADwjNPhlCTfKK2uC1SlA2yudEG6L97dnhFSqLS14MDs4+muR2XPtSHQ+Vye9ZCd0h5JjdVSZqM2+ehXVwaLQQBFIIt0nik3GlxjxTcZbhP1svrXZsXK1QtjdiGu5vepwO+VpG0UeedEgIGX4MWUr6ELzw2XYQObZJyZv3dWgD2gkpSyAVywSQk//FG74RTmwssntN8Utsb7GyxbyLdyhQYNjdmNw6tgWblLlCJZPqOPNY4Fze6V7iRLs9Q7h9A04G5ST0wG7/Z51E/lQzv79weqiLMbG2ECD7oIXlj3lEaYkuW9ugYv6K/4+GtrsybX9tYcsvR/TsNlXIhw1SZwLKUJfTQC7rjERVgLvhcvYOifxr9u/equLL85OTrwi7IMBOxO35OKssLZEnidoDY8hypRjyegGZYH4qHSjwnv5u4gnzWofGmqhM3QbWj64av3UBetdVh4FkUTEwWNc9qYkLg/5aF8A6KmnrExGkGVZ+O7FviLxOegbIoaIPht9voVjdi26GQnSllf4sstKI7/kmtwsB82NiFj4IsqrqLGEhc3iBSUVGNSnyjAj/eFqgdw3WdDOeqb2ca9/a8V8s//0OCXW3ZvX7ZsVSBzPzXjg9uiNM6DkjPpNVawiyARACPwmF8+xiXK+Diym0PilHMsgng8GYUC+OU8Gu0y9G1HEqC6XuQBwGMoZ0F0SikSTjbxgtXfD/TaV3cCAYiHuVNftEzlG6uSGpe9JF/Kad0nzUj3BY+TdRnqer968z1glZHOGurkOpcJ4AlmpU0HKfaCEYSuvCAxPMcXkEr6xpfSVE4lkEZ+lQInJ2r6XL9YswMARo811wztuCW84RR6yVhqYVNOMfgicNOkMQXsGoMBHjdOP9T+kOoIYBUGDLImNX8YvOX5FrBlo0WYDONZCQSo1DY27RAGqFNWJvrsRmJMiGeEX1Va27KFOA5K78X2NsPhy3+QT0qy6sgDg7OhFJRdm81ayMybgM8FErkXjJ0kai2gNGoQwwhv+kj2lTeES45vkmPAy4hrxGjPRk+2hSFQlZSf72z8XIem1bQq0BGh982Op+oxsgMtw0nG2stVdlAUBxWB5Xcsyw9NJJvEotuGEHCRhBOdHRpHlwMt61UY/yw9viGOjM3W7Z3lf+rlgY45RkitCQtWiF7mnJXvWY9v1UauUcT8cb/b7BRgs9EpZsCfSHMBf8Qu92xR8ZPDpgFdoTQENCfh0hfL4NdUinWFtfIJhl1cPSpKjbZCRcntdAHHWHKG9BWBf6a3cZQusbZcWmdK92YeNq7ttd5Q7W7LuCB6da/slayid4WhGQMveDqtVQPoaIrhECmCZhvxI8ZSeuxsRH74C562Q+vw8avfuLAN3W70B/Uf902H+uNJhwJSWIRnTqBLBqclosUU8eV7BdhSiG+PBaldmXGLkaNTR9aLR2Q34p9ObiQ3cGPy0W6WmfajS245RlL1TQISYcdSKuk6Dfd1duA7C46AGbLY1HL6GuogIClJGrPSH4LERh5a1PmTXbm7OyIG1OLBYhZlaKUBwC/oLpP9GrGwDuretAVo6Njy1fIO5wrkfMlSb4q6RpVX5Pu5WrQkqI8ftrz4oLZhrMle9CGcqQ1JTtXH0xTyWqbFBk4v3ZpY8tepzsh2w//hM5x2aT7Fzl0bLpgEPkIbk4ZKc1CXQFqMxP9dNRfoMb1EQojNUhdtnRD612RMKwufQTK/Od7c7qUH2b8+lAnb4HiZk/GLR6PFzcftznnu++hQ3m5sQItstxe00NcAjAsIzCrmZsya+vtSudyXbmcjqQyfih7nnor9iT9A3ukP9bog+lDssynsVirBn01YyJE7jvYoUxEpWor6VF2vr8v6v9LKUO1qR+QH0C6ZB08u5NIl2f3jbCfDR0wYhr3FDZkoI/LPiQH7Q0jFjwziJalyfslfNAyfTFMsFOKEjLXH4NFmDuSdsRtjxIQe6DcZQQgmJx84nJgLLtkkvKdj/EJoj6uytNaJUKHjvAv/HxfmVU/SUhecROS5rPjxhiXg3OzrEQBeh67RLr0B6mnG5jz+UC89q87LJYNfl9BHHdCg2d9bTGmU11Ej8IDP8MZ2k65woFmCbLgtJ4lbQoePyMqjKBA2EjDr46spvYSmEyLdfA9dfE9DCwngC+d3MyCxMZoAIxUgTXswCjjr4AdOWHNYKnuuzLqoG2EsBsQONIWrP72+viEKlcNjJmm0Hbi8p2yi49Mp5VAbQZupD1lSxOg/9vww8y623+TxkzxIBfFDW3CB/AsYJP770XYCgOQdA+26PoOvyhkbTYOxZkiCoZGPrQB/Jc7Y9ogp9+5weohgktyA5fXQS1f2EDaAl6ueHm1gSy5pOzTcdFXFva7aM8QLe0TabRFQC7K1+7SG6avWG7n4XuKgf0vFdOhLT6uuYu9+Tsva7YY927ZwAjc0os9yxBDHgjVvLK8rflle48uY8VqqYH7rikReYEP94Xht8eADhMzzATh88rSgnRohV7VRLCJFKAaa4qZq9fNmz0PJntPm6yjICItJdqblJCGEmvx0m6KRIbkQuxpZUmwZDYWBYBj+ROd5tBQdG21seXpMdmVRcF1TsUwq2gkzL6pciXQ0Z6IH4HZ2g2ALPJgrCj5risgQqudj6SwqoDI9a7UrOkJdpyb9LVOBEJ+VB+L1GGiJPFP+sayrQTgytLBgfJ3YC8vGgommDUESAt0BrVqVWFwvVsUL8ikrDSqyTYMm/JNCsL1QA26e6NTPSwA+6PZhlVFUIAWEGLze49+cMC4yMdKdPzH+jns3w2bRcVTbJgbzwrumrjUFklK6gRtxgsnntnhoMEvNw9o5byp4sFJDkXkEaO5aSy5B2r5a6n5aIgHRGkHhjAhCYmmT8Pz8aWMZrIr2nhD/aOakl4dtyWoVVdlOYqOOfI0LQs7mzyuG0HNNnv1WlBK+4ocjBJvVRIh1r0j1Lx7N+3DqpihwLvjGZqYUGPWLMvHOzLnsvyznv8m/VcKlhlu2RshHpMCzH0J41d7Ug0DjTQyaFHtIMLaCFoJaV1TsA38Tl4ZLiKHL3yX5HYxe+QAyKNxJAWkZk2LlZiknccLTwm/BXkRxIEIuDCP49nOWQ0oTK1MvSV64kgVAwM2Npqc5PSOHlNt0+5ofL6LgXiJJyZxH8HsFoNxkWx/8P+aBMalh7zqoDQBiB9Pc0m1O3dpTub0IN/larNtE4L431fL/JjnXZ94i8A48W3TDhpl3j+HyjaakpJ8IaXSkqtxLaBYXPwmLyf4JTy2VEdPrfHow7VZz9JVAdFwDxPI4nIT5cJxoHaDSoxgLMia7pIdh2a+up9AI0pPCWc+yqSyPaFBdrVV2jVqEBpGuuJ3X6Dz8RQnYupO/lfg1D/d7FoilEQ8K3uvBdhZPvK7+08LzXczDOkaZrKeEKZuEREKyZJlrnuN+lfcvIWFREaLb/0fY8ZqbE/1Z+EeRKVPFggdP3QqnTpNq7/yZLFG55qicbBGvtYADJytXSTpjtri44d4X0ep65lWxUW059yED3yMwIni+sMU9vIFMKjudYeZ0dfXfnJSOzBC8VpjaGLi5J2EQo7R5T+9EhWNZsfvYSbYzMTGkHFaLln4N1nNDUmwj6OuJQ2v7AebdYka+4Lc+VphQqjILHwq6v2WdeDbSWBhaxss8hx1u48fajQYIAcx5A60Kc+7OzFEFzXYQxxMktfLWDMBPrgpA9YwTdZ8fXnWBepUwxZX6FLA55neCyJ1zk0fQ213PiQMHxeOHyw1aq837cKV+RB7vNc6kHfDHmF5XOyS5QtDuAsKsidC6jYoLstpe0VNxdcW1GRYaUHaNf9AuMFeVfHUDFnl3qWpGh+hoG1jjxanSFth+WFL0gTKExj+s8uSGYaSBikbF6yzaJupzhSko6645mhpn9rvsVtscvcIXW/8mLu1nPQqPU4Ljqrk2IQuSNHgfTNldCPhrJHuCbSa9mR0H4YH7ur6PJWerzlArjPHfn8gP28Qq8dca5za0IUY7WewhsjQGmpbz5a/Y4pFqmdVlw/ZyPupYbexALjhooD0i3sAMywbv/keH8XmWvKoY9wL6Mf+/PauXUHRe1Tke48eSZlQwYE+6LPCwUqeFIiBUkWJ7jTIC5Z7F6bsBJXaP0eICH6M7qkmaWHNowdyqJ6DhNr0K3bt7LATAi6Pbo709NEcgARMQI2SvLqY09sPJxx6tt/seg4UrqxMZUpxzlS+m/xHm5MLJwPIilsTckegFM10vWcLHVq1OINr99G8kkdyYZoBpbGA3CjnMZvK7B5mFqGaWV/c9jK9zQgUZqBZYFHrbXReUKPVNyekWzms9mq+29grKkMmDEtITvGBeiWUx4WsuNWXlWeu8X6edrZ0gsmu/6RH8GuMV5yO6pfFJ5vafutwAhs5QDJhQvkqLFCSt3GarJuQed2LCZNXKMiFQ6BMvlV5kkVWef7RKjkgvJns3yuLPC2N4geINKNR8Tpt+5PwHBsSP/QFCxQBpBTYqpzvyg/uiltCeE5GYW/XNyRS7lm8y64X2NFwpbwaVcWD2+r8Ajhdb4N2j65vqyF4W6oDgVdRdzKbcB2Of3uSR7wsRqazqaT68ZT91iykcmfBtdHX2qJknyEXjTrI7PCmzwJxsUEEOuF/zZsCz0tv3TZ3S4d5CDJWNIl6+NzKKziGTq2U8QIKjNwWVfO3QPDq9XKH1h01HJT2X4yd66Sk6jZaWCyX7LNF35FLNwN+mCGtuzpZ8rsY2K+2HD/kpAcnmv/vipiLt8ZBQ7PqWBys2zz4jk6fUKKL3WtA4CsKE8emDkrm5MhQgthQYGVuGNVBQpGLGyYQ6tKPa86I8GsWRBj5Jmyis9/LdffaINfEXYd4t8ZHrBkT1dmROtxfDakZUo9FU+BmLrN1EgWaAlpDTtz8pSrrS627QgDCghPvU4yD4faiYUvRk2oLQ1/ocf6mBpU14esb6E9Pb+r+e3BjaBrUj+USjibfREuJWjYvRXMISKTBrrebhTjI4LZ605rkUIWx3ADSEJ2QUe0/YB9oABh9uVwlPMku1pLNg/TXW8T87ylVMxmgr76+VtOcS4193XCye0Pad/3VVAmjYmgqJ3mOw7ScBP88luv72BLJaon/ZNy0H0ZsnSTxG++6ngGbySu0chIJ2DYBMYABNulMzfyPLqReKJncsqobDiwVdfsBWTlDPHlGOOY7nTD7zu9gs7Y0J2tjh/M6c/+xtZYQbI5dbMaK9V7M2J1a+U1+LTpReNgge0JHtS3M0yY8SwfDHPY2PNGVw6Xc1BFbIPbzZfx1I7Rtz2wJxyDovmPEyqZUbylCuvCbLKXEsUx6mOy4uMZ3B9LbpvZgQ2vuo+qJm8foknuIJoXHgH3tqQWAC93xBcbgdLs5H8D4BjcDfaRWS8cB2UbAZ5L+0CKPYYTH2NI20d03yg5H9LsJbEMaypWDPKFA2Q3fKEZ1aQ1/78yc6TNjAyBPACb0slGvDh8ZVWbja2QSSpdv49QZBzBWw1BtDyTXBXEj+839t6FKTRSCccuzdyWDgrGNiMgdsGoHn3puby4A4nLA5Xuv6zqTznnBtaXlZSIT9T77TeGAM6z/bl+AxCpBW/yy3W9FJmZnIcsgR10GbdEPhRbE4dmMr55sKxkZomr5btdCCoQOO9+yv3OTGv2ih//gWCQvsNGSAWg0d/zqRFEj4YNRn5URaHOklwMGX1ZDentz85NrQ+vM99HeZIFaF1/uPYEBw8isBYl7AgN92ugJYCtCpz8pzkKjePQd8rD7t0eFBjSvpaSEzuu7StH7Gk6fZ+kLZViV2bRervNrorLdYG8n2Ks7GgQLd+bkwWknObuTPnoZuV1EC3noR3Tk26fLrt+AaPWuvma7rwsFvnci9VTSDRwHivSiE69PtnZ0oYIWS6GK8FOWYR75Fu2lq3T3Mx0fNusPi8aGIT2j8CT1RH1b0PnZum9ishkcd8Ang8c/dnZWUpMI9V/a8vY6nT0ypLebws7AiCSl3TIbfSonMxZKF0t3VyXnOZluzKNQLHRTg2sAWKR96H/eGsUiEtf7o+YQfADDP8aaC8IMRUNQpR1rNFbEUU5ejlehepUQ1j031hRkDiAjQEENakrH4DhGYIEON8jes9dq8Fl1j7ljBmhy6XGPm4ycxLRfdodrQWryAXpWcs8FaXDmCBvynU4A40/NzKFEC0A2aEUV96yrtE8y4zl8ZaKsIRtJVYqoZ6uPSSs2UR4SBQB7n716FHq48fbbfq8cXwBicYm2dwsDOfO19+vHvkRp7A5LYvO2IJO81neEGZL4qf9aYN0QcgNf7mf5w0HAl5g0+yZ1G9XDVL59ZqfFV27rVVRI7+pxts4ENvwdUHPh46NMe0C1vSHVx1LQf8lVdhL5qBMIOuotgJhGEA1OgsLYeA8rfwUpLP7ylVNariCJbUxMmd2Tv0/XEtQNtIAnsjh0px4ca8zNuB4EzmciUplmQ45JM8SqgBaUkeUv8Vebi3m6DzNHLrFOQntkwrUIZrIsi3XFJgG2BZigmrrKPONqM1smM3CTZMHsb7wgWQfgesAPNnBCMjju8IffN1xLunmtyM5yFuXCFUN8BItP6d8G1ISXjiDxWT/3GSsBvE5FmXPAAFafH1Umg6zw+78hSZMul1Y9Sr94qLYzOZ4CeFcknG6ughCfJGImYFDv252qSexSdBRF07yFFo7siR11Y6kLge3VB2eX/wY0MZYbb9wKB1zvqPaU2uuFYMwRLtxCOvwqGoKEqL0XmfDXpsCWmVw01APL1ONeW1Lli3fvXqsAf2Hq1XJYMtEBjVlRHy35I7Yqj7hnrQ78FEN/JEJ8FhqVjXzcEcFS1yKmmT7GSfCf+PaRPMW1MiK6lOUyVkE+hkZthwBai41//ncjyk86MK+xsqcj0s4vAeYKs+rjk0DvTSm00euGK4UJXYndmZFzkRHd/V875/EB5dk0YWWiI5tKQW3SNaTs4eKV7FTaWxOMcGl22MH+7OuiC2W4o3PprccqbV+w9Ih1J1i5KTR2duv4fLlfEmmx0E7WbhW20kn+PG/sSrn38lH92GES15yInBedKRVJECG2A1cXTj19WBwKXrt2kpdB/FhcWTDMNd0qsygLXKuAgLLUb3EmRHqeWFdf42r5ikLKa5wSUnR/XpKDNlM+NxSBsIZcVLPdN0jKflVyv0dfPyxrdQPkScaOyJiwDWSVMW3Jho3+1SRPB8iqYKrkut0qpspk8zjnd7zOyM0mDlT/+76YKQWbJmCGX+0NetXCEclFqC7bsQ3AT4G5wFa5zVK6MLSCHUeHaqiTsrwyYacsrN/xxO139oiut0Hzg8wlQ6iBb9ZZuGCO+H3TD7fbFyNwsQE6ANXhNY2vzks0URHkSxlvuBjumXDd5+4rg6YZn35WcukGUGW+8+qPiJ7KzF8nNxIfWu8N5VBEYYMVghJR28bX7TzcC1W7jds8z9Q3KuJ9L1iupBgtUVDyDuJ7DIG0/7pxmVhHrYnhxQnYgrbumlGhWi5SwCZL7YUqSGrV7vj3OoU8KdJRuMoYxJIhfXHLD8pHV116vpYsueMNyCv6wcQeO3GJx+hcfHkJGwckT/B6wX0Mt/T5Sgn46xLMJBs59HhdciSHoowSSNkACK9q2JxnwDrEGfA5HgoK2LChWiS4AYz6niDSQAIwzt8Q4ARAAluACcFmtAAAAAAAW0ABLgAwcpFXAAUT3QAAAAABUBAjQlgAAHc6ABG3AAAGpw2hAAA/iDish9sAAAAAA="></span>
+  <div class="ttl"><h1>Tự thiết kế điện mặt trời</h1><div style="color:var(--mute)">Nhập tiền điện, xem ngay cấu hình gợi ý, giá tham khảo và thời gian hoàn vốn.</div></div>
+  <div class="btns"><a class="tel" id="tel" hidden></a><button id="bCfg" hidden>Cài đặt giá</button><button id="bXlsx">Xuất Excel</button><button id="bPrint">In / PDF</button>
+  <button id="bTheme" aria-label="Đổi giao diện sáng/tối" title="Đổi giao diện sáng/tối"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg></button></div>
+</div></header>
+<div class="warnbar noprint" id="warn" hidden><div class="wrap">Đơn giá thiết bị đang là số tạm để chạy thử, chưa phải giá của Thiên Nhật Minh.<span id="wadm"> Vào Cài đặt giá để nhập giá thật.</span></div></div>
+<div class="strip noprint"><div class="wrap">
+  <div class="kpi">Giá trọn gói<b id="k1"></b></div><div class="kpi">Tiết kiệm mỗi tháng<b id="k2" class="ok"></b></div><div class="kpi">Hoàn vốn<b id="k3"></b></div>
+  <nav id="tabs" role="tablist"></nav>
+</div></div>
+<main class="noprint">
+<section id="inp"></section>
+<section id="out" aria-live="off"></section>
+</main>
+<div id="pr"></div>
+<div id="tip"></div>
+<dialog id="dc"><div class="gh"><h2>Cài đặt giá và thông tin công ty</h2><button id="dcx">Đóng</button></div><div class="gb" id="dcb"></div></dialog>
+<footer>Sản phẩm được phát triển bởi <b>Công Ty TNHH Thiên Nhật Minh</b></footer>
+<script type="application/json" id="cfg">{"official":false,"phone":"","zalo":"","panels":[{"name":"Tấm pin loại 630 Wp","wp":630,"gia":2500000,"bh":12,"voc":50.3,"isc":15.94,"vmp":42,"imp":15.01},{"name":"Tấm pin loại 650 Wp","wp":650,"gia":2800000,"bh":15,"voc":51.5,"isc":16.01,"vmp":43.2,"imp":15.05}],"inv":[{"name":"Biến tần hybrid 5 kW","kw":5,"ph":1,"hy":true,"gia":20000000,"bh":5},{"name":"Biến tần hybrid 6 kW","kw":6,"ph":1,"hy":true,"gia":23000000,"bh":5},{"name":"Biến tần hybrid 8 kW","kw":8,"ph":1,"hy":true,"gia":31000000,"bh":5},{"name":"Biến tần hybrid 10 kW","kw":10,"ph":1,"hy":true,"gia":38000000,"bh":5},{"name":"Biến tần hybrid 12 kW","kw":12,"ph":1,"hy":true,"gia":45000000,"bh":5},{"name":"Biến tần hybrid 10 kW","kw":10,"ph":3,"hy":true,"gia":47000000,"bh":5},{"name":"Biến tần hybrid 12 kW","kw":12,"ph":3,"hy":true,"gia":52000000,"bh":5},{"name":"Biến tần hybrid 15 kW","kw":15,"ph":3,"hy":true,"gia":60000000,"bh":5},{"name":"Biến tần hybrid 20 kW","kw":20,"ph":3,"hy":true,"gia":75000000,"bh":5},{"name":"Biến tần hybrid 30 kW","kw":30,"ph":3,"hy":true,"gia":105000000,"bh":5},{"name":"Biến tần hòa lưới 3 kW","kw":3,"ph":1,"hy":false,"gia":8000000,"bh":5},{"name":"Biến tần hòa lưới 5 kW","kw":5,"ph":1,"hy":false,"gia":11000000,"bh":5},{"name":"Biến tần hòa lưới 6 kW","kw":6,"ph":1,"hy":false,"gia":13000000,"bh":5},{"name":"Biến tần hòa lưới 8 kW","kw":8,"ph":1,"hy":false,"gia":16000000,"bh":5},{"name":"Biến tần hòa lưới 10 kW","kw":10,"ph":1,"hy":false,"gia":19000000,"bh":5},{"name":"Biến tần hòa lưới 10 kW","kw":10,"ph":3,"hy":false,"gia":20000000,"bh":5},{"name":"Biến tần hòa lưới 15 kW","kw":15,"ph":3,"hy":false,"gia":25000000,"bh":5},{"name":"Biến tần hòa lưới 20 kW","kw":20,"ph":3,"hy":false,"gia":30000000,"bh":5},{"name":"Biến tần hòa lưới 30 kW","kw":30,"ph":3,"hy":false,"gia":41000000,"bh":5},{"name":"Biến tần hòa lưới 50 kW","kw":50,"ph":3,"hy":false,"gia":62000000,"bh":5},{"name":"Biến tần hòa lưới 100 kW","kw":100,"ph":3,"hy":false,"gia":115000000,"bh":5}],"bat":{"name":"Pin lưu trữ lithium","kwh":16,"gia":50000000,"bh":10},"mounts":[{"id":"tole","name":"Mái tôn, gắn trực tiếp","gia":0},{"id":"ngoi","name":"Mái ngói, khung thấp","gia":300000},{"id":"thap","name":"Sân thượng, khung thấp","gia":700000},{"id":"cao","name":"Sân thượng, khung cao","gia":1300000},{"id":"inox","name":"Sân thượng, khung inox","gia":2000000},{"id":"xe","name":"Nhà xe lắp pin","gia":2200000}],"ats1":6000000,"ats3":10000000,"lapdat":3500000,"codinh":5000000,"vat":10,"vatE":10,"tiers":[1901,2289,2894,3456,3844],"biz":[3089,5313,1880],"esc":3,"loss":14,"dod":90}</script>
+<script>
+"use strict";
+const LOC={"TP. Hồ Chí Minh":{"lat":10.78,"lon":106.7,"ghi":[5.0815,5.8697,6.1567,6.0799,5.3105,4.9634,4.9154,4.9373,4.8478,4.8019,4.7758,4.6577],"dif":[2.0808,2.1835,2.3837,2.4132,2.4982,2.5426,2.5795,2.5973,2.6078,2.393,2.1919,2.1439],"t":[26.22,27.99,29.8,30.71,29.35,27.44,26.72,26.62,26.54,26.47,26.31,25.7]},"Tây Ninh":{"lat":11.31,"lon":106.1,"ghi":[5.2075,5.8586,5.9731,5.9143,5.5882,5.2397,5.0299,4.9409,4.7448,5.0359,5.005,4.9094],"dif":[1.9668,2.1463,2.4655,2.5246,2.5925,2.6107,2.6671,2.5999,2.5814,2.4024,2.0818,1.9982],"t":[27.24,29.1,31.01,31.56,29.83,27.83,27.08,26.98,26.87,26.71,26.61,26.3]},"Đồng Nai":{"lat":10.95,"lon":106.82,"ghi":[5.0815,5.8697,6.1567,6.0799,5.3105,4.9634,4.9154,4.9373,4.8478,4.8019,4.7758,4.6577],"dif":[2.0808,2.1835,2.3837,2.4132,2.4982,2.5426,2.5795,2.5973,2.6078,2.393,2.1919,2.1439],"t":[26.22,27.99,29.8,30.71,29.35,27.44,26.72,26.62,26.54,26.47,26.31,25.7]},"Đồng Tháp":{"lat":10.36,"lon":106.36,"ghi":[5.0815,5.8697,6.1567,6.0799,5.3105,4.9634,4.9154,4.9373,4.8478,4.8019,4.7758,4.6577],"dif":[2.0808,2.1835,2.3837,2.4132,2.4982,2.5426,2.5795,2.5973,2.6078,2.393,2.1919,2.1439],"t":[26.74,28.23,29.67,30.61,29.38,27.64,26.99,26.95,26.86,26.72,26.53,26.13]},"Vĩnh Long":{"lat":10.25,"lon":105.97,"ghi":[4.9555,5.4734,5.737,5.8591,5.3623,5.0186,4.8319,4.8713,4.817,4.7957,4.8137,4.7563],"dif":[2.2198,2.5716,2.6712,2.5517,2.5538,2.5795,2.6062,2.5898,2.5814,2.3947,2.2344,2.1442],"t":[26.74,28.23,29.67,30.61,29.38,27.64,26.99,26.95,26.86,26.72,26.53,26.13]},"Cần Thơ":{"lat":10.03,"lon":105.78,"ghi":[4.9555,5.4734,5.737,5.8591,5.3623,5.0186,4.8319,4.8713,4.817,4.7957,4.8137,4.7563],"dif":[2.2198,2.5716,2.6712,2.5517,2.5538,2.5795,2.6062,2.5898,2.5814,2.3947,2.2344,2.1442],"t":[26.04,27.62,29.45,30.54,29.27,27.66,27.02,26.88,26.77,26.61,26.32,25.66]},"An Giang":{"lat":10.01,"lon":105.08,"ghi":[4.9555,5.4734,5.737,5.8591,5.3623,5.0186,4.8319,4.8713,4.817,4.7957,4.8137,4.7563],"dif":[2.2198,2.5716,2.6712,2.5517,2.5538,2.5795,2.6062,2.5898,2.5814,2.3947,2.2344,2.1442],"t":[26.64,28.2,29.71,30.44,29.37,28.06,27.46,27.25,27.15,26.99,26.71,26.22]},"Cà Mau":{"lat":9.18,"lon":105.15,"ghi":[4.9697,5.694,5.9902,5.8342,5.0124,4.6171,4.499,4.5886,4.4904,4.547,4.6366,4.5204],"dif":[2.2826,2.4226,2.5188,2.4439,2.425,2.4511,2.4427,2.4994,2.472,2.3448,2.2937,2.2589],"t":[26.31,27.36,28.9,29.97,29.23,28.04,27.52,27.39,27.3,27.17,26.9,26.26]},"Lâm Đồng":{"lat":11.94,"lon":108.44,"ghi":[5.0645,5.9537,6.187,6.2362,5.7192,5.3414,5.1703,5.1919,4.9994,4.7522,4.4902,4.4263],"dif":[2.0378,2.1094,2.3119,2.425,2.5366,2.573,2.6494,2.5814,2.5682,2.4096,2.0926,2.0537],"t":[20.01,20.88,22.88,24.76,25.5,25.09,24.82,24.78,24.13,22.87,21.95,20.51]},"Khánh Hòa":{"lat":12.24,"lon":109.19,"ghi":[4.0378,5.1125,5.7079,6.2986,6.1394,5.8392,5.7139,5.7065,5.3885,4.4357,3.8609,3.3672],"dif":[1.8019,1.9788,2.1528,2.2908,2.3851,2.4814,2.5428,2.5034,2.4734,2.1427,1.8204,1.6802],"t":[24.16,24.54,25.9,27.55,28.65,28.41,28.01,28.11,28.1,27.25,26.37,24.96]},"Đắk Lắk":{"lat":12.67,"lon":108.04,"ghi":[4.3099,5.3724,5.7926,5.9911,5.4252,4.9956,4.8187,4.6834,4.6514,4.3078,3.7318,3.4882],"dif":[1.8562,1.9834,2.1965,2.346,2.4564,2.5186,2.586,2.4898,2.5294,2.2901,1.8269,1.7371],"t":[21.47,22.77,25.18,27.1,26.81,25.72,25.2,25.0,24.72,23.87,23.07,21.67]},"Gia Lai":{"lat":13.98,"lon":108.0,"ghi":[4.188,5.213,5.6522,5.9707,5.7413,5.2591,5.0162,4.7258,4.7462,4.3339,3.7903,3.5419],"dif":[1.8185,1.9922,2.2721,2.4262,2.5061,2.5493,2.5387,2.4466,2.4826,2.2603,1.8214,1.759],"t":[21.04,22.37,24.67,26.68,26.94,26.21,25.67,25.32,24.92,23.97,22.94,21.3]},"Quảng Ngãi":{"lat":15.12,"lon":108.8,"ghi":[3.1848,4.3541,4.9202,5.6597,6.0096,5.8423,5.587,5.3702,4.9337,3.8782,3.1918,2.5906],"dif":[1.5602,1.872,2.197,2.3647,2.3825,2.4713,2.4175,2.4509,2.311,1.9915,1.5619,1.3934],"t":[21.05,21.82,23.79,26.13,27.66,28.05,27.91,27.71,26.82,25.17,23.9,21.88]},"Đà Nẵng":{"lat":16.05,"lon":108.2,"ghi":[3.312,4.3644,4.8751,5.6453,6.2736,6.1421,5.8898,5.5918,5.0083,4.2317,3.5414,2.7924],"dif":[1.6445,1.9274,2.2524,2.405,2.4379,2.4977,2.4274,2.4847,2.3196,2.155,1.7441,1.5144],"t":[20.98,21.72,23.66,26.01,27.75,28.5,28.36,28.21,27.34,25.69,24.17,21.91]},"Huế":{"lat":16.46,"lon":107.59,"ghi":[2.8999,3.858,4.2079,4.9142,5.5258,5.5418,5.2442,5.0263,4.524,3.6103,2.9801,2.3371],"dif":[1.3718,1.7179,2.0618,2.2507,2.4178,2.5452,2.454,2.4612,2.2399,1.8502,1.4165,1.2074],"t":[20.48,21.36,23.55,26.17,27.95,28.62,28.43,28.08,27.14,25.42,23.79,21.4]},"Quảng Trị":{"lat":17.47,"lon":106.62,"ghi":[2.5925,3.3442,3.7913,4.6838,5.3902,5.3498,5.0822,4.7573,4.3286,3.439,2.8402,2.2308],"dif":[1.3574,1.6987,2.0191,2.3102,2.5128,2.6107,2.4686,2.4377,2.2534,1.8451,1.4434,1.2386],"t":[21.13,21.49,23.05,25.54,27.9,28.98,28.86,28.83,28.27,26.74,24.92,22.34]},"Nghệ An":{"lat":18.67,"lon":105.69,"ghi":[2.7305,3.2554,3.5407,4.477,5.1847,5.2162,4.956,4.5799,4.189,3.3984,3.071,2.5334],"dif":[1.333,1.6411,1.9262,2.2646,2.5234,2.652,2.509,2.4331,2.2051,1.7832,1.4278,1.2487],"t":[18.02,20.25,23.49,27.36,29.43,29.9,29.61,28.52,27.22,24.83,22.1,18.54]},"Thanh Hóa":{"lat":19.81,"lon":105.78,"ghi":[2.459,2.9278,3.1954,4.2773,5.3616,5.5049,5.2111,4.7347,4.3658,3.6396,3.2506,2.5231],"dif":[1.3946,1.6642,1.9366,2.3086,2.5788,2.7787,2.6191,2.4826,2.263,1.9498,1.607,1.3714],"t":[16.5,18.73,21.61,25.12,27.71,28.69,28.58,28.02,26.94,24.28,21.05,17.07]},"Hà Nội":{"lat":21.03,"lon":105.85,"ghi":[2.2387,2.652,2.9724,3.7634,4.7364,4.9534,4.8262,4.6807,4.5019,3.7618,3.2357,2.5394],"dif":[1.4472,1.7599,2.0899,2.4607,2.7206,3.0302,2.8574,2.7012,2.472,2.0518,1.6234,1.4045],"t":[15.44,18.19,21.41,25.15,27.51,28.47,28.35,27.89,26.7,23.78,20.27,15.99]},"Hải Phòng":{"lat":20.86,"lon":106.68,"ghi":[2.4055,2.7,2.904,3.949,5.1473,5.2908,5.1259,4.6433,4.487,3.9953,3.3898,2.681],"dif":[1.4849,1.7705,2.0086,2.4569,2.6707,2.9489,2.7526,2.5889,2.4041,2.0834,1.6908,1.4897],"t":[15.76,17.73,20.52,23.98,26.92,28.24,28.25,27.99,27.1,24.53,21.14,16.85]},"Quảng Ninh":{"lat":20.95,"lon":107.08,"ghi":[2.4821,2.7948,2.9926,4.1976,5.2298,5.2819,5.219,4.759,4.6598,4.2643,3.5302,2.7437],"dif":[1.5372,1.8005,2.0294,2.4984,2.6496,2.8598,2.6414,2.4758,2.3755,2.083,1.7189,1.5324],"t":[15.76,17.73,20.52,23.98,26.92,28.24,28.25,27.99,27.1,24.53,21.14,16.85]},"Bắc Ninh":{"lat":21.27,"lon":106.2,"ghi":[2.2147,2.5186,2.6966,3.5621,4.595,4.7405,4.7105,4.5163,4.4726,3.8395,3.2237,2.5627],"dif":[1.4102,1.6848,1.9085,2.3328,2.699,2.9825,2.8325,2.6952,2.5334,2.0854,1.6411,1.3783],"t":[14.58,17.4,20.66,24.39,26.8,27.72,27.71,27.45,26.22,23.22,19.61,15.21]},"Thái Nguyên":{"lat":21.59,"lon":105.85,"ghi":[2.2387,2.652,2.9724,3.7634,4.7364,4.9534,4.8262,4.6807,4.5019,3.7618,3.2357,2.5394],"dif":[1.4472,1.7599,2.0899,2.4607,2.7206,3.0302,2.8574,2.7012,2.472,2.0518,1.6234,1.4045],"t":[15.04,17.91,21.19,24.98,27.27,28.19,28.15,27.85,26.59,23.61,20.03,15.65]}};
+const BASE=JSON.parse(document.getElementById("cfg").textContent);
+const $=id=>document.getElementById(id),clone=o=>JSON.parse(JSON.stringify(o));
+// Bản cài đặt lưu từ trước chưa có thông số điện của tấm pin
+const PEL={voc:50.3,isc:15.94,vmp:42,imp:15.01};
+const fixC=c=>{c.panels.forEach(p=>{for(const k in PEL)if(!(p[k]>0))p[k]=k[0]==="v"?PEL[k]:Math.round(PEL[k]*p.wp/6.3)/100});return c};
+let C=fixC(clone(BASE)),PLANS=[],NAME="",OWNER=false;
+const esc=s=>String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+const f=(x,d=0)=>(Math.abs(x)<.5*10**-d?0:x).toLocaleString("vi-VN",{maximumFractionDigits:d,minimumFractionDigits:d,useGrouping:"always"}),fk=x=>f(x,x%1?1:0),tr=x=>f(x/1e6,1)+" triệu",sum=a=>a.reduce((x,y)=>x+y,0);
+
+/* ================= TÍNH TOÁN ================= */
+const DAYS=[31,28,31,30,31,30,31,31,30,31,30,31],MID=[17,47,75,105,135,162,198,228,258,288,318,344],D2R=Math.PI/180;
+const DT=[{n:"Ngày nắng",k:1.3,w:.3},{n:"Ngày thường",k:1,w:.45},{n:"Ngày nhiều mây",k:.64,w:.25}];
+const decl=m=>23.45*D2R*Math.sin(2*Math.PI*(284+MID[m])/365);
+// az: tính từ hướng Nam, Tây dương (độ)
+function sun(L,m,h){const d=decl(m),p=L.lat*D2R,w=(h+(L.lon-105)/15-12)*15*D2R;
+  const E=-Math.cos(d)*Math.sin(w),N=Math.sin(d)*Math.cos(p)-Math.cos(d)*Math.cos(w)*Math.sin(p),Z=Math.sin(d)*Math.sin(p)+Math.cos(d)*Math.cos(w)*Math.cos(p);return[E,N,Z]}
+const normal=(t,a)=>[-Math.sin(t*D2R)*Math.sin(a*D2R),-Math.sin(t*D2R)*Math.cos(a*D2R),Math.cos(t*D2R)];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const memo=new Map();
+// kWh trên 1 kWp theo từng giờ của ngày trung bình tháng m
+function pvDay(loc,m,t,a,loss){
+  const key=[loc,m,t,a,loss].join();if(memo.has(key))return memo.get(key);
+  const L=LOC[loc],d=decl(m),p=L.lat*D2R,ws=Math.acos(Math.max(-1,Math.min(1,-Math.tan(p)*Math.tan(d)))),A=.409+.5016*Math.sin(ws-Math.PI/3),B=.6609-.4767*Math.sin(ws-Math.PI/3),n=normal(t,a),cb=Math.cos(t*D2R),out=Array(24).fill(0),Q=6;
+  const den=Math.sin(ws)-ws*Math.cos(ws);
+  for(let h=0;h<24;h++)for(let q=0;q<Q;q++){
+    const c=h+(q+.5)/Q,s=sun(L,m,c),w=(c+(L.lon-105)/15-12)*15*D2R;if(Math.abs(w)>=ws||s[2]<=0)continue;
+    const rd=Math.PI/24*(Math.cos(w)-Math.cos(ws))/den,I=rd*(A+B*Math.cos(w))*L.ghi[m],Id=Math.min(I,rd*L.dif[m]);
+    const G=(I-Id)*Math.max(0,dot(s,n))/Math.max(s[2],.087)+Id*(1+cb)/2+I*.2*(1-cb)/2;
+    const Tc=L.t[m]+3+30*G;out[h]+=G/Q*(1-.0035*(Tc-25))*(1-loss/100);
+  }
+  memo.set(key,out);return out}
+function pvPer(S,m){const a=pvDay(S.loc,m,S.tilt,S.az,C.loss);if(S.sides<2)return a;const op=S.az>0?S.az-180:S.az+180,b=pvDay(S.loc,m,S.tilt,op,C.loss);return a.map((x,i)=>(x+b[i])/2)}
+const DW=[.8,.9,.8,.8,.9,1.1,1.1,1,.9,.9,1,1.2],NW=[1.5,1.6,1.6,1.5,1.3,1.1,.9,.8,.75,.7,.7,.8];
+function loadDay(kwh,day){const L=Array(24),a=sum(DW),b=sum(NW),e=kwh*12/365;DW.forEach((x,i)=>L[6+i]=e*day/100*x/a);NW.forEach((x,i)=>L[(18+i)%24]=e*(1-day/100)*x/b);return L}
+// Mô phỏng một ngày lặp lại, trả về dòng năng lượng từng giờ
+function simDay(pv,load,sys){
+  const cap=sys.kwh*C.dod/100,ef=.95,pw=sys.kwh*.5;let soc=cap,r;
+  for(let it=0;it<400;it++){const s0=soc;r={dir:[],dis:[],grid:[],ch:[],lost:[],soc:[],pv:[]};
+    for(let i=0;i<24;i++){const h=(i+6)%24,raw=sys.hy?Math.min(pv[h],sys.kw*1.5):Math.min(pv[h],sys.kw),dir=Math.min(raw,load[h],sys.kw);
+      const ch=Math.max(0,Math.min(raw-dir,pw,(cap-soc)/ef));soc+=ch*ef;
+      const dis=Math.max(0,Math.min(load[h]-dir,pw,sys.kw-dir,soc*ef));soc-=dis/ef;
+      r.dir[h]=dir;r.dis[h]=dis;r.ch[h]=ch;r.grid[h]=load[h]-dir-dis;r.lost[h]=pv[h]-dir-ch;r.soc[h]=cap?soc/sys.kwh*100+100-C.dod:0;r.pv[h]=pv[h]}
+    if(Math.abs(soc-s0)<1e-4)break}
+  return r}
+const peakShare=h=>h>=18&&h<22?6/7:h===17||h===22?3/7:0;// cao điểm 17:30–22:30, trừ Chủ nhật
+function bizPrice(h){const k=peakShare(h);return h<6?C.biz[2]:C.biz[0]*(1-k)+C.biz[1]*k}
+function tier(kwh,n){const lim=[100,100,200,300,Infinity];let v=0;for(let i=0;i<5&&kwh>0;i++){const x=Math.min(kwh,lim[i]*n);v+=x*C.tiers[i];kwh-=x}return v}
+// g: kWh lưới từng giờ của một ngày trung bình
+function bill(g,S,days=365/12){const v=S.cust==="kd"?sum(g.map((x,h)=>x*bizPrice(h)))*days:tier(sum(g)*days,S.cust==="tro"?Math.max(1,S.hh):1);return v*(1+C.vatE/100)}
+const billKwh=(k,S)=>bill(loadDay(k,S.day),S);
+function toKwh(S){if(S.mode==="kwh")return S.val;let a=0,b=1e6,t=S.val*1e6;for(let i=0;i<60;i++){const m=(a+b)/2;billKwh(m,S)<t?a=m:b=m}return(a+b)/2}
+const invList=S=>C.inv.filter(x=>x.hy===(S.type==="hy")&&x.ph===Number(S.phase)).sort((a,b)=>a.kw-b.kw);
+const panel=S=>C.panels[S.panel]||C.panels[0],batt=()=>C.bat;
+function autoInv(S){const k=S.n*panel(S).wp/1000/1.3,l=invList(S);return(l.find(x=>x.kw>=k)||l.at(-1)).kw}
+function sysOf(S){const kwp=S.n*panel(S).wp/1000,l=invList(S),i=l.find(x=>x.kw===S.inv)||l[0],q=Math.max(1,Math.ceil(kwp/1.35/i.kw-1e-9));return{kwp,i,q,kw:i.kw*q,hy:S.type==="hy",kwh:S.type==="hy"?S.bat*batt().kwh:0}}
+function price(S,y=sysOf(S)){
+  const p=panel(S),m=C.mounts.find(x=>x.id===S.mount)||C.mounts[0],R=[];
+  R.push([p.name,`${p.wp} Wp, bảo hành ${p.bh} năm`,S.n,"tấm",p.gia]);
+  R.push([y.i.name,`${y.i.kw} kW, ${y.i.ph} pha, bảo hành ${y.i.bh} năm`,y.q,"bộ",y.i.gia]);
+  if(y.hy&&S.bat)R.push([batt().name,`${fk(batt().kwh)} kWh mỗi bộ, bảo hành ${batt().bh} năm`,S.bat,"bộ",batt().gia]);
+  if(y.hy)R.push(["Tủ chuyển nguồn tự động (ATS)",`${S.phase} pha`,1,"tủ",C["ats"+S.phase]]);
+  if(m.gia)R.push(["Khung giàn: "+m.name.toLowerCase(),"Thép hoặc nhôm, tính theo số tấm",S.n,"tấm",m.gia]);
+  R.push(["Vật tư phụ và nhân công lắp đặt","Rail, kẹp, dây DC/AC, tủ bảo vệ, tiếp địa",Math.round(y.kwp*100)/100,"kWp",C.lapdat]);
+  R.push(["Khảo sát, thiết kế, vận chuyển","Bản vẽ, hồ sơ thông báo điện lực",1,"gói",C.codinh]);
+  const net=sum(R.map(r=>r[2]*r[4])),vat=net*C.vat/100;return{R,net,vat,total:Math.round((net+vat)/1e5)*1e5}}
+function yearSim(S,kwh,y=sysOf(S)){
+  const load=loadDay(kwh,S.day),before=bill(load,S),mon=[];
+  for(let m=0;m<12;m++){const u=pvPer(S,m).map(x=>x*y.kwp),g=Array(24).fill(0),day=[];
+    DT.forEach(d=>{const r=simDay(u.map(x=>x*d.k),load,y);day.push(r);r.grid.forEach((x,h)=>g[h]+=x*d.w)});
+    mon.push({pv:sum(u)*sum(DT.map(d=>d.k*d.w))*DAYS[m],grid:sum(g)*DAYS[m],after:bill(g,S),lost:sum(day.map((r,i)=>sum(r.lost)*DT[i].w))*DAYS[m],day})}
+  const save=sum(mon.map(x=>before-x.after));return{load,before,mon,save}}
+function money(save,total){let c=-total,pb=null;const a=[c];for(let y=1;y<=25;y++){const s=save*((1+C.esc/100)*.995)**(y-1);if(pb==null&&c+s>=0&&s>0)pb=y-1+(-c)/s;c+=s;a.push(c)}return{pb,cash:a.slice(0,11)}}
+function evalS(S,kwh){const y=sysOf(S),p=price(S,y),r=yearSim(S,kwh,y);return{y,p,r,...money(r.save,p.total)}}
+const roofMax=S=>S.rl>0&&S.rw>0?fit(S).max:Infinity;
+function recommend(S,kwh){
+  let best=null,mx=Math.max(4,Math.min(400,Math.ceil(kwh/85/(panel(S).wp/1000))));mx=Math.min(mx,Math.max(1,roofMax(S)));
+  const st=Math.max(1,Math.round(mx/30))*2,night=kwh*12/365*(1-S.day/100),bm=S.type==="hy"?Math.max(1,Math.min(10,Math.ceil(night/batt().kwh))):0;
+  const ns=[];for(let n=Math.min(4,mx);n<=mx;n+=st)ns.push(n);
+  const bs=[];if(S.type==="hy")for(let b=1;b<=bm;b++)bs.push(b);else bs.push(0);
+  for(const n of ns)for(const b of bs){const T={...S,n,bat:b};T.inv=autoInv(T);const e=evalS(T,kwh);if(!best||e.cash[10]>best.v)best={v:e.cash[10],n,bat:b,inv:T.inv}}
+  return best}
+// Giờ bắt đầu phải mua lưới sau 18 giờ (số giờ kể từ 18 giờ, tối đa 12)
+function nightTo(r,load){let t=0;for(let i=0;i<12;i++){const h=(18+i)%24,k=(r.dis[h]+r.dir[h])/load[h];if(k>.98)t=i+1;else return i+Math.max(0,k)}return t}
+function backup(load,y){let e=y.kwh*C.dod/100*.95,t=0;while(e>0&&t<48){const x=load[(18+t)%24];if(e<x)return t+e/x;e-=x;t++}return t}
+/* ================= DÂY ĐIỆN ================= */
+// Dây PV H1Z2Z2-K (EN 50618): tiết diện, dòng cho phép 2 dây đặt sát nhau ở 60 °C (A), điện trở 20 °C (ohm/km)
+const WPV=[[4,44,5.09],[6,57,3.39],[10,79,1.95],[16,107,1.24]];
+// Cáp đồng XLPE trong ống, 30 °C (IEC 60364-5-52, cách B2): tiết diện, 1 pha, 3 pha, điện trở 20 °C
+const WAC=[[2.5,30,26,7.41],[4,40,35,4.61],[6,51,44,3.08],[10,69,60,1.83],[16,91,80,1.15],[25,119,105,.727],[35,146,128,.524],[50,175,154,.387],[70,221,194,.268],[95,265,233,.193],[120,305,268,.153]];
+// Cáp đồng XLPE một lõi, 2 dây đi hở, 30 °C (cách F)
+const WBT=[[25,161,.795],[35,200,.565],[50,242,.393],[70,310,.277],[95,377,.21],[120,437,.164]];
+const CBS=[10,16,20,25,32,40,50,63,80,100,125,160,200,250,315,400],K40=.91,K70=.91,COLD=1.05,HOT=.865;
+const cbOf=i=>CBS.find(x=>x>=i-1e-9),hotR=t=>1+.00393*(t-20);
+function strings(S,y,p){const vm=S.vmax||(y.i.ph===3?800:500),max=Math.max(1,Math.floor(vm/(p.voc*COLD))),a=Math.ceil(S.n/S.sides),st=[];
+  for(const m of S.sides>1?[a,S.n-a]:[a]){if(m<1)continue;const k=Math.ceil(m/max);for(let i=0;i<k;i++)st.push(Math.floor(m/k)+(i<m%k?1:0))}
+  while(st.length<y.q){st.sort((a,b)=>b-a);if(st[0]<2)break;const x=st.shift();st.push(Math.ceil(x/2),Math.floor(x/2))}
+  return{vm,max,st:st.sort((a,b)=>b-a)}}
+// Chọn tiết diện nhỏ nhất đạt cả dòng tải và sụt áp
+function pickW(T,ic,ir,need,k,drop,lim){const w=T.find(w=>w[ic]*k>=need-1e-9&&drop(w[ir])<=lim+1e-9);return w?{s:w[0],iz:w[ic]*k,du:drop(w[ir])}:null}
+function wires(S,y=sysOf(S)){
+  const p=panel(S),g=strings(S,y,p),lo=g.st.at(-1),hi=g.st[0],vmp=lo*p.vmp,fdc=cbOf(1.5*p.isc);
+  const dc={i:1.25*p.isc,cb:fdc,...pickW(WPV,1,2,Math.max(1.25*p.isc,fdc||1e9),K70,r=>2*S.ldc*p.imp*r/1000*hotR(70)/vmp*100,S.udc)};
+  const ph=y.i.ph,ia=y.i.kw*1000/(ph===3?Math.sqrt(3)*400:230),ca=cbOf(1.25*ia),ac={i:ia,cb:ca,...pickW(WAC,ph===3?2:1,3,ca||1e9,K40,r=>(ph===3?Math.sqrt(3)/400:2/230)*S.lac*ia*r/1000*hotR(90)*100,S.uac)};
+  if(ac.s)ac.pe=ac.s<=16?ac.s:ac.s<=35?16:WAC.find(w=>w[0]>=ac.s/2)[0];
+  let bt=null;if(y.hy&&y.kwh){const ib=y.i.kw*1000/.95/S.vb,cb=cbOf(1.25*ib);bt={i:ib,cb,...pickW(WBT,1,2,cb||1e9,K40,r=>2*S.lbat*ib*r/1000*hotR(90)/S.vb*100,1)}}
+  return{...g,p,lo,hi,voc:hi*p.voc*COLD,vhot:lo*p.vmp*HOT,dc,ac,bt,ph}}
+/* Bố trí tấm */
+const PW=1.134,PL=2.382,GP=.02;
+function fit(S){const g=(l,w)=>({rows:Math.max(0,Math.floor((S.rl+GP)/(l+GP))),cols:Math.max(0,Math.floor((S.rw+GP)/(w+GP))),l,w}),a=g(PL,PW),b=g(PW,PL),x=a.rows*a.cols>=b.rows*b.cols?a:b;return{...x,max:x.rows*x.cols*S.sides}}
+function layout(S){const n1=Math.ceil(S.n/S.sides);if(S.rl>0&&S.rw>0){const x=fit(S);return{...x,n1,ok:S.n<=x.max,L:S.rl,W:S.rw}}
+  const rows=Math.max(1,Math.round(Math.sqrt(n1*PW/PL/1.3))),cols=Math.ceil(n1/rows);return{rows,cols,l:PL,w:PW,n1,ok:true,max:null,L:rows*(PL+GP)+.6,W:cols*(PW+GP)+.8}}
+
+/* ================= TRẠNG THÁI ================= */
+const WD={ldc:20,lac:15,lbat:2,udc:1.5,uac:1.5,vmax:0,vb:51.2};
+let S={...WD,mode:"vnd",val:3,cust:"nha",hh:5,day:50,phase:1,mount:"tole",loc:"TP. Hồ Chí Minh",type:"hy",panel:0,n:10,bat:1,inv:5,az:0,tilt:10,sides:1,rl:0,rw:0,manual:false};
+let tab="ch",dt=1,vm=3,vh=10.5,yaw=-35,pit=32,K=0,E=null;
+const AZ=[["Nam",0],["Tây Nam",45],["Tây",90],["Tây Bắc",135],["Bắc",180],["Đông Bắc",-135],["Đông",-90],["Đông Nam",-45]];
+const TABS=[["ch","Cấu hình"],["bd","Biểu đồ"],["mai","Mái 3D"],["day","Dây điện"],["gia","Giá"]];
+const seg=(k,l)=>`<div class="seg">${l.map(([v,t])=>`<button type="button" data-set="${k}" data-v="${esc(v)}" aria-pressed="${String(S[k])===String(v)}">${esc(t)}</button>`).join("")}</div>`;
+const sel=(k,l)=>`<select data-in="${k}">${l.map(([v,t])=>`<option value="${esc(v)}"${String(S[k])===String(v)?" selected":""}>${esc(t)}</option>`).join("")}</select>`;
+const fld=(t,h,c="all")=>`<div class="fld ${c}" role="group" aria-label="${esc(t)}">${t}${h}</div>`;
+function drawInp(){
+  $("inp").innerHTML=`<h2>Nhu cầu của nhà mình</h2><div class="f">
+  ${fld("Điện dùng mỗi tháng",seg("mode",[["vnd","Theo tiền"],["kwh","Theo kWh"]]))}
+  <label class="all">${S.mode==="vnd"?"Tiền điện mỗi tháng (triệu đồng, gồm VAT)":"Điện dùng mỗi tháng (kWh)"}<input type="number" min="0" step="any" data-in="val" value="${S.val}" style="height:54px;font-size:23px;font-weight:700"><span id="eq"></span></label>
+  ${fld("Loại điện đang dùng",seg("cust",[["nha","Nhà ở"],["tro","Nhà trọ"],["kd","Kinh doanh"]]))}
+  ${S.cust==="tro"?`<label class="all">Số hộ định mức (4 người thuê tính 1 hộ)<input type="number" min="1" step="1" data-in="hh" value="${S.hh}"></label>`:""}
+  ${fld("Ban ngày (6–18 giờ) dùng điện thế nào?",seg("day",[[35,"Đi làm cả ngày"],[50,"Có người ở nhà"],[65,"Dùng nhiều"]])+`<input type="range" min="15" max="90" data-in="day" value="${S.day}" aria-label="Tỷ lệ dùng điện ban ngày"><div class="two"><span id="dn"></span><span id="dd"></span></div>`)}
+  ${fld("Nguồn điện",seg("phase",[[1,"1 pha"],[3,"3 pha"]]))}
+  <label class="all">Vị trí lắp${sel("mount",C.mounts.map(m=>[m.id,m.name]))}</label>
+  <label class="all">Khu vực${sel("loc",Object.keys(LOC).map(x=>[x,x]))}</label></div>`;labels()}
+function labels(){$("eq").textContent=!K?"":S.mode==="vnd"?`Khoảng ${f(K)} kWh mỗi tháng`:`Khoảng ${tr(billKwh(K,S))} đồng mỗi tháng`;$("dn").textContent=`Ngày ${S.day}%`;$("dd").textContent=`Đêm ${100-S.day}%`}
+const clock=t=>{const x=Math.round((18+t)*2)/2%24;return`${Math.floor(x)} giờ${x%1?" 30":""}${x<12?" sáng":""}`};
+const yr=p=>p==null?"trên 25 năm":f(p,1)+" năm";
+function compute(rec){
+  K=S.val>0?toKwh(S):0;if(!(K>=20)||K>5e5){E=null;return}
+  if(!invList(S).some(x=>x.kw===S.inv))S.inv=autoInv(S);
+  if(S.type==="gt")S.bat=0;else if(S.bat<1&&!S.manual)S.bat=1;
+  if(rec&&!S.manual)Object.assign(S,(({n,bat,inv})=>({n,bat,inv}))(recommend(S,K)));
+  E=evalS(S,K)}
+function refresh(rec,inp){compute(rec);if(inp)drawInp();else labels();
+  $("k1").textContent=E?tr(E.p.total):"–";$("k2").textContent=E?tr(E.r.save/12):"–";$("k3").textContent=E?yr(E.pb):"–";
+  $("tabs").innerHTML=TABS.map(([k,t])=>`<button role="tab" aria-selected="${k===tab}" class="${k===tab?"on":""}" data-tab="${k}">${t}</button>`).join("");
+  $("warn").hidden=!!C.official;drawOut();Embed.changed()}
+function drawOut(){
+  if(!E){$("out").innerHTML=`<h2>Chưa tính được</h2><p>Nhập tiền điện hoặc số kWh dùng mỗi tháng (từ 20 đến 500.000 kWh).</p>`;return}
+  ({ch:tabCfg,bd:tabChart,mai:tabRoof,day:tabWire,gia:tabPrice})[tab]()}
+const what=()=>`${S.n} tấm pin (${f(E.y.kwp,2)} kWp), biến tần ${f(E.y.kw)} kW${E.y.kwh?`, lưu trữ ${fk(E.y.kwh)} kWh`:""}`;
+function tabCfg(){
+  const r=E.r,pct=r.save/12/r.before*100,L=r.load,lay=layout(S);let night="";
+  if(E.y.kwh){
+    // trung bình 12 tháng cho từng loại ngày
+    const t=DT.map((_,i)=>sum(r.mon.map(m=>nightTo(m.day[i],L)))/12),n=t[1];
+    const full=S.manual&&S.full?null:findFull();
+    night=`<div class="ans ${n>=5?"":"miss"}"><strong>Ban đêm có dùng được không?</strong><div class="big">${n>=11.75?"Có, dùng được cả đêm.":n<.25?"Pin gần như không đủ cho buổi tối.":`Có, đến khoảng ${clock(n)}.`}</div>
+    <p>${n>=11.75?"Pin đủ cho nhà dùng tới sáng trong ngày thường.":"Hết pin thì nhà tự chuyển sang điện lưới, sáng hôm sau nạp lại."}</p>
+    <div class="use">${DT.map((d,i)=>`<span class="n">${d.n}</span><i><span style="width:${t[i]/12*100}%"></span></i><b>${t[i]>=11.75?"cả đêm":clock(t[i])}</b>`).join("")}</div>
+    <p style="margin-top:10px">Thanh tính từ 18 giờ đến 6 giờ sáng. Mất điện lưới lúc 18 giờ mà pin đang đầy thì dùng được <b>khoảng ${f(backup(L,E.y))} giờ</b>, nếu tải không vượt ${f(E.y.kw)} kW.</p>
+    ${full&&n<11.75?`<button id="bUse" data-full="${full.n},${full.bat},${full.inv}">Muốn pin đủ cả đêm: ${full.n} tấm, ${full.bat} bộ lưu trữ, giá ${tr(full.gia)}</button>`:""}</div>`}
+  const alt=[];const tryIt=(t,ch)=>{const T={...S,...ch};if(T.n<1||T.bat<(S.type==="hy"?1:0))return;T.inv=ch.n>S.n?Math.max(S.inv,autoInv(T)):S.inv;ch={...ch,inv:T.inv};const e=evalS(T,K),dg=e.p.total-E.p.total,ds=(e.r.save-E.r.save)/12,sg=x=>(x<0?"−":"+")+f(Math.abs(x)/1e6,Math.abs(x)<1e5?2:1);alt.push(`<button data-try='${JSON.stringify(ch)}'><b>${t}</b><span>Giá ${sg(dg)} triệu</span><span>Tiết kiệm ${sg(ds)} triệu/tháng</span></button>`)};
+  tryIt("Thêm 2 tấm pin",{n:S.n+2});tryIt("Bớt 2 tấm pin",{n:S.n-2});if(S.type==="hy"){tryIt("Thêm 1 bộ lưu trữ",{bat:S.bat+1});tryIt("Bớt 1 bộ lưu trữ",{bat:S.bat-1})}
+  $("out").innerHTML=`<h2>${S.manual?"Cấu hình bạn đang chọn":"Thiên Nhật Minh gợi ý"}: ${S.type==="hy"?"hệ hybrid có lưu trữ":"hệ hòa lưới, không lưu trữ"}</h2>
+  <p class="lead">${what()}</p><p class="mut">${S.manual?`<button data-reset>Quay lại cấu hình gợi ý</button>`:"Chọn cấu hình lời nhiều nhất sau 10 năm theo mức dùng điện đã nhập."}</p>
+  ${lay.ok?"":`<div class="ans bad" style="margin:0 0 14px"><p>Mái ${f(S.rl,1)} × ${f(S.rw,1)} m chỉ đặt được ${lay.max} tấm.</p></div>`}
+  <div class="verd"><div class="v">Giá trọn gói, gồm VAT ${C.vat}%<b>${tr(E.p.total)}</b></div><div class="v">Hoàn vốn sau<b>${yr(E.pb)}</b></div></div>
+  <div class="big3"><div>Tiết kiệm mỗi tháng<b>${tr(r.save/12)}</b></div><div>Tiền điện giảm<b>${f(pct)}%</b></div><div>${E.cash[10]>=0?"Lời":"Còn lỗ"} sau 10 năm<b>${tr(Math.abs(E.cash[10]))}</b></div></div>${night}
+  <h3>Chọn hệ thống</h3>${seg("type",[["hy","Hybrid có lưu trữ"],["gt","Hòa lưới, không lưu trữ"]])}
+  <p class="mut">${S.type==="hy"?"Nắng dư ban ngày nạp vào pin, tối lấy ra dùng. Mất điện lưới vẫn có điện.":"Giá thấp hơn, hợp với nhà dùng nhiều điện ban ngày. Mất điện lưới thì hệ cũng ngừng."}</p>
+  <div class="f"><label class="all">Tấm pin${sel("panel",C.panels.map((p,i)=>[i,`${p.name}, bảo hành ${p.bh} năm`]))}</label>
+  <div class="fld">Số tấm pin<div class="step"><button data-st="n,-1" aria-label="Bớt tấm">−</button><b>${S.n} tấm</b><button data-st="n,1" aria-label="Thêm tấm">+</button></div></div>
+  ${S.type==="hy"?`<div class="fld">Pin lưu trữ ${fk(batt().kwh)} kWh<div class="step"><button data-st="bat,-1" aria-label="Bớt bộ lưu trữ">−</button><b>${S.bat} bộ</b><button data-st="bat,1" aria-label="Thêm bộ lưu trữ">+</button></div></div>`:""}
+  ${fld("Công suất biến tần",seg("inv",invList(S).map(x=>[x.kw,x.kw+" kW"])))}</div>${E.y.q>1?`<p class="mut">Cần ${E.y.q} biến tần ${E.y.i.kw} kW cho ${f(E.y.kwp,1)} kWp.</p>`:""}
+  <h3>Thử một thay đổi, bấm để áp dụng</h3><div class="try">${alt.join("")}</div>`}
+function findFull(){for(let b=S.bat;b<=S.bat+6;b++)for(let n=S.n;n<=S.n*2.5+6;n+=2){const T={...S,n,bat:b};T.inv=Math.max(S.inv,autoInv(T));const y=sysOf(T),L=E.r.load;
+  if(sum([0,3,6,9].map(m=>nightTo(simDay(pvPer(T,m).map(x=>x*y.kwp),L,y),L)))/4>=11.9){if(n>roofMax(S))return null;return{n,bat:b,inv:T.inv,gia:price(T,y).total}}}return null}
+
+/* ---------- Biểu đồ SVG ---------- */
+const nice=m=>{const p=10**Math.floor(Math.log10(m||1)),x=m/p;return(x<=1?1:x<=2?2:x<=2.5?2.5:x<=3?3:x<=4?4:x<=5?5:10)*p};
+function chart(o){// o:{lab,ser:[{n,c,v}],u,d,h,line,every,max}
+  const W=760,H=o.h||230,l=46,b=24,t=22,pw=W-l-6,ph=H-b-t,N=o.lab.length,tot=o.lab.map((_,i)=>sum(o.ser.map(s=>s.v[i]))),mx=o.max||nice(Math.max(...tot,1e-9)),mn=Math.min(0,...tot),lo=mn<0?-nice(-mn):0,Y=v=>t+ph*(1-(v-lo)/(mx-lo)),bw=pw/N,w=Math.min(26,bw-3);let g="";
+  const tk=mn<0?[lo,0,mx]:[0,mx/2,mx];tk.forEach(v=>g+=`<line x1="${l}" x2="${W-6}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${f(v,v%1?1:0)}</text>`);
+  if(o.line)g+=`<path d="${tot.map((v,i)=>(i?"L":"M")+(l+bw*(i+.5))+" "+Y(v)).join("")}" fill="none" stroke="${o.ser[0].c}" stroke-width="2"/>`+(o.dots?tot.map((v,i)=>`<circle cx="${l+bw*(i+.5)}" cy="${Y(v)}" r="4" fill="${o.ser[0].c}"/>`).join(""):"");
+  else o.lab.forEach((_,i)=>{let a=0;const x=l+bw*(i+.5)-w/2,vis=o.ser.filter(s=>s.v[i]>mx*.004);vis.forEach((s,j)=>{const y1=Y(a+s.v[i]),h=Math.max(.6,Y(a)-y1-(j?2:0)),top=j===vis.length-1,r=top?Math.min(4,h,w/2):0;a+=s.v[i];g+=`<path d="M${x} ${y1+h}V${y1+r}q0 ${-r} ${r} ${-r}h${w-2*r}q${r} 0 ${r} ${r}V${y1+h}z" fill="${s.c}"/>`})});
+  o.lab.forEach((q,i)=>{const cx=l+bw*(i+.5);if(i%(o.every||1)===0)g+=`<text x="${cx}" y="${H-6}" text-anchor="middle">${q}</text>`;
+    if(o.show&&o.show.includes(i))g+=`<text class="v" x="${cx}" y="${Y(tot[i])-7}" text-anchor="middle">${f(tot[i],o.d)}</text>`;
+    g+=`<rect class="hit" x="${l+bw*i}" y="${t}" width="${bw}" height="${ph}" data-tip="${esc((o.tl||(x=>x))(q)+"\n"+o.ser.map(s=>`${s.n}: ${f(s.v[i],o.d)} ${o.u}`).join("\n"))}"/>`});
+  const tb=`<details><summary>Xem số liệu dạng bảng</summary><div class="sc"><table><tr><th class="l"></th>${o.ser.map(s=>`<th>${s.n} (${o.u})</th>`).join("")}</tr>${o.lab.map((q,i)=>`<tr><td class="l">${(o.tl||(x=>x))(q)}</td>${o.ser.map(s=>`<td>${f(s.v[i],o.d)}</td>`).join("")}</tr>`).join("")}</table></div></details>`;
+  return`${o.ser.length>1?`<div class="lg">${o.ser.map(s=>`<span><i style="background:${s.c}"></i>${s.n}</span>`).join("")}</div>`:""}<div class="ch"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.t)}">${g}</svg></div>${o.nt?"":tb}`}
+const ext=a=>[a.indexOf(Math.max(...a)),a.indexOf(Math.min(...a))];
+function tabChart(){
+  const r=E.r,m=r.mon,T=m.map((_,i)=>"T"+(i+1)),tl=x=>"Tháng "+x.slice(1),aft=m.map(x=>x.after/1e6),sv=m.map(x=>(r.before-x.after)/1e6);
+  // ngày trung bình năm cho loại ngày đang chọn
+  const av=k=>Array.from({length:24},(_,h)=>sum(m.map(x=>x.day[dt][k][h]))/12),D={dir:av("dir"),dis:av("dis"),grid:av("grid"),soc:av("soc"),ch:av("ch"),lost:av("lost"),pv:av("pv")},tot=sum(r.load),H=[...Array(24).keys()],hy=E.y.kwh>0,c1="var(--s1)",c2="var(--s2)",c3="var(--s3)";
+  const row=(a,b)=>`<div><dt>${a}</dt><dd>${b}</dd></div>`,pc=k=>f(sum(D[k])/tot*100)+"%",y=12*r.before,pv=m.map(x=>x.pv),prod=sum(pv);
+  $("out").innerHTML=`<h2>Tiền điện trước và sau khi lắp</h2><p class="lead">Cả năm từ ${tr(y)} còn ${tr(y-r.save)}, giảm ${f(r.save/y*100)}%.</p>
+  <p class="mut">Tiền điện 12 tháng, triệu đồng, gồm VAT</p>${chart({t:"Tiền điện 12 tháng",lab:T,tl,u:"triệu",d:2,ser:[{n:"Còn trả",c:c3,v:aft},{n:"Tiết kiệm",c:c1,v:sv}]})}
+  <h2 style="margin-top:26px">Một ngày nhà mình dùng điện từ đâu?</h2><div class="seg">${DT.map((d,i)=>`<button data-dt="${i}" aria-pressed="${i===dt}">${d.n}</button>`).join("")}</div>
+  <p class="lead" style="margin-top:12px">${DT[dt].n}, hệ thống tự lo ${f(100-sum(D.grid)/tot*100)}% điện nhà dùng.</p>
+  <div class="big3"><div>Nắng dùng ngay<b>${pc("dir")}</b></div>${hy?`<div>Pin lưu trữ<b>${pc("dis")}</b></div>`:""}<div>Mua lưới<b>${pc("grid")}</b></div></div>
+  <p class="mut" style="margin-top:12px">Điện nhà dùng theo giờ, kWh, trung bình cả năm</p>${chart({t:"Nguồn điện theo giờ",lab:H,tl:x=>`${x}–${x+1} giờ`,every:3,u:"kWh",d:2,ser:[...(hy?[{n:"Pin lưu trữ",c:c2,v:D.dis}]:[]),{n:"Nắng dùng ngay",c:c1,v:D.dir},{n:"Mua lưới",c:c3,v:D.grid}]})}
+  ${hy?`<p class="mut" style="margin-top:14px">Mức pin lưu trữ cuối mỗi giờ (%)</p>${chart({t:"Mức pin lưu trữ",lab:H,tl:x=>`${x+1} giờ`,every:3,u:"%",d:0,h:150,max:100,line:1,ser:[{n:"Mức pin",c:c2,v:D.soc}]})}`:""}
+  <h3>Số chi tiết trong ngày</h3><dl>${row("Điện mặt trời làm ra",f(sum(D.pv),1)+" kWh")+row("Nhà dùng",f(tot,1)+" kWh")+(hy?row("Nạp vào pin",f(sum(D.ch),1)+" kWh")+row("Pin xả ra",f(sum(D.dis),1)+" kWh"):"")+row("Mua lưới",f(sum(D.grid),1)+" kWh")+row("Dư, không dùng hết",f(sum(D.lost),1)+" kWh")}</dl>
+  <h2 style="margin-top:26px">Điện mặt trời theo tháng</h2><p class="mut">Tổng ${f(prod)} kWh mỗi năm tại ${esc(S.loc)}, tương đương ${f(prod/E.y.kwp)} kWh trên mỗi kWp</p>${chart({t:"Sản lượng theo tháng",lab:T,tl,u:"kWh",d:0,show:ext(pv),ser:[{n:"Điện mặt trời",c:c1,v:pv}]})}`}
+
+/* ---------- Mái 3D ---------- */
+function tabRoof(){
+  const y=a=>sum(DAYS.map((d,m)=>d*sum(pvDay(S.loc,m,S.tilt,a,C.loss)))),one=S.sides<2?y(S.az):(y(S.az)+y(S.az>0?S.az-180:S.az+180))/2,lay=layout(S);
+  $("out").innerHTML=`<h2>Bố trí mái và đường nắng</h2><canvas id="cv" tabindex="0" aria-label="Mô hình mái nhà, kéo hoặc dùng phím mũi tên để xoay"></canvas>
+  <div class="big3"><div>Mặt trời cao<b id="r1"></b></div><div>Nắng chiếu vào tấm pin<b id="r2"></b></div><div>Sản lượng so với hướng Nam<b>${f(one/y(0)*100)}%</b></div></div>
+  <div class="f" style="margin-top:14px"><label class="all"><span id="rh"></span><input type="range" id="vh" min="6" max="18" step="0.25" value="${vh}"></label>
+  <label>Tháng<select id="vm">${DAYS.map((_,i)=>`<option value="${i}"${i===vm?" selected":""}>Tháng ${i+1}</option>`).join("")}</select></label>
+  <label>Mái dốc về hướng${sel("az",AZ.map(([n,v])=>[v,n]))}</label>
+  <label>Độ dốc (°)<input type="number" min="0" max="45" data-in="tilt" value="${S.tilt}"></label>
+  ${fld("Số mặt mái lắp pin",seg("sides",[[1,"Một mặt"],[2,"Hai mặt"]]),"")}
+  <label>Chiều dài theo dốc mỗi mặt (m)<input type="number" min="0" step="any" data-in="rl" value="${S.rl||""}" placeholder="Chưa nhập"></label>
+  <label>Chiều ngang mái (m)<input type="number" min="0" step="any" data-in="rw" value="${S.rw||""}" placeholder="Chưa nhập"></label></div>
+  <p id="rt">${lay.max==null?`${S.n} tấm xếp ${lay.rows} hàng × ${lay.cols} cột${S.sides>1?" mỗi mặt":""}, cần khoảng ${f(lay.L,1)} m theo dốc × ${f(lay.W,1)} m ngang. Nhập kích thước mái để biết đặt được bao nhiêu tấm.`:lay.ok?`Mái đặt được tối đa ${lay.max} tấm, đang dùng ${S.n} tấm.`:`<b style="color:var(--badt)">Mái chỉ đặt được ${lay.max} tấm, cấu hình đang cần ${S.n} tấm.</b>`}</p>
+  <p class="mut">Tấm pin 2.382 × 1.134 mm. Mô hình để hình dung, chưa xét bóng che, lối đi và kết cấu mái.</p>`;
+  const cv=$("cv");let d=null;cv.onpointerdown=e=>{d=[e.clientX,e.clientY,yaw,pit];cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(d){yaw=d[2]+(e.clientX-d[0])*.5;pit=Math.max(12,Math.min(80,d[3]+(e.clientY-d[1])*.3));draw3d()}};cv.onpointerup=cv.onpointercancel=()=>d=null;
+  cv.onkeydown=e=>{const k={ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,5],ArrowDown:[0,-5]}[e.key];if(k){yaw+=k[0];pit=Math.max(12,Math.min(80,pit+k[1]));e.preventDefault();draw3d()}};
+  $("vh").oninput=e=>{vh=+e.target.value;draw3d()};$("vm").onchange=e=>{vm=+e.target.value;draw3d()};draw3d()}
+function draw3d(){
+  const cv=$("cv");if(!cv)return;const r=cv.getBoundingClientRect(),q=devicePixelRatio||1;cv.width=r.width*q;cv.height=r.height*q;const c=cv.getContext("2d");c.scale(q,q);
+  const css=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim(),light=document.documentElement.classList.contains("light");
+  const lay=layout(S),flat=["thap","cao","inox","xe"].includes(S.mount),t=S.tilt*D2R,a=S.az*D2R,ct=Math.cos(t),st=Math.sin(t),Lh=lay.L*ct,rise=lay.L*st,dv=[-Math.sin(a),-Math.cos(a)],du=[-dv[1],dv[0]],W=lay.W,two=S.sides>1;
+  const dep=two?2*Lh:Lh,up=flat?(S.mount==="xe"?2.6:S.mount==="thap"?1.5:2.3):0,wall=S.mount==="xe"?0:3.4,size=Math.max(W,dep,6),sc=Math.min(r.width/(size*2.5),r.height/(size*1.75+3)),ya=yaw*D2R,pi=pit*D2R;
+  const P=(u,v,z)=>[du[0]*u+dv[0]*v,du[1]*u+dv[1]*v,z];
+  const pr=p=>{const x=p[0]*Math.cos(ya)-p[1]*Math.sin(ya),y=p[0]*Math.sin(ya)+p[1]*Math.cos(ya);return[r.width/2+x*sc,r.height*.66-(y*Math.sin(pi)+p[2]*Math.cos(pi))*sc]};
+  const view=[-Math.sin(ya)*Math.cos(pi),-Math.cos(ya)*Math.cos(pi),Math.sin(pi)];
+  const poly=(pts,fill,line)=>{c.beginPath();pts.map(pr).forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath();c.fillStyle=fill;c.fill();if(line){c.strokeStyle=line;c.lineWidth=1;c.stroke()}};
+  const s=sun(LOC[S.loc],vm,vh),R=size*.95,ink=css("--mute");
+  const g=size*.95;poly([[-g,-g,0],[g,-g,0],[g,g,0],[-g,g,0]],light?"#dcead8":"#12382f");
+  c.font="600 13px Segoe UI,Arial";c.fillStyle=ink;c.textAlign="center";[["Bắc",0,1],["Nam",0,-1],["Đông",1,0],["Tây",-1,0]].forEach(([n,x,y])=>{const p=pr([x*g*1.07,y*g*1.07,0]);c.fillText(n,p[0],p[1]+4)});
+  c.strokeStyle="#f2a600";c.lineWidth=2;c.setLineDash([5,5]);c.beginPath();let on=0;for(let h=5;h<=19;h+=.25){const k=sun(LOC[S.loc],vm,h);if(k[2]<0){on=0;continue}const p=pr(k.map(x=>x*R));on?c.lineTo(...p):c.moveTo(...p);on=1}c.stroke();c.setLineDash([]);
+  if(s[2]>0){const p=pr(s.map(x=>x*R));c.fillStyle="#ffc53d";c.beginPath();c.arc(...p,11,0,7);c.fill()}
+  const v0=-dep/2,v1=dep/2,face=(n,pts,col)=>{const N=[du[0]*n[0]+dv[0]*n[1],du[1]*n[0]+dv[1]*n[1],n[2]];if(dot(N,view)>0){const k=.72+.28*Math.max(0,dot(N,s));poly(pts,col.map(x=>x*k).reduce((q,x)=>q+(x|0)+",","rgb(").slice(0,-1)+")","rgba(0,0,0,.25)")}};
+  const base=wall+up,hz=v=>two?rise-Math.abs(v)*st/Math.max(ct,.01):(v1-v)*st/Math.max(ct,.01),wc=[226,220,208],top=v=>flat?wall:wall+hz(v);
+  if(wall){const side=u=>two&&!flat?[P(u,v0,0),P(u,v1,0),P(u,v1,top(v1)),P(u,0,top(0)),P(u,v0,top(v0))]:[P(u,v0,0),P(u,v1,0),P(u,v1,top(v1)),P(u,v0,top(v0))];
+    face([0,1,0],[P(-W/2,v1,0),P(W/2,v1,0),P(W/2,v1,top(v1)),P(-W/2,v1,top(v1))],wc);face([0,-1,0],[P(-W/2,v0,0),P(W/2,v0,0),P(W/2,v0,top(v0)),P(-W/2,v0,top(v0))],wc);face([1,0,0],side(W/2),wc);face([-1,0,0],side(-W/2),wc);
+    if(flat)poly([P(-W/2,v0,wall),P(W/2,v0,wall),P(W/2,v1,wall),P(-W/2,v1,wall)],"#a9adb3","rgba(0,0,0,.3)")}
+  if(flat){c.strokeStyle="#c3ccd6";c.lineWidth=3;for(const u of[-W/2,0,W/2])for(const v of two?[v0,0,v1]:[v0,v1]){const p=pr(P(u,v,wall)),z=pr(P(u,v,base+hz(v)));c.beginPath();c.moveTo(...p);c.lineTo(...z);c.stroke()}}
+  const rc=S.mount==="ngoi"?[178,84,58]:[92,124,158],faces=two?[1,-1]:[0];
+  let inc=0;for(const k of faces){const n=[0,(k<0?-1:1)*st,ct],pt=(u,m,e=0)=>{const v=k?k*m*ct:v0+m*ct;return P(u,v+n[1]*e,base+(two?rise-m*st:rise-m*st)+n[2]*e)};
+    const N=[dv[0]*n[1],dv[1]*n[1],n[2]],vis=dot(N,view)>0,co=Math.max(0,s[2]>0?dot(N,s):0);inc+=co/faces.length;
+    if(!flat)face(n,[pt(-W/2,0),pt(W/2,0),pt(W/2,lay.L),pt(-W/2,lay.L)],rc);
+    let left=k<0?S.n-lay.n1:lay.n1;const uw=lay.cols*(lay.w+GP)-GP,ul=lay.rows*(lay.l+GP)-GP;
+    if(vis||flat)for(let i=0;i<lay.rows&&left>0;i++)for(let j=0;j<lay.cols&&left>0;j++,left--){const u=-uw/2+j*(lay.w+GP),m=(lay.L-ul)/2+i*(lay.l+GP),b=vis?28+co*62:60;
+      poly([pt(u,m,.1),pt(u+lay.w,m,.1),pt(u+lay.w,m+lay.l,.1),pt(u,m+lay.l,.1)],vis?`rgb(${b*.45|0},${b|0},${b*1.9|0})`:"#6d7785","#9fc4e8")}}
+  $("r1").textContent=s[2]>0?f(Math.asin(s[2])/D2R)+"°":"Chưa mọc";$("r2").textContent=f(inc*100)+"%";$("rh").textContent=`Giờ trong ngày: ${Math.floor(vh)}:${String(vh%1*60).padStart(2,"0")}`}
+
+/* ---------- Dây điện ---------- */
+const mm=x=>f(x,x%1?1:0)+" mm²",acName=w=>w.ac.s?(w.ph===3?`Cu/XLPE/PVC 4×${mm(w.ac.s)} + E ${mm(w.ac.pe)}`:`Cu/XLPE/PVC 2×${mm(w.ac.s)} + E ${mm(w.ac.pe)}`):"Vượt bảng, cần tính riêng",dcName=w=>w.dc.s?`Dây PV H1Z2Z2-K 1×${mm(w.dc.s)}, dương và âm`:"Vượt bảng, cần tính riêng",btName=w=>w.bt.s?`Cáp đồng mềm 1×${mm(w.bt.s)}, dương và âm`:"Vượt bảng, cần tính riêng";
+const stName=st=>{const m={};st.forEach(x=>m[x]=(m[x]||0)+1);return Object.keys(m).sort((a,b)=>b-a).map(k=>`${m[k]} chuỗi × ${k} tấm`).join(" + ")};
+function wireRows(w){const q=E.y.q,r=[["Tấm pin → biến tần (DC)",dcName(w),w.dc,`${f(w.dc.cb)} A DC mỗi chuỗi`,S.udc,2*S.ldc*w.st.length]];if(w.bt)r.push(["Pin lưu trữ → biến tần (DC)",btName(w),w.bt,w.bt.cb?`${f(w.bt.cb)} A DC`:"–",1,2*S.lbat*q]);r.push(["Biến tần → tủ điện (AC)",acName(w),w.ac,w.ac.cb?`${f(w.ac.cb)} A, ${w.ph===3?"4P":"2P"}`:"–",S.uac,S.lac*q]);return r}
+const wireTable=w=>`<tr><th class="l">Đoạn dây</th><th class="l">Cáp chọn</th><th>Dòng (A)</th><th>CB / cầu chì</th><th>Sụt áp</th><th>Tổng dài</th></tr>`+wireRows(w).map(r=>`<tr><td class="l">${r[0]}</td><td class="l"><b>${r[1]}</b></td><td>${f(r[2].i,1)}</td><td>${r[3]}</td><td>${r[2].s?f(r[2].du,2)+"% (cho phép "+f(r[4],1)+"%)":"–"}</td><td>${f(r[5])} m</td></tr>`).join("");
+function wireWarn(w){const a=[];if(w.vhot<120)a.push(`Chuỗi ngắn nhất chỉ ${w.lo} tấm, khoảng ${f(w.vhot)} V khi trời nóng. Nhiều biến tần cần trên 120–150 V mới chạy, hãy xem lại cách chia chuỗi.`);if(w.voc>w.vm)a.push(`Điện áp chuỗi ${f(w.voc)} V vượt mức ${f(w.vm)} V của biến tần.`);if(w.st.length>2*E.y.q)a.push(`Có ${w.st.length} chuỗi cho ${E.y.q} biến tần. Kiểm tra số ngõ MPPT; các chuỗi đấu song song phải cùng số tấm, và từ 3 chuỗi song song phải có cầu chì từng chuỗi.`);else if(w.lo!==w.hi)a.push("Các chuỗi không cùng số tấm, phải đấu vào ngõ MPPT riêng.");if(w.bt&&!w.bt.s)a.push(`Dòng pin lưu trữ ${f(w.bt.i)} A quá lớn ở ${f(S.vb,1)} V. Nên dùng pin điện áp cao, rồi nhập điện áp của bộ pin.`);return a}
+function tabWire(){const w=wires(S),q=E.y.q,wr=wireWarn(w),nf=(k,t,x="")=>`<label>${t}<input type="number" min="0" step="any" data-in="${k}" value="${S[k]||""}" ${x}></label>`,row=(a,b)=>`<div><dt>${a}</dt><dd>${b}</dd></div>`;
+  $("out").innerHTML=`<h2>Size cáp DC và AC</h2><p class="mut">${what()}</p>
+  <div class="verd"><div class="v">Cáp DC từ tấm pin<b>${w.dc.s?mm(w.dc.s):"Tính riêng"}</b>${w.st.length} chuỗi, mỗi chuỗi 2 dây</div><div class="v">Cáp AC ra tủ điện<b>${w.ac.s?(w.ph===3?"4×":"2×")+mm(w.ac.s):"Tính riêng"}</b>CB ${w.ac.cb?f(w.ac.cb)+" A":"–"}, dây E ${w.ac.pe?mm(w.ac.pe):"–"}${q>1?`, cho mỗi biến tần (${q} bộ)`:""}</div></div>
+  ${wr.length?`<div class="ans miss">${wr.map(x=>`<p>${x}</p>`).join("")}</div>`:""}
+  <div class="sc" style="margin-top:14px"><table class="price">${wireTable(w)}</table></div>
+  <h3>Chiều dài dây và điều kiện</h3><div class="f three">${nf("ldc","Pin → biến tần, một chiều (m)")+nf("lac","Biến tần → tủ điện (m)")+(w.bt?nf("lbat","Pin lưu trữ → biến tần (m)"):"")+nf("udc","Sụt áp DC cho phép (%)")+nf("uac","Sụt áp AC cho phép (%)")+nf("vmax","Điện áp DC tối đa của biến tần (V)",`placeholder="Tạm lấy ${w.vm}"`)+(w.bt?nf("vb","Điện áp bộ pin lưu trữ (V)"):"")}</div>
+  <h3>Chia chuỗi tấm pin</h3><dl>${row("Cách chia",stName(w.st))+row("Tối đa mỗi chuỗi",w.max+" tấm")+row("Điện áp cao nhất, trời lạnh 5 °C",f(w.voc)+" V")+row("Điện áp làm việc thấp nhất, tấm pin 70 °C",f(w.vhot)+" V")+row("Dòng ngắn mạch / dòng làm việc của tấm",`${f(w.p.isc,2)} / ${f(w.p.imp,2)} A`)}</dl>
+  <h3>Tiếp địa</h3><dl>${row("Khung giàn và khung tấm pin","Cu 6 mm², hoặc 16 mm² nếu nối với chống sét")+(w.ac.pe?row("Vỏ biến tần, tủ điện","Cu "+mm(w.ac.pe)):"")}</dl>
+  <p class="mut" style="margin-top:16px">Cáp được chọn đạt cả dòng tải và sụt áp. Dây PV theo EN 50618, môi trường 70 °C; cáp AC theo IEC 60364-5-52, đi ống trên tường, môi trường 40 °C, chưa xét nhiều mạch chung ống. CB lấy từ 1,25 lần dòng định mức. Thông số điện của tấm pin đang lấy theo một mẫu 630/650 Wp trên thị trường, cần thay theo catalogue của tấm dùng thật. Kỹ thuật phải kiểm tra lại trước khi thi công.${w.bt?" Dây phía lưới của biến tần hybrid có thể phải lớn hơn nếu cho tải nhà chạy xuyên qua biến tần.":""}</p>`}
+
+/* ---------- Giá ---------- */
+const rowsP=()=>E.p.R.map(r=>`<tr><td class="l">${esc(r[0])}<small>${esc(r[1])}</small></td><td>${f(r[2],r[2]%1?2:0)} ${r[3]}</td><td>${f(r[4])}</td><td>${f(r[2]*r[4])}</td></tr>`).join("")+`<tr><td class="l" colspan="3">Cộng trước thuế</td><td>${f(E.p.net)}</td></tr><tr><td class="l" colspan="3">VAT ${C.vat}%</td><td>${f(E.p.vat)}</td></tr><tr class="sum"><td class="l" colspan="3">Tổng cộng (làm tròn)</td><td>${f(E.p.total)} đ</td></tr>`;
+const headP=`<tr><th class="l">Hạng mục</th><th>Số lượng</th><th>Đơn giá (đ)</th><th>Thành tiền (đ)</th></tr>`;
+const NOTE=()=>`Số liệu ước tính theo bức xạ trung bình nhiều năm của NASA POWER và biểu giá điện từ 01/11/2026 (Quyết định 2892/QĐ-BCT), VAT tiền điện ${C.vatE}%, giá điện tăng ${f(C.esc,1)}% mỗi năm, tấm pin giảm 0,5% mỗi năm. Chưa tính tiền bán điện dư, vệ sinh và thay thiết bị. Thực tế thay đổi theo mái, bóng che, thời tiết và cách dùng điện. Thiên Nhật Minh khảo sát rồi mới chốt giá.`;
+function plans(){return PLANS}
+function setPlans(l){PLANS=l;Embed.changed()}
+function tabPrice(){
+  const L=plans(),c=E.cash.map(x=>x/1e6),z=C.zalo||C.phone;
+  $("out").innerHTML=`<h2>Bảng khối lượng và giá ${C.official?"tham khảo":"(giá tạm, chưa phải giá Thiên Nhật Minh)"}</h2><p class="mut">${what()}</p><div class="sc"><table class="price">${headP+rowsP()}</table></div>
+  <h2 style="margin-top:26px">Thu hồi vốn</h2><p class="lead">${E.pb==null?"Chưa hoàn vốn trong 25 năm.":`Bỏ ra ${tr(E.p.total)}, thu hồi đủ sau ${yr(E.pb)}.`}</p><p class="mut">Tiền tiết kiệm cộng dồn trừ giá hệ thống, năm 0 đến năm 10, triệu đồng</p>
+  ${chart({t:"Dòng tiền cộng dồn",lab:c.map((_,i)=>i),tl:x=>"Năm "+x,u:"triệu",d:1,line:1,dots:1,show:[0,10],ser:[{n:"Cộng dồn",c:"var(--s3)",v:c}]})}
+  <h2 style="margin-top:26px">Phương án đã lưu</h2><div class="f"><label>Tên phương án<input id="pn" maxlength="60" placeholder="Ví dụ: Nhà anh Minh, 10 tấm"></label><button class="pri" id="ps" style="height:42px">Lưu phương án này</button></div>
+  ${L.length?`<div class="sc"><table class="price"><tr><th class="l">Tên</th><th class="l">Cấu hình</th><th>Giá</th><th>Tiết kiệm/tháng</th><th>Hoàn vốn</th><th></th></tr>${L.map((p,i)=>`<tr><td class="l"><button data-po="${i}">${esc(p.name)}</button></td><td class="l">${esc(p.what)}</td><td>${esc(p.gia)}</td><td>${esc(p.tk)}</td><td>${esc(p.hv)}</td><td><button data-pd="${i}" aria-label="Xóa ${esc(p.name)}">Xóa</button></td></tr>`).join("")}</table></div>`:`<p class="mut">Chưa có phương án nào. Phương án lưu kèm bản tính này.</p>`}
+  <h2 style="margin-top:26px">Nhận báo giá chính thức</h2><p class="mut">Gửi cấu hình này cho Thiên Nhật Minh để được khảo sát và báo giá.</p><div class="cta">${C.phone?`<a href="tel:${esc(C.phone.replace(/[^\d+]/g,""))}">Gọi ${esc(C.phone)}</a>`:""}${z?`<a href="https://zalo.me/${esc(z.replace(/\D/g,""))}" target="_blank" rel="noopener">Nhắn Zalo</a>`:""}<button id="cp">Sao chép cấu hình</button><button id="pt">In / lưu PDF</button></div>
+  <p class="mut" style="margin-top:18px">${NOTE()}</p>`;
+  $("ps").onclick=()=>{const l=plans();l.push({name:$("pn").value.trim()||"Phương án "+(l.length+1),S:{...S},what:what(),gia:tr(E.p.total),tk:tr(E.r.save/12),hv:yr(E.pb)});setPlans(l);tabPrice()};
+  $("cp").onclick=async()=>{const t=`Điện mặt trời Thiên Nhật Minh\n${S.type==="hy"?"Hybrid có lưu trữ":"Hòa lưới"}: ${what()}\nĐiện dùng: ${f(K)} kWh/tháng, ${S.phase} pha, ${S.loc}\nVị trí: ${C.mounts.find(m=>m.id===S.mount).name}\nGiá ${C.official?"tham khảo":"tạm tính"}: ${tr(E.p.total)} (gồm VAT)\nCáp DC: ${dcName(wires(S))}\nCáp AC: ${acName(wires(S))}\nTiết kiệm: ${tr(E.r.save/12)}/tháng, hoàn vốn ${yr(E.pb)}`;try{await navigator.clipboard.writeText(t);$("cp").textContent="Đã sao chép"}catch{prompt("Sao chép nội dung này:",t)}};
+  $("pt").onclick=()=>print()}
+addEventListener("beforeprint",()=>{if(!E)return;const r=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;$("pr").innerHTML=`<img src="${$("logo").src}" alt=""><h2>PHƯƠNG ÁN ĐIỆN MẶT TRỜI ${C.official?"(GIÁ THAM KHẢO)":"(GIÁ TẠM, CHƯA PHẢI BÁO GIÁ)"}</h2><p>${what()}</p><table>${r("Điện dùng",f(K)+" kWh/tháng, "+S.phase+" pha")+r("Khu vực, vị trí lắp",esc(S.loc)+", "+esc(C.mounts.find(m=>m.id===S.mount).name))+r("Tiền điện trước / sau khi lắp",tr(E.r.before)+" / "+tr(E.r.before-E.r.save/12)+" mỗi tháng")+r("Tiết kiệm mỗi tháng",tr(E.r.save/12))+r("Hoàn vốn",yr(E.pb))}</table><table>${headP+rowsP()}</table><h2 style="font-size:15px">Dây điện (${stName(wires(S).st)})</h2><table>${wireTable(wires(S))}</table><p>Cáp dự kiến theo chiều dài ước tính, kỹ thuật kiểm tra lại trước khi thi công. ${NOTE()}</p>${C.phone?`<p>Liên hệ: ${esc(C.phone)}</p>`:""}<p>Sản phẩm được phát triển bởi <b>Công Ty TNHH Thiên Nhật Minh</b></p>`});
+
+/* ---------- Xuất .xlsx (zip không nén) ---------- */
+function xlsx(){
+  const te=new TextEncoder(),x=s=>esc(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,"");
+  const col=n=>{let s="";for(n++;n;n=(n-1)/26|0)s=String.fromCharCode(65+(n-1)%26)+s;return s};
+  const cell=(v,c,r,s=0)=>v==null||v===""?"":typeof v==="number"?`<c r="${col(c)}${r}" s="${s}"><v>${v}</v></c>`:`<c r="${col(c)}${r}" s="${s}" t="inlineStr"><is><t>${x(v)}</t></is></c>`;
+  const line=(a,r,s)=>`<row r="${r}">${a.map((v,i)=>cell(v,i,r,s)).join("")}</row>`;
+  const w=wires(S),t=v=>String(v).replace(/<[^>]*>/g,""),m=C.mounts.find(q=>q.id===S.mount),L=[],B=new Set(),put=(a,b)=>{L.push(a);if(b)B.add(L.length)};
+  put([`PHƯƠNG ÁN ĐIỆN MẶT TRỜI ${C.official?"(GIÁ THAM KHẢO)":"(GIÁ TẠM, CHƯA PHẢI BÁO GIÁ)"}`],1);put([NAME]);put([what()]);put([]);
+  put(["Nhu cầu và hiệu quả"],1);
+  [["Điện dùng (kWh/tháng)",Math.round(K)],["Nguồn điện (pha)",+S.phase],["Khu vực",S.loc],["Vị trí lắp",m.name],["Tiền điện trước khi lắp (đ/tháng)",Math.round(E.r.before)],["Tiết kiệm (đ/tháng)",Math.round(E.r.save/12)],["Hoàn vốn (năm)",E.pb==null?"Trên 25 năm":+E.pb.toFixed(1)]].forEach(q=>put(q));
+  put([]);put(["Hạng mục","Quy cách","Số lượng","Đơn vị","Đơn giá (đ)","Thành tiền (đ)"],1);
+  E.p.R.forEach(q=>put([q[0],q[1],q[2],q[3],q[4],Math.round(q[2]*q[4])]));
+  put(["Cộng trước thuế",null,null,null,null,Math.round(E.p.net)]);put([`VAT ${C.vat}%`,null,null,null,null,Math.round(E.p.vat)]);put(["Tổng cộng (làm tròn)",null,null,null,null,E.p.total],1);
+  put([]);put([`Dây điện (${stName(w.st)})`],1);put(["Đoạn dây","Cáp chọn","Dòng (A)","CB / cầu chì","Sụt áp (%)","Tổng dài (m)"],1);
+  wireRows(w).forEach(q=>put([q[0],t(q[1]),+q[2].i.toFixed(1),q[3],q[2].s?+q[2].du.toFixed(2):null,q[5]]));
+  put([]);put(["Dòng tiền cộng dồn"],1);put(["Năm","Số tiền (đ)"],1);E.cash.forEach((q,n)=>put([n,Math.round(q)]));put([]);put([NOTE()]);
+  const rows=L.map((q,n)=>line(q,n+1,B.has(n+1)?1:0)).join("");
+  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',M="http://schemas.openxmlformats.org/spreadsheetml/2006/main",R="http://schemas.openxmlformats.org/officeDocument/2006/relationships",PK="http://schemas.openxmlformats.org/package/2006/";
+  const files={"[Content_Types].xml":`${H}<Types xmlns="${PK}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+  "_rels/.rels":`${H}<Relationships xmlns="${PK}relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+  "xl/workbook.xml":`${H}<workbook xmlns="${M}" xmlns:r="${R}"><sheets><sheet name="Dien mat troi" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+  "xl/_rels/workbook.xml.rels":`${H}<Relationships xmlns="${PK}relationships"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`,
+  "xl/styles.xml":`${H}<styleSheet xmlns="${M}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf xfId="0"/><xf xfId="0" fontId="1" applyFont="1"/></cellXfs></styleSheet>`,
+  "xl/worksheets/sheet1.xml":`${H}<worksheet xmlns="${M}"><cols><col min="1" max="2" width="38" customWidth="1"/><col min="3" max="6" width="18" customWidth="1"/></cols><sheetData>${rows}</sheetData></worksheet>`};
+  const T=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
+  const crc=b=>{let c=~0;for(const v of b)c=T[(c^v)&255]^(c>>>8);return ~c>>>0};
+  const parts=[],cd=[];let off=0,cdl=0;
+  for(const[n,s]of Object.entries(files)){
+    const nb=te.encode(n),d=te.encode(s),hd=new DataView(new ArrayBuffer(26));
+    [[0,20],[2,0x800],[4,0],[6,0],[8,33]].forEach(([p,v])=>hd.setUint16(p,v,true));
+    hd.setUint32(10,crc(d),true);hd.setUint32(14,d.length,true);hd.setUint32(18,d.length,true);hd.setUint16(22,nb.length,true);
+    parts.push(new Uint8Array([80,75,3,4]),hd.buffer,nb,d);
+    const t=new DataView(new ArrayBuffer(14));t.setUint32(10,off,true);
+    cd.push(new Uint8Array([80,75,1,2,20,0]),hd.buffer,t.buffer,nb);
+    off+=30+nb.length+d.length;cdl+=46+nb.length;
+  }
+  const e=new DataView(new ArrayBuffer(22)),n=Object.keys(files).length;
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,n,true);e.setUint16(10,n,true);e.setUint32(12,cdl,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,e.buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+$("bXlsx").onclick=()=>{if(!E){Embed.alert("Nhập tiền điện hoặc số kWh trước khi xuất.");return}const a=document.createElement("a");a.href=URL.createObjectURL(xlsx());a.download=(NAME||"Dien mat troi").replace(/[\\/:*?"<>|]/g,"-").slice(0,80)+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$("bPrint").onclick=()=>print();
+
+/* ---------- Cài đặt ---------- */
+const TB={panels:["Tấm pin",[["name","Tên"],["wp","Wp"],["gia","Giá/tấm"],["bh","BH (năm)"],["voc","Voc (V)"],["isc","Isc (A)"],["vmp","Vmp (V)"],["imp","Imp (A)"]]],inv:["Biến tần",[["name","Tên"],["kw","kW"],["ph","Pha"],["hy","Hybrid (1) / Hòa lưới (0)"],["gia","Giá/bộ"],["bh","BH (năm)"]]],mounts:["Khung giàn theo vị trí lắp",[["name","Vị trí"],["gia","Giá/tấm pin"]]]};
+let D=null;
+function openCfg(){D=clone(C);drawCfg();$("dc").showModal()}
+function drawCfg(){
+  const n=(k,t,ty="number")=>`<label>${t}<input type="${ty}" step="any" data-c="${k}" value="${esc(k.split(".").reduce((o,x)=>o[x],D))}"></label>`;
+  $("dcb").innerHTML=`<p>Giá nhập theo đồng, <b>chưa VAT</b>. Giá trọn gói tự cộng VAT.</p>
+  <h3>Liên hệ</h3><div class="f">${n("phone","Số điện thoại","text")+n("zalo","Số Zalo (bỏ trống nếu trùng)","text")}</div>
+  ${Object.entries(TB).map(([k,[t,co]])=>`<h3>${t}</h3><div class="sc"><table class="cfgt"><tr>${co.map(x=>`<th>${x[1]}</th>`).join("")}<th></th></tr>${D[k].map((r,i)=>`<tr>${co.map(([q])=>`<td><input data-t="${k},${i},${q}" ${q==="name"?'style="min-width:210px"':'type="number" step="any" min="0"'} value="${esc(q==="hy"?+r[q]:r[q])}"></td>`).join("")}<td>${k==="mounts"?"":`<button data-rm="${k},${i}">Xóa</button>`}</td></tr>`).join("")}</table></div>${k==="mounts"?"":`<button data-ad="${k}">Thêm dòng</button>`}`).join("")}
+  <h3>Pin lưu trữ</h3><div class="f">${n("bat.name","Tên","text")+n("bat.kwh","kWh mỗi bộ")+n("bat.gia","Giá/bộ")+n("bat.bh","Bảo hành (năm)")}</div>
+  <h3>Chi phí khác</h3><div class="f">${n("ats1","Tủ ATS 1 pha")+n("ats3","Tủ ATS 3 pha")+n("lapdat","Vật tư phụ, nhân công (mỗi kWp)")+n("codinh","Khảo sát, thiết kế, vận chuyển")+n("vat","VAT hệ thống (%)")}</div>
+  <h3>Giá điện (đ/kWh, chưa VAT) và giả định</h3><div class="f">${[0,1,2,3,4].map(i=>n("tiers."+i,"Sinh hoạt bậc "+(i+1))).join("")+n("biz.0","Kinh doanh giờ bình thường")+n("biz.1","Kinh doanh giờ cao điểm")+n("biz.2","Kinh doanh giờ thấp điểm")+n("vatE","VAT tiền điện (%)")+n("esc","Giá điện tăng mỗi năm (%)")+n("loss","Tổn thất hệ thống (%)")+n("dod","Mức xả pin cho phép (%)")}</div>
+  <label class="chk"><input type="checkbox" id="of" ${D.official?"checked":""}>Đây là giá chính thức của Thiên Nhật Minh (tắt cảnh báo giá tạm)</label><p id="ce" style="color:var(--badt)" role="alert"></p>
+  <div class="cta"><button class="pri" id="cs">Lưu giá</button><button id="cr">Khôi phục mặc định</button></div>
+  <p class="mut" style="margin-top:10px">Bảng giá lưu riêng theo từng bản tính. Muốn dùng lại, hãy nhân bản bản tính này. Đối tác thấy giá trong bảng báo giá nhưng không có nút Cài đặt giá.</p>`;
+  const save=()=>{D.official=$("of").checked;const bad=[...$("dcb").querySelectorAll("input[type=number]")].some(x=>x.value===""||!(+x.value>=0));const has=(h,p)=>D.inv.some(x=>x.hy===h&&x.ph===p&&x.kw>0);
+    const er=bad?"Còn ô số để trống hoặc âm.":!D.panels.length||D.panels.some(x=>!(x.wp>0&&x.voc>0&&x.isc>0&&x.vmp>0&&x.imp>0))?"Cần ít nhất một loại tấm pin, công suất và thông số điện phải lớn hơn 0.":D.inv.some(x=>!(x.kw>0))?"Công suất biến tần phải lớn hơn 0.":!has(true,1)||!has(true,3)||!has(false,1)||!has(false,3)?"Cần ít nhất một biến tần cho mỗi loại: hybrid 1 pha, hybrid 3 pha, hòa lưới 1 pha, hòa lưới 3 pha.":!(D.bat.kwh>0)?"Dung lượng pin lưu trữ phải lớn hơn 0.":D.dod>100||D.loss>=100?"Phần trăm không hợp lệ.":"";
+    $("ce").textContent=er;if(er)return false;C=clone(D);memo.clear();S.panel=Math.min(S.panel,C.panels.length-1);start();return true};
+  $("cs").onclick=()=>{if(save())$("dc").close()};
+  $("cr").onclick=async()=>{if(await Embed.confirm("Bỏ mọi giá đã sửa trong bản tính này?")){C=clone(BASE);start();$("dc").close()}}}
+$("dcb").addEventListener("input",e=>{const x=e.target,v=x.type==="number"?+x.value:x.value;if(x.dataset.c){const p=x.dataset.c.split("."),l=p.pop();p.reduce((o,k)=>o[k],D)[l]=v}else if(x.dataset.t){const[k,i,q]=x.dataset.t.split(",");D[k][i][q]=q==="hy"?!!v:v}});
+$("dcb").addEventListener("click",e=>{const b=e.target.closest("[data-rm],[data-ad]");if(!b)return;D.official=$("of").checked;if(b.dataset.rm){const[k,i]=b.dataset.rm.split(",");D[k].splice(i,1)}else{const k=b.dataset.ad;D[k].push(clone(D[k].at(-1)||BASE[k][0]))}drawCfg()});
+$("dcx").onclick=()=>$("dc").close();$("bCfg").onclick=openCfg;
+
+/* ---------- Sự kiện ---------- */
+const NUM=["val","hh","day","phase","panel","inv","az","tilt","sides","rl","rw",...Object.keys(WD)],DEMAND=["mode","val","cust","hh","day","phase","mount","loc","type","panel","az","tilt","sides","rl","rw"];
+function setK(k,v,typing){
+  if(NUM.includes(k))v=Math.max(k==="az"?-180:0,Number(v)||0);
+  if(k==="mode"&&v!==S.mode)S.val=v==="kwh"?Math.round(K):Math.round(billKwh(K,S)/1e4)/100;
+  if(k==="cust"&&v==="kd"&&S.day<65)S.day=70;
+  if(k==="cust"&&v!=="kd"&&S.cust==="kd")S.day=50;
+  if(k==="mount")S.tilt=v==="ngoi"?25:10;if(k==="tilt")v=Math.min(45,v);
+  if(k in WD&&k!=="vmax"&&!(v>0))v=WD[k];S[k]=v;if(k==="inv")S.manual=true;if(["phase","type"].includes(k))S.manual=false;
+  refresh(DEMAND.includes(k),!typing&&["mode","cust","day","phase"].includes(k))}
+let tm;
+document.addEventListener("input",e=>{const k=e.target.dataset?.in;if(!k||e.target.tagName==="SELECT")return;const v=e.target.value;clearTimeout(tm);
+  if(k==="day"){S.day=+v;labels()}
+  tm=setTimeout(()=>{const id=document.activeElement?.dataset?.in,inOut=$("out").contains(document.activeElement);setK(k,v,true);if(k==="day")document.querySelectorAll('[data-set="day"]').forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));if(inOut&&id)$("out").querySelector(`[data-in="${id}"]`)?.focus()},k==="day"?120:450)});
+document.addEventListener("change",e=>{if(e.target.tagName==="SELECT"&&e.target.dataset.in)setK(e.target.dataset.in,e.target.value)});
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if(d.set)setK(d.set,d.v);
+  else if(d.tab){tab=d.tab;refresh()}
+  else if(d.dt){dt=+d.dt;drawOut()}
+  else if(d.st){const[k,x]=d.st.split(",");S[k]=Math.max(1,S[k]+ +x);S.manual=true;if(k==="n")S.inv=autoInv(S);refresh()}
+  else if(d.try){Object.assign(S,JSON.parse(d.try),{manual:true});refresh()}
+  else if(d.full){const[n,q,i]=d.full.split(",").map(Number);Object.assign(S,{n,bat:q,inv:i,manual:true});refresh()}
+  else if("reset"in d){S.manual=false;refresh(true)}
+  else if(d.po){S={...WD,...clone(plans()[d.po].S)};S.panel=Math.min(S.panel,C.panels.length-1);if(!C.mounts.some(m=>m.id===S.mount))S.mount=C.mounts[0].id;S.manual=true;tab="ch";refresh(false,true);scrollTo(0,0)}
+  else if(d.pd){const l=plans();l.splice(d.pd,1);setPlans(l);tabPrice()}});
+document.addEventListener("pointermove",e=>{const t=e.target.dataset?.tip,x=$("tip");if(!t){x.style.display="none";return}x.textContent=t;x.style.display="block";x.style.left=Math.min(innerWidth-x.offsetWidth-8,e.clientX+14)+"px";x.style.top=Math.max(8,e.clientY-x.offsetHeight-10)+"px"});
+addEventListener("resize",()=>{if(tab==="mai")draw3d()});
+function start(){$("tel").hidden=!C.phone;$("tel").textContent=C.phone;$("tel").href="tel:"+C.phone.replace(/[^\d+]/g,"");$("bCfg").hidden=!OWNER;$("wadm").hidden=$("bCfg").hidden;refresh(true,true)}
+const DEF=clone(S);
+function normS(o){const q={...DEF,...o};for(const k in DEF)if(typeof DEF[k]==="number"){const v=Number(q[k]);q[k]=Number.isFinite(v)?v:DEF[k]}
+  const one=(k,l)=>{if(!l.includes(q[k]))q[k]=DEF[k]};one("mode",["vnd","kwh"]);one("cust",["nha","tro","kd"]);one("type",["hy","gt"]);one("phase",[1,3]);one("sides",[1,2]);one("loc",Object.keys(LOC));
+  q.panel=Math.max(0,Math.min(q.panel,C.panels.length-1));if(!C.mounts.some(m=>m.id===q.mount))q.mount=C.mounts[0].id;q.n=Math.max(1,Math.round(q.n));q.manual=!!q.manual;return q}
+Embed.start({allow:"#bXlsx,#bPrint,[data-tab],[data-dt],#vh,#vm,#cp,#pt,#dcx",get:()=>({app:"tnm-solar",S,C,plans:PLANS}),load(d,name,owner){
+  if(d&&!(d.app==="tnm-solar"&&d.S&&d.C&&["panels","inv","mounts"].every(k=>Array.isArray(d.C[k])&&d.C[k].length)))return false;
+  C=fixC(d?{...clone(BASE),...d.C}:clone(BASE));PLANS=d&&Array.isArray(d.plans)?d.plans:[];S=normS(d?d.S:{});NAME=name;OWNER=owner;memo.clear();
+  $("tel").hidden=!C.phone;$("tel").textContent=C.phone;$("tel").href="tel:"+String(C.phone||"").replace(/[^\d+]/g,"");$("bCfg").hidden=!OWNER;$("wadm").hidden=!OWNER;refresh(!d,true)}});
+start();
+</script>
+</body>
+</html>

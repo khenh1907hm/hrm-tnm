@@ -10,14 +10,17 @@ import "./employee.css";
 import { Avatar } from "./Avatar";
 import { myAccount } from "./accountApi";
 import { isWorkerEmail } from "../../lib/workerLogin";
-import { usePathname } from "next/navigation";
-import { Camera, ClipboardCheck, FolderKanban, KeyRound, LogOut, PackageSearch, ShoppingCart, Sparkles, Users, Wrench, type LucideIcon, ClipboardSignature, ClipboardList } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { AirVent, Cable, Camera, ClipboardCheck, SunMedium, FolderKanban, KeyRound, LogOut, PackageSearch, ShoppingCart, Sparkles, Users, Wrench, type LucideIcon, ClipboardSignature, ClipboardList } from "lucide-react";
 import { PurchasesPage } from "./purchases/PurchasesPage";
 import { getPurchaseStore } from "./purchases/usePurchaseStore";
 import { MyOrdersBoard } from "./purchases/MyOrdersBoard";
 import SkillsClient from "../skills/SkillsClient";
 import { BeforeAfterTool } from "./BeforeAfterTool";
 import { MaintenanceReportTool } from "./maintenance/MaintenanceReportTool";
+import { CalcDocEditor } from "./calc/CalcDocEditor";
+import { CalcDocsPanel } from "./calc/CalcDocsPanel";
+import { CALC_TOOLS, type CalcTool } from "../../modules/calc-docs/calcDocs";
 import { ToolFold } from "./ToolFold";
 import { ChangePasswordModal } from "./ChangePasswordModal";
 import { EMPLOYEE_VIEWS, parseRoute, projectPath, purchasePath, routePath, VIEW_TITLES } from "./routes";
@@ -84,8 +87,16 @@ function useHasProjects(store: ReturnType<typeof useProjectStore>["store"], read
   return { has, buys: byAccess || creator || buyAccess || found?.staff === true, attends: has || found?.attends === true, known: found !== null };
 }
 
+const CALC_ICONS: Record<CalcTool, LucideIcon> = { "sut-ap": Cable, "tai-lanh": AirVent, "dien-mat-troi": SunMedium };
+const CALC_PARAM = "ban-tinh";
+
 /** Trang Công cụ: các công cụ làm việc dùng chung (kèm Sơ đồ tổ chức nhà thầu để ai cũng in được). */
 export function ToolsPage(props: { orgChart?: Parameters<typeof OrgChartTool>[0] | undefined }) {
+  // Bản tính đang mở nằm trên địa chỉ (/cong-cu?ban-tinh=<id>) để tải lại trang hoặc bấm Quay lại vẫn đúng
+  const docId = useSearchParams().get(CALC_PARAM);
+  const [lastTool, setLastTool] = useState<CalcTool | null>(null);
+  const openDoc = (id: string) => window.history.pushState(null, "", `${routePath("tools")}?${CALC_PARAM}=${encodeURIComponent(id)}`);
+  if (docId) return <CalcDocEditor key={docId} access={{ id: docId }} onExit={(tool) => { setLastTool(tool); window.history.replaceState(null, "", routePath("tools")); }} />;
   return (
     <section className="tools-page">
       <div className="page-head"><div><h1>Công cụ</h1><p>Các công cụ làm việc dùng chung của công ty. Bấm vào từng công cụ để mở, bấm lại để thu gọn.</p></div></div>
@@ -100,6 +111,14 @@ export function ToolsPage(props: { orgChart?: Parameters<typeof OrgChartTool>[0]
       <ToolFold icon={<Camera size={20} />} title="Ảnh Trước / Sau công trình" summary="Chụp hiện trạng và sau thi công, lập bảng Before / After, xuất Word hoặc Excel.">
         <BeforeAfterTool />
       </ToolFold>
+      {CALC_TOOLS.map((tool) => {
+        const Icon = CALC_ICONS[tool.key];
+        return (
+          <ToolFold key={tool.key} id={tool.key} icon={<Icon size={20} />} title={tool.title} summary={tool.summary} defaultOpen={lastTool === tool.key}>
+            <CalcDocsPanel tool={tool.key} onOpen={openDoc} />
+          </ToolFold>
+        );
+      })}
       <p className="muted tools-moved">Hướng dẫn TIA Portal MCP và cách tải công cụ từ GitHub đã chuyển sang <Link href="/skills#cong-cu-github">Kho Skill AI</Link>.</p>
     </section>
   );

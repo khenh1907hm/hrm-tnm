@@ -1,0 +1,39 @@
+/* Đưa công cụ tính về giao diện web (token trong src/app/globals.css). Chỉ áp dụng trên màn hình, bản in giữ như gốc. */
+@media screen{
+:root.light{--ink:#1e293b;--mute:#475569;--head:#1e293b;--line:#e2e8f0;--soft:#f1f5f9;--bg:#f8fafc;--bg2:#fff;--card:#fff;--card2:#fff;--field:#fff;--btn1:#2563eb;--btn2:#2563eb;--edge:#2563eb;--okt:#166534;--badt:#991b1b;--warnt:#9a3412;--okb:#f0fdf4;--badb:#fef2f2;--warnb:#fff7ed;--track:#e2e8f0;--hover:#f1f5f9;--sel:#e9eff8}
+body{background:var(--bg);font:14px/1.5 "Be Vietnam Pro",system-ui,sans-serif}
+.logo,h1,#bTheme,#bNew,footer{display:none!important}
+header{background:#fff}
+header .wrap{min-height:52px}
+header .ttl{font-size:14px}
+header #pname{margin:0;max-width:520px;height:38px}
+.strip{border-top:1px solid var(--line)}
+.kpi{font-size:13px}.kpi b{font-size:18px;font-weight:600}
+button,.cta a{padding:6px 12px;min-height:36px;border-radius:6px;font-size:14px;background:#fff}
+button:hover{background:var(--soft);border-color:#cbd5e1}
+button.pri,.cta a{background:#2563eb;border-color:#2563eb;color:#fff}
+button.pri:hover,.cta a:hover{background:#1d4ed8;border-color:#1d4ed8}
+button:disabled,input:disabled,select:disabled{cursor:not-allowed;background:var(--soft);color:var(--mute);opacity:1}
+.seg button[aria-pressed=true],.seg button[aria-pressed=true]:hover,.seg button[aria-pressed=true]:disabled{background:#e9eff8;border-color:#2563eb;color:#1d4ed8}
+nav a,nav button{padding:7px 12px;border-radius:6px;font-size:14px;background:none}
+nav a.on,nav button.on,nav a.on:hover,nav button.on:hover{background:#e9eff8;color:#1d4ed8}
+main{padding:16px 20px 32px;gap:16px}
+section{background:#fff;border-radius:10px;padding:18px 20px}
+section::before{display:none}
+h2{font-size:17px;font-weight:600}h3{font-size:14px}
+label,.fld{font-size:13px}
+input,select{font-size:14px;height:38px;border-radius:6px}
+.v{background:#1e40af;border-radius:10px}.v.bad{background:#991b1b}.v.miss{background:#9a3412}
+.v b{font-size:28px;font-weight:600}.v.miss b{font-size:21px}
+.ans{border-radius:10px}.ans .big{font-size:20px;font-weight:600}
+.big3 b{font-weight:600}
+.tw,.calc,#cv{border-radius:8px}
+td button,td button:hover,td button:disabled{all:unset;cursor:pointer;color:#1d4ed8;font-weight:600}
+td button:disabled{color:var(--mute);cursor:not-allowed}
+dialog{border-radius:10px}dialog::backdrop{background:rgba(15,23,42,.45)}
+.emb-dialog{width:min(420px,92vw);padding:18px 20px}.emb-dialog p{margin:0 0 16px}
+.emb-actions{display:flex;justify-content:flex-end;gap:8px}
+.readonly #bOpen,.readonly #bCfg{display:none}
+}
+@media screen and (max-width:900px){main{padding:12px 10px}section{padding:14px 12px}}
+@media screen and (pointer:coarse){input,select{font-size:16px;height:42px}button{min-height:42px}}
