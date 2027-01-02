@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Users } from "lucide-react";
+import { ChevronRight, FileArchive, FileDown, FileSpreadsheet, Users } from "lucide-react";
 import { normalizeText } from "../../../lib/text";
 import { defaultOrgChart, keyRoleHolders, linkKeyRoles, matchByName, type OrgChart } from "../../../modules/projects/orgChart";
 import { isPersonIn, projectPeople, type ProjectPerson } from "../../../modules/projects/projectPeople";
@@ -10,6 +10,7 @@ import { Avatar, initialsOf } from "../Avatar";
 import { SkeletonDetail } from "../Skeleton";
 import { useUrlParam } from "../urlParams";
 import { PersonProfile } from "./PersonProfile";
+import { useProjectPeopleExport } from "./ProjectDossierExport";
 import { formatDateVn } from "./ProjectsPage";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage, type EmployeeOption } from "./projectShared";
@@ -26,6 +27,11 @@ export function PeopleTab({ store, data, viewer, actor, employees, setNotice }: 
   const [state, setState] = useState<"" | "in" | "out">("");
   const [opened, setOpened] = useUrlParam("nguoi");
   const [ready, setReady] = useState(false);
+  // Xuất nhiều người: mặc định tất cả người đang hiện; "Tự chọn" thì tick từng người
+  const [picking, setPicking] = useState(false);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [exporting, setExporting] = useState(false);
+  const { source: exportSource, dialog: exportDialog } = useProjectPeopleExport({ employees, isLead: viewer.isLead, actor, setNotice });
   const [chart, setChart] = useState<OrgChart | null>(null);
 
   useEffect(() => {
@@ -77,6 +83,23 @@ export function PeopleTab({ store, data, viewer, actor, employees, setNotice }: 
     && tokens.every((token) => normalizeText(`${item.code} ${item.name}`).includes(token)));
   const filtered = Boolean(tokens.length || title || team !== "*" || state);
   const gone = people.filter((item) => !inNow(item)).length;
+  // Chỉ người đã gắn hồ sơ mới xuất được; đã tick thì vẫn giữ khi đổi bộ lọc
+  const canExport = Boolean(exportSource?.exportPeople) && people.length > 0;
+  const selectable = shown.filter((item) => item.employeeId);
+  const chosen = picking ? people.filter((item) => item.employeeId && ticked.has(item.key)) : selectable;
+  const noProfile = picking ? 0 : shown.length - selectable.length;
+  const allTicked = selectable.length > 0 && selectable.every((item) => ticked.has(item.key));
+  const tick = (items: readonly ProjectPerson[], on: boolean) => setTicked((current) => { const next = new Set(current); for (const item of items) if (on) next.add(item.key); else next.delete(item.key); return next; });
+  const runExport = async (kind: "roster" | "profile" | "certs") => {
+    const ids = [...new Set(chosen.map((item) => item.employeeId!))];
+    setExporting(true);
+    try {
+      if (kind === "roster") { await exportSource!.exportRoster!(ids); return; }
+      const count = await exportSource!.exportPeople!(ids, kind === "profile");
+      if (!count) setNotice("Không có hồ sơ nào xuất được: những người này đã nghỉ việc hoặc hồ sơ đã lưu trữ.", "error");
+      else if (count < ids.length) setNotice(`${ids.length - count} người bị bỏ qua: đã nghỉ việc hoặc hồ sơ đã lưu trữ.`);
+    } catch (error) { setNotice(errorMessage(error), "error"); } finally { setExporting(false); }
+  };
 
   return (
     <section className="panel pj-section pj-people" aria-labelledby="pj-people-title">
@@ -90,12 +113,28 @@ export function PeopleTab({ store, data, viewer, actor, employees, setNotice }: 
         {teams.length > 1 && <select aria-label="Tổ" value={team} onChange={(event) => setTeam(event.target.value)}><option value="*">Mọi tổ</option>{teams.map((item) => <option key={item} value={item}>{teamLabel(item)}</option>)}</select>}
         <select aria-label="Trạng thái" value={state} onChange={(event) => setState(event.target.value as typeof state)}><option value="">Mọi trạng thái</option><option value="in">Đang làm</option><option value="out">Đã rời</option></select>
       </div>
+      {canExport && (
+        <div className="pj-people-export" role="group" aria-label="Xuất hồ sơ nhân sự">
+          <div className="pj-people-scope" role="radiogroup" aria-label="Người cần xuất">
+            <label><input type="radio" name="people-scope" checked={!picking} onChange={() => setPicking(false)} /> {filtered ? "Tất cả người đang lọc" : "Chọn hết"} ({selectable.length})</label>
+            <label><input type="radio" name="people-scope" checked={picking} onChange={() => setPicking(true)} /> Tự chọn người{picking ? ` (${chosen.length})` : ""}</label>
+          </div>
+          <div className="pj-people-actions">
+            {exportSource?.exportRoster && <button type="button" className="button" disabled={exporting || !chosen.length} onClick={() => void runExport("roster")}><FileSpreadsheet className="ico" size={16} aria-hidden="true" /> Xuất Excel thông tin</button>}
+            <button type="button" className="button" disabled={exporting || !chosen.length} onClick={() => void runExport("certs")}><FileArchive className="ico" size={16} aria-hidden="true" /> Tải thư mục chứng chỉ</button>
+            <button type="button" className="button primary" disabled={exporting || !chosen.length} onClick={() => void runExport("profile")}><FileDown className="ico" size={16} aria-hidden="true" /> Xuất hồ sơ theo mẫu</button>
+          </div>
+          {picking && !chosen.length ? <small className="muted">Tick ô ở đầu dòng để chọn người cần xuất.</small>
+            : noProfile > 0 && <small className="muted">{noProfile} người chưa gắn hồ sơ nên không xuất được.</small>}
+        </div>
+      )}
       {!shown.length ? <p className="muted">{people.length ? "Không có ai khớp bộ lọc. Thử bỏ bớt bộ lọc hoặc gõ ít chữ hơn." : "Dự án chưa có người. Thêm người ở mục Sơ đồ & thành viên."}</p> : (
         <div className="table-scroll">
           <table className="pj-table">
-            <thead><tr><th>Nhân sự</th><th>Chức vụ, tổ</th><th>Sơ đồ tổ chức</th><th>Ngày vào</th><th>Ngày rời</th>{viewer.seesWorkdays && <th className="pj-num">Công đã duyệt</th>}<th>Trạng thái</th><th><span className="sr-only">Mở hồ sơ</span></th></tr></thead>
+            <thead><tr>{canExport && picking && <th className="select-col"><input type="checkbox" aria-label="Chọn tất cả người đang hiện" checked={allTicked} disabled={!selectable.length} ref={(element) => { if (element) element.indeterminate = !allTicked && selectable.some((item) => ticked.has(item.key)); }} onChange={(event) => tick(selectable, event.target.checked)} /></th>}<th>Nhân sự</th><th>Chức vụ, tổ</th><th>Sơ đồ tổ chức</th><th>Ngày vào</th><th>Ngày rời</th>{viewer.seesWorkdays && <th className="pj-num">Công đã duyệt</th>}<th>Trạng thái</th><th><span className="sr-only">Mở hồ sơ</span></th></tr></thead>
             <tbody>{shown.map((item) => (
-              <tr key={item.key} onClick={() => setOpened(item.key)}>
+              <tr key={item.key} className={canExport && picking && ticked.has(item.key) ? "row-selected" : undefined} onClick={() => setOpened(item.key)}>
+                {canExport && picking && <td className="select-col" onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`Chọn ${item.name}`} title={item.employeeId ? undefined : "Chưa gắn hồ sơ nên không xuất được"} disabled={!item.employeeId} checked={Boolean(item.employeeId) && ticked.has(item.key)} onChange={(event) => tick([item], event.target.checked)} /></td>}
                 {/* Bấm đâu trên dòng cũng mở hồ sơ; nút để dùng được bằng bàn phím */}
                 <td><button type="button" className="pj-person" title={`Xem hồ sơ ${item.name}`}>
                   <Avatar employeeId={store.mode === "live" ? item.employeeId : null} text={initialsOf(item.name)} className="pj-person-face" />
@@ -112,6 +151,7 @@ export function PeopleTab({ store, data, viewer, actor, employees, setNotice }: 
           </table>
         </div>
       )}
+      {exportDialog}
     </section>
   );
 }

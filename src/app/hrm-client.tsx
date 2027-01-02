@@ -168,6 +168,8 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
   // Nhân sự để chọn vào dự án (chỉ khi được xem nhân sự); dự án dùng store riêng (Supabase hoặc demo)
   // Ảnh chân dung tải qua ensureFiles (khai báo phía dưới) nên giữ tham chiếu
   const photoLoaderRef = useRef<(employeeId: string) => Promise<Blob | null>>(async () => null);
+  // Xuất Excel thông tin khai báo phía dưới (cần danh sách dự án) nên cũng giữ tham chiếu
+  const rosterRef = useRef<(employeeIds: readonly string[]) => Promise<void>>(async () => undefined);
   const employeeSource = useMemo<EmployeeSource>(() => app && can(actor, "employeeRead") ? {
     search: async (query: string) => {
       const result = await app.employees.list(actor, { query, page: 1, pageSize: 100 });
@@ -186,6 +188,7 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
         if (found.length) (withProfile ? setBatchEmployees : setCertFolderEmployees)(found);
         return found.length;
       },
+      exportRoster: (employeeIds: readonly string[]) => rosterRef.current(employeeIds),
     } : {}),
   } : backend.mode === "live" ? peoplePickerSource() : null, [app, actor, backend.mode]);
   const projectStore = useProjectStore(backend.mode, employeeSource);
@@ -482,7 +485,7 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
   };
 
   /** Cột "Dự án" của file xuất; không đọc được dự án thì để trống. */
-  const rosterProjects = async (ids: string[]): Promise<Record<string, string>> => {
+  const rosterProjects = async (ids: readonly string[]): Promise<Record<string, string>> => {
     if (!projectStore.ready) return {};
     try {
       const [members, projects] = await Promise.all([projectStore.store.listMembershipsFor(ids), projectStore.store.listProjects()]);
@@ -491,21 +494,22 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
   };
 
   /** Xuất Excel các nhân sự đã chọn theo mẫu "Danh sách công nhân" của công ty. */
-  const exportRoster = async () => {
+  const exportRoster = async (employeeIds: readonly string[]) => {
     setRosterBusy(true);
     try {
-      const result = await app.exports.employeeRoster(actor, { employeeIds: selectedIds });
+      const result = await app.exports.employeeRoster(actor, { employeeIds });
       if (!result.ok) { setNotice(issueText(result.errors[0]?.code ?? "EXPORT_SELECTION_INVALID"), "error"); return; }
       const [{ buildEmployeeRosterWorkbook, ROSTER_TEMPLATE_URL }, { downloadXlsx }] = await Promise.all([import("../modules/exports/employeeRoster"), import("./_components/profileExport")]);
       const response = await fetch(ROSTER_TEMPLATE_URL);
       if (!response.ok) throw new Error("Không tải được mẫu danh sách nhân sự.");
-      const bytes = await buildEmployeeRosterWorkbook({ ...result.value, projects: await rosterProjects(selectedIds) }, new Uint8Array(await response.arrayBuffer()));
+      const bytes = await buildEmployeeRosterWorkbook({ ...result.value, projects: await rosterProjects(employeeIds) }, new Uint8Array(await response.arrayBuffer()));
       downloadXlsx(bytes, `DanhSachNhanSu_${result.value.employees.length}nguoi_${result.value.today.replaceAll("-", "")}.xlsx`);
       setNotice(`Đã xuất Excel thông tin ${result.value.employees.length} nhân sự.`, "success");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Không tạo được file Excel.", "error");
     } finally { setRosterBusy(false); }
   };
+  useEffect(() => { rosterRef.current = exportRoster; });
 
   /** Chọn mọi nhân sự khớp bộ lọc (qua tất cả các trang). */
   const selectAllMatching = async () => {
@@ -526,7 +530,7 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
       <main className="main-content">
         {backend.mode === "live" && <TopBarActions email={backend.email} onSignOut={() => void backend.signOut()} onNotice={(message) => setNotice(message, "success")} />}
         {!detail && !(view === "purchases" && route.purchaseId) && <SectionTabs actor={actor} view={view} onNavigate={(key) => navigate(key)} />}
-        {view === "employees" && !routeEmployeeId && <EmployeeListView actor={actor} rows={rows} pageInfo={pageInfo} loading={loadedListKey !== JSON.stringify(listInput)} error={listError} onRetry={() => setListAttempt((value) => value + 1)} stale={stale} onSelectAllMatching={() => void selectAllMatching()} onExportRoster={() => void exportRoster()} rosterBusy={rosterBusy} certificateHealth={employeeCertificateHealth} employeeProjects={employeeProjects} onOpenProject={openProject} alertCount={certRows.length} signatureCount={signatureRows.length} filters={filters} onFiltersChange={setFilters} certificateTypes={listTypes} selectedIds={selectedIds} onSelectedIdsChange={setSelectedIds} onExportSelected={() => void loadSelectedEmployees().then(setBatchEmployees)} onExportCertificates={() => void loadSelectedEmployees().then(setCertFolderEmployees)} onCreate={openCreate} onImport={() => setShowImport(true)} {...(backend.mode === "live" ? { onImportClaude: () => setShowClaudeImport(true) } : {})} onOpen={openDetail} onRestore={(employee) => void restoreEmployee(employee)} />}
+        {view === "employees" && !routeEmployeeId && <EmployeeListView actor={actor} rows={rows} pageInfo={pageInfo} loading={loadedListKey !== JSON.stringify(listInput)} error={listError} onRetry={() => setListAttempt((value) => value + 1)} stale={stale} onSelectAllMatching={() => void selectAllMatching()} onExportRoster={() => void exportRoster(selectedIds)} rosterBusy={rosterBusy} certificateHealth={employeeCertificateHealth} employeeProjects={employeeProjects} onOpenProject={openProject} alertCount={certRows.length} signatureCount={signatureRows.length} filters={filters} onFiltersChange={setFilters} certificateTypes={listTypes} selectedIds={selectedIds} onSelectedIdsChange={setSelectedIds} onExportSelected={() => void loadSelectedEmployees().then(setBatchEmployees)} onExportCertificates={() => void loadSelectedEmployees().then(setCertFolderEmployees)} onCreate={openCreate} onImport={() => setShowImport(true)} {...(backend.mode === "live" ? { onImportClaude: () => setShowClaudeImport(true) } : {})} onOpen={openDetail} onRestore={(employee) => void restoreEmployee(employee)} />}
         {view === "employees" && routeEmployeeId && !detail && <SkeletonPage kind="detail" label="Đang tải hồ sơ…" />}
         {detail && <EmployeeDetailView
           app={app}

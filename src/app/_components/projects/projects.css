@@ -457,4 +457,11 @@
 .pj-people tbody tr:hover td { background: var(--brand-soft); }
 .pj-people .pj-toolbar select { flex: 0 1 auto; width: auto; max-width: 190px; }
 .pj-people .pj-table td small { display: block; }
+.pj-people-export { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--brand-soft); }
+.pj-people-scope { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.pj-people-scope label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-weight: 600; cursor: pointer; }
+.pj-people-scope input { width: 16px; height: 16px; margin: 0; }
+.pj-people-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.pj-people-export > small { flex-basis: 100%; }
+@media (max-width: 640px) { .pj-people-actions { margin-left: 0; width: 100%; } .pj-people-actions .button { flex: 1 1 100%; justify-content: center; } }
 .pj-people .pj-table th, .pj-people .pj-table td { padding-left: 7px; padding-right: 7px; }

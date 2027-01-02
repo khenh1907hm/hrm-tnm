@@ -91,6 +91,8 @@ export type EmployeeSource = {
   profileApp?: App;
   /** Mở hộp xuất của Nhân sự cho các nhân sự này: kèm hồ sơ chung (mẫu hồ sơ) hoặc chỉ thư mục chứng chỉ (.zip). Không có = không được xuất. */
   exportPeople?(employeeIds: readonly string[], withProfile: boolean): Promise<number>;
+  /** "Xuất Excel thông tin" của mục Nhân sự cho các nhân sự này. */
+  exportRoster?(employeeIds: readonly string[]): Promise<void>;
 } | null;
 
 /** Nhập số tiền có dấu chấm ngăn cách: "1.250.000" → 1250000. */

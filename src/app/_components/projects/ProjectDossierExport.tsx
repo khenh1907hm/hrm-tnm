@@ -1,6 +1,6 @@
 "use client";
 import { isWorking } from "../../../modules/employees/types";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createHrApp } from "../../../app-core/createHrApp";
 import { systemClock } from "../../../lib/clock";
 import { randomIds } from "../../../lib/ids";
@@ -15,6 +15,7 @@ import { CertificateFolderExportModal } from "../CertificateFolderExportModal";
 import { createStorageFileStore, type FileFolder } from "../fileStore";
 import type { Notify } from "../Toast";
 import { useReportTemplates } from "../useReportTemplates";
+import type { EmployeeSource } from "./projectShared";
 
 export type DossierRequest = { employeeIds: readonly string[]; withProfile: boolean };
 
@@ -63,4 +64,15 @@ export function ProjectDossierExport(props: { request: DossierRequest; actor: Ac
   return request.withProfile
     ? <BatchExportModal app={app} actor={actor} employees={employees} templates={templates} sessionFiles={{}} ensureFiles={(certificates, employee) => ensure([...certificateRefs(certificates), ...extraRefs(employee)])} setNotice={setNotice} onClose={onClose} onGoToTemplates={onClose} />
     : <CertificateFolderExportModal app={app} actor={actor} employees={employees} sessionFiles={{}} ensureFiles={(certificates) => ensure(certificateRefs(certificates))} setNotice={setNotice} onClose={onClose} />;
+}
+
+/** Xuất cho nhiều người trong dự án: có mục Nhân sự thì dùng hộp xuất ở đó; PM, kỹ sư, Chỉ huy trưởng dùng hộp xuất riêng của dự án. Đặt `dialog` vào trang. */
+export function useProjectPeopleExport(props: { employees: EmployeeSource; isLead: boolean; actor: Actor; setNotice: Notify }): { source: EmployeeSource; dialog: ReactNode } {
+  const { employees, isLead } = props;
+  const [request, setRequest] = useState<DossierRequest | null>(null);
+  const close = useCallback(() => setRequest(null), []);
+  const source: EmployeeSource = !employees?.exportPeople && isLead && getSupabaseClient()
+    ? { search: async () => [], exportPeople: async (ids, withProfile) => { setRequest({ employeeIds: ids, withProfile }); return ids.length; } }
+    : employees;
+  return { source, dialog: request && <ProjectDossierExport request={request} actor={props.actor} setNotice={props.setNotice} onClose={close} /> };
 }
