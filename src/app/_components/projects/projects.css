@@ -450,20 +450,11 @@
   .pj-group-count { position: absolute; top: 0; right: 12%; }
 }
 /* Nhân sự → Danh sách */
-.pj-people { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
-.pj-people > section:last-child:not(:first-child) { position: sticky; top: 16px; }
 .pj-person { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; text-align: left; white-space: nowrap; }
 .pj-person small { display: block; }
 .pj-person-face { flex: none; display: grid; place-items: center; width: 36px; height: 36px; overflow: hidden; border-radius: 50%; background: var(--info-bg); color: var(--info); font-size: 12px; font-weight: 700; }
-.pj-people tr.is-picked td { background: var(--brand-soft); }
-.pj-passed { margin: 0; padding: 0; list-style: none; }
-.pj-passed li { position: relative; margin-left: 5px; padding: 0 0 14px 18px; border-left: 2px solid var(--line); }
-.pj-passed li:last-child { border-color: transparent; }
-.pj-passed li::before { content: ""; position: absolute; left: -7px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: #94a3b8; }
-.pj-passed li.is-now::before { background: var(--brand); }
-.pj-passed b { overflow-wrap: anywhere; }
-.pj-passed small { display: block; color: var(--muted); }
-@media (max-width: 1180px) { .pj-people { grid-template-columns: minmax(0, 1fr); } .pj-people > section:last-child:not(:first-child) { position: static; } }
+.pj-people tbody tr { cursor: pointer; }
+.pj-people tbody tr:hover td { background: var(--brand-soft); }
 .pj-people .pj-toolbar select { flex: 0 1 auto; width: auto; max-width: 190px; }
 .pj-people .pj-table td small { display: block; }
 .pj-people .pj-table th, .pj-people .pj-table td { padding-left: 7px; padding-right: 7px; }

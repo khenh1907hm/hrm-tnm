@@ -178,6 +178,7 @@ function HrmWorkspace({ backend }: { backend: Extract<Backend, { status: "ready"
       return found.ok ? { id: found.value.id, code: found.value.code, name: found.value.name, position: found.value.position, phone: found.value.phone, email: found.value.email ?? "", hasPhoto: Boolean(found.value.photo), dob: found.value.dob } : null;
     },
     photo: (employeeId: string) => photoLoaderRef.current(employeeId),
+    profileApp: app,
     // Sơ đồ tổ chức dự án: xuất hồ sơ / chứng chỉ của người trên sơ đồ bằng đúng hộp xuất bên Nhân sự
     ...(can(actor, "export") ? {
       exportPeople: async (employeeIds: readonly string[], withProfile: boolean) => {

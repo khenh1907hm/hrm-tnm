@@ -18,6 +18,13 @@ import { useReportTemplates } from "../useReportTemplates";
 
 export type DossierRequest = { employeeIds: readonly string[]; withProfile: boolean };
 
+/** Tệp cần có trước khi xuất: tệp của chứng chỉ, ảnh và tệp kèm hồ sơ. */
+export const certificateRefs = (certificates: readonly Certificate[]) => certificates
+  .flatMap((certificate) => [...(certificate.document ? [certificate.document] : []), ...certificate.supplementaryFiles.map((item) => item.file)])
+  .map((file) => ({ id: file.id, name: file.name, folder: "certificates" as const }));
+export const extraRefs = (employee: Employee) => [...Object.values(employee.extraFiles ?? {}), ...[photoRef(employee.photo)].filter((file) => file !== null)]
+  .map((file) => ({ id: file.id, name: file.name, folder: "employees" as const }));
+
 /**
  * Xuất hồ sơ / chứng chỉ cho kỹ sư, PM, Chỉ huy trưởng của dự án không có mục Nhân sự: dùng đúng hộp xuất bên Nhân sự,
  * máy chủ chỉ cho đọc hồ sơ của người có trên sơ đồ tổ chức các dự án mình làm (không sửa được).
@@ -52,12 +59,6 @@ export function ProjectDossierExport(props: { request: DossierRequest; actor: Ac
     for (const [id, file] of loaded) if (file) files.current[id] = file;
     return { ...files.current };
   };
-  const certificateRefs = (certificates: readonly Certificate[]) => certificates
-    .flatMap((certificate) => [...(certificate.document ? [certificate.document] : []), ...certificate.supplementaryFiles.map((item) => item.file)])
-    .map((file) => ({ id: file.id, name: file.name, folder: "certificates" as const }));
-  const extraRefs = (employee: Employee) => [...Object.values(employee.extraFiles ?? {}), ...[photoRef(employee.photo)].filter((file) => file !== null)]
-    .map((file) => ({ id: file.id, name: file.name, folder: "employees" as const }));
-
   if (!employees || (request.withProfile && !templates.length)) return null;
   return request.withProfile
     ? <BatchExportModal app={app} actor={actor} employees={employees} templates={templates} sessionFiles={{}} ensureFiles={(certificates, employee) => ensure([...certificateRefs(certificates), ...extraRefs(employee)])} setNotice={setNotice} onClose={onClose} onGoToTemplates={onClose} />

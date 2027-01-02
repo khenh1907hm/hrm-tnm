@@ -3,6 +3,7 @@ import type { Issue } from "../../../lib/result";
 import type { Actor } from "../../../modules/auth/permissions";
 import { hasAccess } from "../../../modules/auth/permissions";
 import { errorCode, type ProjectStore } from "../../../modules/projects/store";
+import type { App } from "../shared";
 import type { Project, ProjectMember } from "../../../modules/projects/types";
 
 /** Thông báo tiếng Việt cho mã lỗi, thay {name}, {hours}… bằng tham số. */
@@ -86,6 +87,8 @@ export type EmployeeSource = {
   get?(employeeId: string): Promise<EmployeeOption | null>;
   /** Ảnh chân dung của nhân sự (để điền sơ đồ tổ chức); không có thì null. */
   photo?(employeeId: string): Promise<Blob | null>;
+  /** Ứng dụng nhân sự đang chạy: có = người xem có mục Nhân sự, mở được hồ sơ chi tiết ngay trong dự án. */
+  profileApp?: App;
   /** Mở hộp xuất của Nhân sự cho các nhân sự này: kèm hồ sơ chung (mẫu hồ sơ) hoặc chỉ thư mục chứng chỉ (.zip). Không có = không được xuất. */
   exportPeople?(employeeIds: readonly string[], withProfile: boolean): Promise<number>;
 } | null;

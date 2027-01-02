@@ -8,7 +8,7 @@ export type ProjectGroupKey = "overview" | "reports" | "purchasing" | "people";
 export type ProjectNavItem = { tab: ProjectTab; label: string; find: string; covers?: readonly ProjectTab[] };
 export type ProjectNavGroup = { key: ProjectGroupKey; label: string; items: readonly ProjectNavItem[] };
 
-/** Thanh mục của dự án Thi công: 4 nhóm, mỗi nhóm vài mục con. Tài liệu không còn trên thanh (dữ liệu và đường dẫn cũ vẫn giữ). */
+/** Thanh mục của dự án Thi công: 4 nhóm, mỗi nhóm vài mục con. Tài liệu, Chấm công không còn trên thanh (dữ liệu và đường dẫn cũ vẫn giữ; chấm và duyệt công ở mục Chấm công bên trái). */
 export const PROJECT_GROUPS: readonly ProjectNavGroup[] = [
   { key: "overview", label: "Tổng quan", items: [
     { tab: "overview", label: "Tình hình", find: "Overview tổng quan vốn" },
@@ -26,9 +26,8 @@ export const PROJECT_GROUPS: readonly ProjectNavGroup[] = [
     { tab: "materials", label: "Mua hàng", find: "Purchasing Material Request PO Draft Purchase Order Request for Payment yêu cầu vật tư đặt hàng đề nghị thanh toán", covers: ["podraft", "purchases", "payments"] },
   ] },
   { key: "people", label: "Nhân sự", items: [
-    { tab: "people", label: "Danh sách", find: "Members thành viên tìm người" },
+    { tab: "people", label: "Danh sách", find: "Members thành viên tìm người hồ sơ chứng chỉ" },
     { tab: "members", label: "Sơ đồ & thành viên", find: "Org Chart & Members sơ đồ tổ chức thêm người" },
-    { tab: "timesheets", label: "Chấm công", find: "Timesheets phiếu công" },
     { tab: "checks", label: "Chấm công GPS", find: "GPS Check-in" },
   ] },
 ];

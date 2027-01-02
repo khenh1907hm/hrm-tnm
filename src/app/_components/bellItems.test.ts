@@ -43,9 +43,9 @@ describe("chuông thông báo", () => {
 });
 
 describe("thanh 4 nhóm của dự án", () => {
-  it("đủ 4 nhóm, không còn Tài liệu; mục cũ vẫn thuộc đúng nhóm", () => {
+  it("đủ 4 nhóm, không còn Tài liệu, Chấm công; mục cũ vẫn thuộc đúng nhóm", () => {
     expect(PROJECT_GROUPS.map((group) => group.label)).toEqual(["Tổng quan", "Báo cáo", "Mua hàng", "Nhân sự"]);
-    expect(groupOfTab("documents")).toBeNull();
+    expect([groupOfTab("documents"), groupOfTab("timesheets")]).toEqual([null, null]);
     expect([groupOfTab("payments")?.key, groupOfTab("tools")?.key, groupOfTab("checks")?.key]).toEqual(["purchasing", "reports", "people"]);
     expect([groupOfDoc("budget"), groupOfDoc("amendment")]).toEqual(["overview", "purchasing"]);
   });

@@ -207,7 +207,7 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
   const groups = isMaintenance || !viewer ? [] : visibleGroups((key) => allowed(key) && resolveReportTab(key, { daily: canDaily, workdays: viewer.seesWorkdays }) === key);
   const currentKey = groupOfTab(tab)?.key;
   const group = groups.find((item) => item.key === currentKey) ?? null;
-  // Số cam cạnh tên nhóm: phiếu chờ chính người này ký, phiếu công chờ duyệt
+  // Số cam cạnh tên nhóm: phiếu chờ chính người này ký
   const [toSign, setToSign] = useState<PendingApproval[]>([]);
   useEffect(() => {
     if (store.mode !== "live" || isMaintenance || !data) return;
@@ -215,8 +215,7 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
     void myPendingApprovals().then((list) => { if (active) setToSign(list.filter((item) => item.projectId === project.id)); });
     return () => { active = false; };
   }, [store.mode, isMaintenance, project.id, data]);
-  const waiting = (key: ProjectGroupKey) => key === "people" ? (viewer?.isLead && viewer.seesWorkdays ? (data?.timesheets ?? []).filter((sheet) => sheet.status === "submitted").length : 0)
-    : toSign.filter((item) => groupOfDoc(item.docType) === key).length;
+  const waiting = (key: ProjectGroupKey) => toSign.filter((item) => groupOfDoc(item.docType) === key).length;
   const duration = data ? projectDuration(project, data.holidays, data.today) : null;
 
   const mapUrl = siteMapUrl(project);
@@ -283,7 +282,7 @@ Gõ lại mã dự án để xác nhận:`);
           {groups.map((item) => {
             const Icon = GROUP_ICONS[item.key];
             const count = waiting(item.key);
-            return <button key={item.key} type="button" role="tab" aria-selected={item.key === group?.key} onClick={() => { if (item.key !== group?.key) setTab(item.items[0]!.tab); }}><Icon size={18} aria-hidden="true" /> {item.label}{count > 0 && <span className="pj-group-count" title={item.key === "people" ? `${count} phiếu công chờ duyệt` : `${count} phiếu chờ bạn ký`}>{count}</span>}</button>;
+            return <button key={item.key} type="button" role="tab" aria-selected={item.key === group?.key} onClick={() => { if (item.key !== group?.key) setTab(item.items[0]!.tab); }}><Icon size={18} aria-hidden="true" /> {item.label}{count > 0 && <span className="pj-group-count" title={`${count} phiếu chờ bạn ký`}>{count}</span>}</button>;
           })}
         </div>
         {group && group.items.length > 1 && <div className="pj-subtabs" role="tablist" aria-label={group.label}>

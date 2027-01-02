@@ -1,107 +1,112 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Users } from "lucide-react";
+import { ChevronRight, Users } from "lucide-react";
 import { normalizeText } from "../../../lib/text";
-import { MEMBER_ROLE_LABELS, type Project, type ProjectMember } from "../../../modules/projects/types";
+import { defaultOrgChart, keyRoleHolders, linkKeyRoles, matchByName, type OrgChart } from "../../../modules/projects/orgChart";
+import { isPersonIn, projectPeople, type ProjectPerson } from "../../../modules/projects/projectPeople";
+import { MEMBER_ROLE_LABELS } from "../../../modules/projects/types";
 import { formatWorkdays, toWorkdays } from "../../../modules/projects/workdays";
 import { Avatar, initialsOf } from "../Avatar";
-import { routePath } from "../routes";
+import { PersonProfile } from "./PersonProfile";
 import { formatDateVn } from "./ProjectsPage";
 import type { TabProps } from "./ProjectDetail";
-import { errorMessage } from "./projectShared";
+import { errorMessage, type EmployeeOption } from "./projectShared";
 import { teamLabel } from "./TimesheetEntry";
 
-/** Nhân sự → Danh sách: tìm, lọc người của dự án (gồm người đã rời) và xem các dự án họ đã qua. */
-export function PeopleTab({ store, data, viewer, employees, setNotice }: TabProps) {
+const newId = () => crypto.randomUUID();
+
+/** Nhân sự → Danh sách: thành viên dự án và mọi người trên sơ đồ tổ chức; bấm một người để xem và xuất hồ sơ. */
+export function PeopleTab({ store, data, viewer, actor, employees, setNotice }: TabProps) {
   const { members, project, today } = data;
   const [query, setQuery] = useState("");
-  const [role, setRole] = useState("");
+  const [title, setTitle] = useState("");
   const [team, setTeam] = useState("*");
   const [state, setState] = useState<"" | "in" | "out">("");
-  const [picked, setPicked] = useState<string | null>(null);
-  const [history, setHistory] = useState<{ memberships: ProjectMember[]; projects: Map<string, Project> } | null>(null);
-  const ids = useMemo(() => [...new Set(members.map((member) => member.employeeId))].sort().join(","), [members]);
+  const [opened, setOpened] = useState<string | null>(null);
+  const [chart, setChart] = useState<OrgChart | null>(null);
 
   useEffect(() => {
     let active = true;
-    void Promise.all([store.listMembershipsFor(ids ? ids.split(",") : []), store.listProjects()]).then(
-      ([memberships, projects]) => { if (active) setHistory({ memberships, projects: new Map(projects.map((item) => [item.id, item])) }); },
-      (error: unknown) => { if (active) { setHistory({ memberships: [], projects: new Map() }); setNotice(errorMessage(error), "error"); } },
-    );
+    const load = async () => {
+      const [saved, template] = await Promise.all([store.getOrgChart(project.id), store.getOrgTemplate().catch(() => null)]);
+      // Chưa lưu sơ đồ: lấy đúng sơ đồ mẫu đang hiện ở mục Sơ đồ & thành viên
+      const shown = saved ?? linkKeyRoles(defaultOrgChart(newId, project, today, template), keyRoleHolders(members, project.pmEmployeeId, today), newId);
+      if (active) setChart(shown);
+      // Ô chỉ ghi tên: tìm hồ sơ cùng tên (như khi mở sơ đồ) để xem và xuất được
+      const search = (text: string): Promise<EmployeeOption[]> => employees ? employees.search(text) : store.orgChartPeople(text);
+      const links = new Map(await Promise.all(shown.people.filter((box) => !box.employeeId && box.name.trim()).map(async (box) => [box.id, matchByName(box.name, await search(box.name).catch(() => []))?.id ?? null] as const)));
+      if (active && [...links.values()].some(Boolean)) setChart({ ...shown, people: shown.people.map((box) => ({ ...box, employeeId: box.employeeId ?? links.get(box.id) ?? null })) });
+    };
+    void load().catch((error: unknown) => { if (active) setNotice(errorMessage(error), "error"); });
     return () => { active = false; };
-  }, [store, ids, setNotice]);
+  }, [store, project, members, today, employees, setNotice]);
 
-  const inNow = (member: ProjectMember) => !member.leftOn || member.leftOn >= today;
-  const roles = [...new Set(members.map((member) => member.role))];
-  const teams = [...new Set(members.map((member) => member.team))].sort((a, b) => a.localeCompare(b, "vi"));
-  const tokens = normalizeText(query).split(/\s+/).filter(Boolean);
-  const shown = members
-    .filter((member) => (!role || member.role === role) && (team === "*" || member.team === team) && (!state || (state === "in") === inNow(member))
-      && tokens.every((token) => normalizeText(`${member.employeeCode} ${member.displayName}`).includes(token)))
-    .sort((a, b) => Number(inNow(b)) - Number(inNow(a)) || a.displayName.localeCompare(b.displayName, "vi"));
+  const people = useMemo(() => projectPeople(members, chart, today), [members, chart, today]);
   const days = useMemo(() => {
     const sum = new Map<string, number>();
     for (const sheet of data.timesheets) if (sheet.status === "approved") for (const line of sheet.lines) sum.set(line.employeeId, (sum.get(line.employeeId) ?? 0) + line.regularHours + line.otHours);
     return sum;
   }, [data.timesheets]);
+  const workdays = (person: ProjectPerson) => person.member ? formatWorkdays(toWorkdays(days.get(person.member.employeeId) ?? 0, project.stdHours)) : "—";
 
-  const person = shown.find((member) => member.id === picked) ?? shown[0] ?? null;
-  const passed = person && history ? history.memberships.filter((item) => item.employeeId === person.employeeId).sort((a, b) => b.joinedOn.localeCompare(a.joinedOn)) : null;
-  const elsewhere = (employeeId: string) => new Set((history?.memberships ?? []).filter((item) => item.employeeId === employeeId && item.projectId !== project.id).map((item) => item.projectId)).size;
-  const filtered = Boolean(tokens.length || role || team !== "*" || state);
+  const person = people.find((item) => item.key === opened);
+  if (person) {
+    const facts: [string, string][] = [
+      ["Chức vụ", person.title],
+      ["Sơ đồ tổ chức", person.onChart ? "Có trên sơ đồ" : "Chưa có trên sơ đồ"],
+      ...(person.phone ? [["Điện thoại", person.phone] as [string, string]] : []),
+      ...(person.email ? [["Email", person.email] as [string, string]] : []),
+      ...(person.member ? [
+        ["Vai trò", MEMBER_ROLE_LABELS[person.member.role]], ["Tổ", teamLabel(person.member.team)], ["Ngày vào", formatDateVn(person.member.joinedOn)], ["Ngày rời", formatDateVn(person.member.leftOn)],
+        ...(viewer.seesWorkdays ? [["Công đã duyệt", workdays(person)]] : []),
+      ] as [string, string][] : []),
+    ];
+    return <PersonProfile key={person.key} person={person} facts={facts} actor={actor} isLead={viewer.isLead} employees={employees} setNotice={setNotice} onBack={() => setOpened(null)} />;
+  }
+
+  const titles = [...new Set(people.map((item) => item.title))].sort((a, b) => a.localeCompare(b, "vi"));
+  const teams = [...new Set(members.map((member) => member.team))].sort((a, b) => a.localeCompare(b, "vi"));
+  const tokens = normalizeText(query).split(/\s+/).filter(Boolean);
+  const inNow = (item: ProjectPerson) => isPersonIn(item, today);
+  const shown = people.filter((item) => (!title || item.title === title) && (team === "*" || item.member?.team === team) && (!state || (state === "in") === inNow(item))
+    && tokens.every((token) => normalizeText(`${item.code} ${item.name}`).includes(token)));
+  const filtered = Boolean(tokens.length || title || team !== "*" || state);
+  const gone = people.filter((item) => !inNow(item)).length;
 
   return (
-    <div className="pj-people">
-      <section className="panel pj-section" aria-labelledby="pj-people-title">
-        <div className="pj-section-head">
-          <h2 id="pj-people-title"><Users className="ico" size={18} aria-hidden="true" /> Nhân sự của dự án</h2>
-          <small className="muted" role="status">{filtered ? `Tìm thấy ${shown.length} trong ${members.length} người` : `${members.filter(inNow).length} người đang làm, ${members.filter((member) => !inNow(member)).length} người đã rời`}</small>
+    <section className="panel pj-section pj-people" aria-labelledby="pj-people-title">
+      <div className="pj-section-head">
+        <h2 id="pj-people-title"><Users className="ico" size={18} aria-hidden="true" /> Nhân sự của dự án</h2>
+        <small className="muted" role="status">{filtered ? `Tìm thấy ${shown.length} trong ${people.length} người` : `${people.length - gone} người đang làm${gone ? `, ${gone} người đã rời` : ""}`}</small>
+      </div>
+      <div className="pj-toolbar">
+        <input type="search" placeholder="Tìm theo tên hoặc mã nhân viên" aria-label="Tìm theo tên hoặc mã nhân viên" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <select aria-label="Chức vụ" value={title} onChange={(event) => setTitle(event.target.value)}><option value="">Mọi chức vụ</option>{titles.map((item) => <option key={item}>{item}</option>)}</select>
+        {teams.length > 1 && <select aria-label="Tổ" value={team} onChange={(event) => setTeam(event.target.value)}><option value="*">Mọi tổ</option>{teams.map((item) => <option key={item} value={item}>{teamLabel(item)}</option>)}</select>}
+        <select aria-label="Trạng thái" value={state} onChange={(event) => setState(event.target.value as typeof state)}><option value="">Mọi trạng thái</option><option value="in">Đang làm</option><option value="out">Đã rời</option></select>
+      </div>
+      {!shown.length ? <p className="muted">{people.length ? "Không có ai khớp bộ lọc. Thử bỏ bớt bộ lọc hoặc gõ ít chữ hơn." : "Dự án chưa có người. Thêm người ở mục Sơ đồ & thành viên."}</p> : (
+        <div className="table-scroll">
+          <table className="pj-table">
+            <thead><tr><th>Nhân sự</th><th>Chức vụ, tổ</th><th>Sơ đồ tổ chức</th><th>Ngày vào</th><th>Ngày rời</th>{viewer.seesWorkdays && <th className="pj-num">Công đã duyệt</th>}<th>Trạng thái</th><th><span className="sr-only">Mở hồ sơ</span></th></tr></thead>
+            <tbody>{shown.map((item) => (
+              <tr key={item.key} onClick={() => setOpened(item.key)}>
+                {/* Bấm đâu trên dòng cũng mở hồ sơ; nút để dùng được bằng bàn phím */}
+                <td><button type="button" className="pj-person" title={`Xem hồ sơ ${item.name}`}>
+                  <Avatar employeeId={store.mode === "live" ? item.employeeId : null} text={initialsOf(item.name)} className="pj-person-face" />
+                  <span><b>{item.name}</b><small className="muted">{item.code || (item.employeeId ? "" : "Chưa gắn hồ sơ")}</small></span>
+                </button></td>
+                <td>{item.title}{item.member && <small className="muted">{teamLabel(item.member.team)}</small>}</td>
+                <td>{item.onChart ? "Có" : "—"}</td>
+                <td>{item.member ? formatDateVn(item.member.joinedOn) : "—"}</td><td>{item.member ? formatDateVn(item.member.leftOn) : "—"}</td>
+                {viewer.seesWorkdays && <td className="pj-num">{workdays(item)}</td>}
+                <td><span className={`pill ${inNow(item) ? "ok" : ""}`}>{inNow(item) ? "Đang làm" : "Đã rời"}</span></td>
+                <td><ChevronRight size={16} aria-hidden="true" /></td>
+              </tr>
+            ))}</tbody>
+          </table>
         </div>
-        <div className="pj-toolbar">
-          <input type="search" placeholder="Tìm theo tên hoặc mã nhân viên" aria-label="Tìm theo tên hoặc mã nhân viên" value={query} onChange={(event) => setQuery(event.target.value)} />
-          <select aria-label="Vai trò" value={role} onChange={(event) => setRole(event.target.value)}><option value="">Mọi vai trò</option>{roles.map((item) => <option key={item} value={item}>{MEMBER_ROLE_LABELS[item]}</option>)}</select>
-          {teams.length > 1 && <select aria-label="Tổ" value={team} onChange={(event) => setTeam(event.target.value)}><option value="*">Mọi tổ</option>{teams.map((item) => <option key={item} value={item}>{teamLabel(item)}</option>)}</select>}
-          <select aria-label="Trạng thái" value={state} onChange={(event) => setState(event.target.value as typeof state)}><option value="">Mọi trạng thái</option><option value="in">Đang làm</option><option value="out">Đã rời</option></select>
-        </div>
-        {!shown.length ? <p className="muted">{members.length ? "Không có ai khớp bộ lọc. Thử bỏ bớt bộ lọc hoặc gõ ít chữ hơn." : "Dự án chưa có người. Thêm người ở mục Sơ đồ & thành viên."}</p> : (
-          <div className="table-scroll">
-            <table className="pj-table">
-              <thead><tr><th>Nhân sự</th><th>Vai trò, tổ</th><th>Ngày vào</th><th>Ngày rời</th>{viewer.seesWorkdays && <th className="pj-num">Công đã duyệt</th>}<th className="pj-num">Dự án khác</th><th>Trạng thái</th></tr></thead>
-              <tbody>{shown.map((member) => (
-                <tr key={member.id} className={person?.id === member.id ? "is-picked" : undefined}>
-                  <td><button type="button" className="pj-person" aria-pressed={person?.id === member.id} onClick={() => setPicked(member.id)}>
-                    <Avatar employeeId={store.mode === "live" ? member.employeeId : null} text={initialsOf(member.displayName)} className="pj-person-face" />
-                    <span><b>{member.displayName}</b><small className="muted">{member.employeeCode}</small></span>
-                  </button></td>
-                  <td>{MEMBER_ROLE_LABELS[member.role]}<small className="muted">{teamLabel(member.team)}</small></td><td>{formatDateVn(member.joinedOn)}</td><td>{formatDateVn(member.leftOn)}</td>
-                  {viewer.seesWorkdays && <td className="pj-num">{formatWorkdays(toWorkdays(days.get(member.employeeId) ?? 0, project.stdHours))}</td>}
-                  <td className="pj-num">{history ? elsewhere(member.employeeId) : "…"}</td>
-                  <td><span className={`pill ${inNow(member) ? "ok" : ""}`}>{inNow(member) ? "Đang làm" : "Đã rời"}</span></td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
-        )}
-      </section>
-      {person && (
-        <section className="panel pj-section" aria-label={`Các dự án ${person.displayName} đã qua`}>
-          <div className="pj-person">
-            <Avatar employeeId={store.mode === "live" ? person.employeeId : null} text={initialsOf(person.displayName)} className="pj-person-face" />
-            <span><b>{person.displayName}</b><small className="muted">{person.employeeCode}</small></span>
-          </div>
-          <h2>Các dự án đã qua</h2>
-          {!passed ? <p className="muted">Đang tải…</p> : (
-            <ol className="pj-passed">{passed.map((item) => {
-              const place = history?.projects.get(item.projectId);
-              const now = inNow(item);
-              return <li key={item.id} className={now ? "is-now" : undefined}><b>{place ? `${place.code} - ${place.name}` : "Dự án khác"}</b>
-                <small>{MEMBER_ROLE_LABELS[item.role]}{item.team ? `, ${teamLabel(item.team)}` : ""}</small><small>{formatDateVn(item.joinedOn)} đến {item.leftOn ? formatDateVn(item.leftOn) : "nay"}</small></li>;
-            })}</ol>
-          )}
-          <small className="muted">Chỉ gồm các dự án bạn được xem.</small>
-          {employees && <a className="button" href={routePath("employees", person.employeeId)}>Mở hồ sơ nhân sự</a>}
-        </section>
       )}
-    </div>
+    </section>
   );
 }
