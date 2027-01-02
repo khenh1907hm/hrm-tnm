@@ -10,6 +10,7 @@ import { PURCHASE_TASK_LABELS, type PurchaseStore, type PurchaseTask } from "../
 import { PURCHASE_KIND_LABELS, PURCHASE_STATUS_LABELS, type PurchaseApprover, type PurchaseKind, type PurchaseOrder, type PurchasePayment, type PurchaseRoles, type PurchaseStatus } from "../../../modules/purchases/types";
 import type { Notify } from "../Toast";
 import { EmployeePicker } from "../projects/ProjectsPage";
+import { useListReturn, useUrlParam } from "../urlParams";
 import { errorMessage, viewerFor, type EmployeeSource } from "../projects/projectShared";
 import { PurchaseDetail } from "./PurchaseDetail";
 import { OrderMiniPath } from "./OrderProgress";
@@ -40,7 +41,9 @@ const inStage = (order: PurchaseOrder, stage: Stage, pending: readonly PurchaseP
 /** Văn phòng có thêm YCVT ở đầu (như dự án), chung một quỹ năm không chia hạng mục. */
 const OFFICE_MATERIAL_TAB = { key: "materials", label: "Yêu cầu vật tư", form: "P-COST-08" } as const;
 const OFFICE_SCOPE: MaterialScope = { projectId: null, code: "VP", name: "Văn phòng", site: "" };
-const stageFromUrl = (): Stage => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("muc") === "yeu-cau-vat-tu" ? "materials" : "*";
+/** Mỗi bước, mỗi tab lọc một đường dẫn: ?muc=…&loc=… */
+const STAGE_SLUGS: Record<Exclude<Stage, "*">, string> = { materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan" };
+const FILTER_SLUGS: Record<Tab, string> = { todo: "can-xu-ly", mine: "cua-toi", all: "tat-ca" };
 const STAGE_TABS: readonly { key: Exclude<Stage, "*">; label: string; form: string }[] = [
   { key: "podraft", label: "PO Draft", form: "P-CC-07" },
   { key: "purchases", label: "Purchase Order", form: "P-CC-08" },
@@ -123,10 +126,15 @@ export function PurchasesPage(props: { /** "project": Đặt hàng dự án (m�
   const [context, setContext] = useState<Context | null>(null);
   const [orders, setOrders] = useState<PurchaseOrder[] | null>(null);
   const [pending, setPending] = useState<PurchasePayment[]>([]);
-  const [tabChoice, setTab] = useState<Tab | null>(null);
+  const [loc, setLoc] = useUrlParam("loc");
+  const tabChoice = (Object.keys(FILTER_SLUGS) as Tab[]).find((key) => FILTER_SLUGS[key] === loc) ?? null;
+  const setTab = (next: Tab) => setLoc(FILTER_SLUGS[next]);
   const kind = props.scope;
   const [status, setStatus] = useState<PurchaseStatus | "*">("*");
-  const [stage, setStage] = useState<Stage>(stageFromUrl);
+  const [muc, setMuc] = useUrlParam("muc");
+  const stage: Stage = (Object.keys(STAGE_SLUGS) as Exclude<Stage, "*">[]).find((key) => STAGE_SLUGS[key] === muc) ?? "*";
+  const setStage = (next: Stage) => setMuc(next === "*" ? null : STAGE_SLUGS[next]);
+  const returnToList = useListReturn(!props.orderId);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -171,7 +179,7 @@ export function PurchasesPage(props: { /** "project": Đặt hàng dự án (m�
   const backFromDetail = () => {
     const opened = orders.find((order) => order.id === props.orderId);
     if (opened?.kind === "project" && props.scope !== "project") window.history.pushState(null, "", routePath("projectPurchases"));
-    else props.onOpen(null);
+    else { props.onOpen(null); returnToList(); }
   };
   if (props.orderId) return <PurchaseDetail key={props.orderId} store={store} orderId={props.orderId} projects={context.projects} roles={context.roles} userId={context.userId} isAdmin={props.actor.role === "admin"} leadProjectIds={context.leadProjectIds} onBack={backFromDetail} onChanged={() => void reload()} setNotice={setNotice} />;
 

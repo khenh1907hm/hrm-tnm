@@ -5,6 +5,7 @@ import type { Actor } from "../../modules/auth/permissions";
 import type { ProjectStore } from "../../modules/projects/store";
 import type { Project } from "../../modules/projects/types";
 import type { PurchaseStore } from "../../modules/purchases/store";
+import { useUrlParam } from "./urlParams";
 import { ApprovalBoardPage } from "./ApprovalBoardPage";
 import { TaskFormModal } from "./projects/TaskFormModal";
 import { MyOrdersBoard } from "./purchases/MyOrdersBoard";
@@ -16,6 +17,8 @@ import type { PageView } from "./shared";
 import type { Notify } from "./Toast";
 
 type WorkTab = "todo" | "assigned" | "follow";
+/** Mỗi tab một đường dẫn: /don-can-duyet?muc=… */
+const WORK_SLUGS: Record<WorkTab, string> = { todo: "can-lam", assigned: "da-giao", follow: "theo-doi" };
 const WORK_TABS: readonly { key: WorkTab; label: string; hint: string; icon: LucideIcon }[] = [
   { key: "todo", label: "Việc tôi cần làm", hint: "Việc được giao trong dự án, phiếu chờ tôi duyệt, PO cần phát hành, khoản chờ chi, hàng chờ nhập kho", icon: ListTodo },
   { key: "assigned", label: "Việc tôi đã giao", hint: "Việc tôi giao trong dự án; đơn, phiếu tôi lập đang chờ người khác ký, xử lý", icon: Send },
@@ -33,7 +36,9 @@ type Tile = { key: string; label: string; hint: string; count: number; icon: Luc
  */
 export function MyWorkPage(props: { live: boolean; actor: Actor; store: PurchaseStore; projectStore: ProjectStore | null; certCount: number; onNavigate: (view: PageView) => void; onOpenOrder: (orderId: string) => void; setNotice: Notify }) {
   const { store } = props;
-  const [tab, setTab] = useState<WorkTab>("todo");
+  const [muc, setMuc] = useUrlParam("muc");
+  const tab = (Object.keys(WORK_SLUGS) as WorkTab[]).find((key) => WORK_SLUGS[key] === muc) ?? "todo";
+  const setTab = (next: WorkTab) => setMuc(WORK_SLUGS[next]);
   const [work, setWork] = useState<{ pay: number; po: number; stock: number; firstStock: string | null } | null>(null);
   const siteTasks = useSiteTasks(props.live);
   const { tasks: projectTasks, reload: reloadTasks } = useProjectTasks();

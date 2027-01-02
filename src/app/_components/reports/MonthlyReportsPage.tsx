@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { BatteryCharging, CalendarRange, Camera, Check, ClipboardCheck, FileText, Forklift, GraduationCap, HardHat, ListChecks, Presentation, Users, UsersRound, Wrench } from "lucide-react";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import type { Actor } from "../../../modules/auth/permissions";
@@ -9,6 +10,7 @@ import { myAccount } from "../accountApi";
 import { projectPath, VIEW_PATHS } from "../routes";
 import { SkeletonTable } from "../Skeleton";
 import type { Notify } from "../Toast";
+import { pushUrl } from "../urlParams";
 import { ManpowerCharts } from "./ManpowerCharts";
 import { MonthFolderDownload, MonthlyFolder } from "./MonthlyFolder";
 import { MonthlyPart, MonthlyPicker, MonthlySummary, stepsOf } from "./MonthlyReportBuilder";
@@ -32,16 +34,8 @@ const TAB_ICON: Record<Tab, typeof HardHat> = {
   staff: UsersRound, requirements: ClipboardCheck, visit: Camera,
 };
 /** Phần đang mở (?phan=); không có thì null (dùng phần mặc định). */
-const tabFromUrl = (): Tab | null => {
-  if (typeof window === "undefined") return null;
-  const value = new URLSearchParams(window.location.search).get("phan");
-  if (value === null) return null;
-  return (Object.keys(TAB_PARAM) as Tab[]).find((key) => TAB_PARAM[key] === value) ?? "site";
-};
+const partOf = (value: string | null): Tab | null => value === null ? null : (Object.keys(TAB_PARAM) as Tab[]).find((key) => TAB_PARAM[key] === value) ?? "site";
 const INPUT_TABS = new Set<Tab>(["profile", "equipment", "battery", "training", "progress", "plan", "staff", "requirements", "visit"]);
-/** Mặc định mở phần 1 (thông tin bìa); link một phiếu kiểm tra (?phieu=) mở Báo cáo công trình. */
-const defaultTab = (): Tab => (openFromUrl() ? "site" : "profile");
-const openFromUrl = () => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("phieu"));
 const dmy = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 
 /** Báo cáo thiết bị (Kiểm tra dụng cụ điện) của mọi dự án, mỗi tháng một phiếu; bấm để mở trong dự án. */
@@ -114,8 +108,10 @@ export function MonthlyReportsPage(props: { actor: Actor; projectStore: ProjectS
 
 function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; employees: EmployeeSource; setNotice: Notify; projectId: string; toolsSlot?: (onSaved: () => void) => ReactNode; initialTab?: Tab }) {
   const { setNotice, projectId } = props;
-  const [tab, setTab] = useState<Tab>(() => tabFromUrl() ?? props.initialTab ?? defaultTab());
-  const [openId, setOpenId] = useState<string | null>(openFromUrl);
+  // Phần và phiếu đang mở đọc từ đường dẫn. Mặc định mở phần 1 (thông tin bìa); link một phiếu kiểm tra mở Báo cáo công trình
+  const query = useSearchParams();
+  const openId = query.get("phieu");
+  const tab: Tab = partOf(query.get("phan")) ?? props.initialTab ?? (openId ? "site" : "profile");
   const [viewer, setViewer] = useState<InspectionViewer | null>(null);
   useEffect(() => {
     let active = true;
@@ -125,18 +121,12 @@ function ProjectMonthly(props: { actor: Actor; projectStore: ProjectStore; emplo
     });
     return () => { active = false; };
   }, [props.actor.role, props.projectStore]);
-  useEffect(() => {
-    const sync = () => { setTab(tabFromUrl() ?? defaultTab()); setOpenId(openFromUrl()); };
-    window.addEventListener("popstate", sync);
-    return () => window.removeEventListener("popstate", sync);
-  }, []);
   const go = (next: Tab, id: string | null = null) => {
     const params = new URLSearchParams(window.location.search);
     params.set("muc", "bao-cao-thang");
     if (TAB_PARAM[next]) params.set("phan", TAB_PARAM[next]); else params.delete("phan");
     if (id) params.set("phieu", id); else params.delete("phieu");
-    window.history.pushState(null, "", `${window.location.pathname}?${params}`);
-    setTab(next); setOpenId(id);
+    pushUrl(`${window.location.pathname}?${params}`);
   };
   const live = getSupabaseClient() !== null;
   const m = useMonthlyReport(props.projectStore, props.employees, setNotice, live, projectId);

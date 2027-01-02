@@ -17,6 +17,7 @@ import type { Participant } from "./ProjectApproversPanel";
 import type { Notify } from "../Toast";
 import { CoverImportModal } from "./CoverImportModal";
 import { ProjectDetail } from "./ProjectDetail";
+import { useListReturn, useUrlParam } from "../urlParams";
 import { onlyMyProjects, ownProjectCreator, type OwnProjectCreator } from "./ownProjectCreator";
 import { canCreateProject, defaultJoinDate, defaultLeaveDate, errorMessage, type EmployeeOption, type EmployeeSource } from "./projectShared";
 import "./projects.css";
@@ -36,12 +37,20 @@ type Props = {
 const STATUS_TONE: Record<ProjectStatus, string> = { planning: "", active: "ok", paused: "warn", done: "", archived: "" };
 
 /** Trang Dự án: danh sách (thẻ) hoặc chi tiết một dự án theo URL /du-an/<id>. */
+/** Mỗi tab lọc danh sách dự án một đường dẫn: /du-an?loc=… */
+type ListFilter = ProjectStatus | "open" | "all";
+const LIST_SLUGS: Record<ListFilter, string> = { open: "dang-mo", planning: "lap-ke-hoach", active: "dang-thi-cong", paused: "tam-dung", done: "hoan-thanh", archived: "da-an", all: "tat-ca" };
+
 export function ProjectsPage(props: Props) {
   const { store, ready, actor, setNotice } = props;
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [usage, setUsage] = useState<Record<string, { used: number; budget: number }>>({});
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<ProjectStatus | "open" | "all">("open");
+  const [loc, setLoc] = useUrlParam("loc");
+  const status = (Object.keys(LIST_SLUGS) as ListFilter[]).find((key) => LIST_SLUGS[key] === loc) ?? "open";
+  const setStatus = (next: ListFilter) => setLoc(LIST_SLUGS[next]);
+  const returnToList = useListReturn(!props.projectId);
+  const closeProject = () => { props.onOpen(null); returnToList(); };
   const [form, setForm] = useState<Project | "new" | null>(null);
   const [coverOpen, setCoverOpen] = useState(false);
   // Dự án chỉ "tạo thành công" khi Confirm Contract được duyệt: xanh lá = đã duyệt, đỏ = bị từ chối, xanh dương = chờ duyệt
@@ -112,7 +121,7 @@ export function ProjectsPage(props: Props) {
   if (props.projectId) {
     if (!projects) return <SkeletonPage kind="detail" label="Đang tải dự án…" />;
     if (!current) return <section className="pj-page"><div className="panel empty-state"><p>Không tìm thấy dự án, hoặc bạn không có quyền xem dự án này.</p><button type="button" className="button" onClick={() => props.onOpen(null)}>Về danh sách dự án</button></div></section>;
-    return <ProjectDetail key={current.id} {...props} project={current} onBack={() => props.onOpen(null)} onEdit={() => setForm(current)} onChanged={() => void reloadAll()}>
+    return <ProjectDetail key={current.id} {...props} project={current} onBack={closeProject} onEdit={() => setForm(current)} onChanged={() => void reloadAll()}>
       {form && <ProjectFormModal store={store} employees={props.employees} selfPm={form === "new" ? selfPm : null} initial={form === "new" ? null : form} onClose={() => setForm(null)} onSaved={(saved) => { setForm(null); setNotice("Đã lưu dự án.", "success"); void reloadAll(); if (form === "new") props.onOpen(saved.id); }} />}
     </ProjectDetail>;
   }

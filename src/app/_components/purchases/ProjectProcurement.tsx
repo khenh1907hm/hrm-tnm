@@ -36,7 +36,7 @@ const PAY_STEP: Record<PaymentKind, [PathKey, PathKey]> = { advance: ["advance",
 export function ProjectProcurement(props: TabProps & { stage: ProcurementStage; onStage: (stage: ProcurementStage) => void }) {
   const { store, data, setNotice } = props;
   const purchases = getPurchaseStore(store.mode);
-  const { orderId, open, close } = useProjectOrder(data.project.id, "dat-hang");
+  const { orderId, open, close } = useProjectOrder(data.project.id, props.stage === "payments" ? "de-nghi-thanh-toan" : "dat-hang");
   const view = viewOf(props.stage);
   const [group, setGroup] = useState<FlowGroup | "all">(props.stage === "podraft" ? "draft" : "all");
   const [refresh, setRefresh] = useState(0);

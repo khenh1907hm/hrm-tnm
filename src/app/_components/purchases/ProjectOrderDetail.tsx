@@ -1,10 +1,11 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { PurchaseRoles } from "../../../modules/purchases/types";
 import type { PathKey } from "../../../modules/purchases/flow";
 import type { TabProps } from "../projects/ProjectDetail";
 import { errorMessage } from "../projects/projectShared";
-import { orderIdFromUrl, projectOrderPath, projectPath } from "../routes";
+import { projectOrderPath, projectPath } from "../routes";
 import { SkeletonPage } from "../Skeleton";
 import { PurchaseDetail } from "./PurchaseDetail";
 import { getPurchaseStore } from "./usePurchaseStore";
@@ -14,14 +15,9 @@ import { getPurchaseStore } from "./usePurchaseStore";
  * Mở đơn ghi URL dạng /du-an/<dự án>?muc=<tab>&don=<đơn> để luôn ở trong dự án.
  */
 export function useProjectOrder(projectId: string, slug: string) {
-  const [orderId, setOrderId] = useState<string | null>(orderIdFromUrl);
-  useEffect(() => {
-    const sync = () => setOrderId(orderIdFromUrl());
-    window.addEventListener("popstate", sync);
-    return () => window.removeEventListener("popstate", sync);
-  }, []);
-  const open = useCallback((id: string, step?: string) => { window.history.pushState(null, "", `${projectOrderPath(projectId, id, slug)}${step ? `&buoc=${step}` : ""}`); setOrderId(id); }, [projectId, slug]);
-  const close = useCallback(() => { window.history.pushState(null, "", `${projectPath(projectId)}?muc=${slug}`); setOrderId(null); }, [projectId, slug]);
+  const orderId = useSearchParams().get("don");
+  const open = useCallback((id: string, step?: string) => { window.history.pushState(null, "", `${projectOrderPath(projectId, id, slug)}${step ? `&buoc=${step}` : ""}`); }, [projectId, slug]);
+  const close = useCallback(() => { window.history.pushState(null, "", `${projectPath(projectId)}?muc=${slug}`); }, [projectId, slug]);
   return { orderId, open, close };
 }
 

@@ -26,10 +26,13 @@ import type { ProcurementStage } from "../purchases/ProjectProcurement";
 import { confirmDialog, promptDialog } from "../dialogs";
 import { ChatDock } from "./ChatDock";
 import { chatApi } from "./projectChatApi";
+import { useSearchParams } from "next/navigation";
 import { myPendingApprovals } from "../bellApi";
+import { projectPath } from "../routes";
+import { pushUrl } from "../urlParams";
 import type { PendingApproval } from "../bellItems";
 import { ProjectHeaderTools } from "./ProjectHeaderTools";
-import { groupOfDoc, groupOfTab, itemHas, resolveReportTab, visibleGroups, type ProjectGroupKey, type ProjectTab as Tab } from "./projectNav";
+import { groupOfDoc, groupOfTab, itemHas, resolveReportTab, TAB_SLUGS, tabOfSlug, visibleGroups, type ProjectGroupKey, type ProjectTab as Tab } from "./projectNav";
 
 /** Mỗi tab tải khi mở (Excel, PDF, sơ đồ… không nằm trong lần mở dự án đầu tiên). */
 const TabLoading = () => <SkeletonDetail />;
@@ -103,26 +106,17 @@ const GROUP_ICONS: Record<ProjectGroupKey, LucideIcon> = { overview: LayoutDashb
 const MAINTENANCE_TABS: readonly [Tab, string, string?][] = [["maintenance", "Báo cáo bảo trì"], ["members", "Org Chart & Members"], ["chat", "Messages & Tasks", "Trao đổi chung và giao việc"], ["documents", "Documents"], ["settings", "Settings"]];
 /** Giai đoạn mua hàng: một tab "Purchasing", bên trong là sub-nav 4 bước. */
 const PROCUREMENT = new Set<string>(["materials", "podraft", "purchases", "payments"]);
-/** Mở thẳng một mục qua đường dẫn ?muc=ngan-sach (từ "Chờ tôi ký", thông báo). */
-export const TAB_SLUGS: Record<Tab, string> = {
-  maintenance: "bao-tri", overview: "tong-quan", contract: "hop-dong", budget: "ngan-sach", explanatory: "bao-cao-giai-thich", materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan", people: "nhan-su", members: "so-do", chat: "trao-doi", daily: "bao-cao-ngay", weekly: "bao-cao-tuan",
-  timesheets: "cham-cong", checks: "cham-cong-gps", tools: "kiem-tra-dung-cu", monthly: "bao-cao-thang", reports: "bao-cao", documents: "tai-lieu", settings: "cai-dat",
-};
-const tabFromUrl = (): Tab => {
-  if (typeof window === "undefined") return "overview";
-  const slug = new URLSearchParams(window.location.search).get("muc");
-  return (Object.entries(TAB_SLUGS).find(([, value]) => value === slug)?.[0] as Tab | undefined) ?? "overview";
-};
-
 export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employees: EmployeeSource; project: Project; setNotice: Notify; onBack: () => void; onEdit: () => void; onChanged: () => void; children?: ReactNode }) {
   const { store, project, actor, setNotice } = props;
   const [data, setData] = useState<ProjectData | null>(null);
   const isMaintenance = project.kind === "maintenance";
-  const [picked, setTab] = useState<Tab>(() => {
-    const fromUrl = tabFromUrl();
-    if (!isMaintenance) return fromUrl === "maintenance" ? "overview" : fromUrl;
-    return MAINTENANCE_TABS.some(([key]) => key === fromUrl) ? fromUrl : "maintenance";
-  });
+  // Mục đang mở nằm ở đường dẫn (?muc=): mỗi lần đổi mục là một bước, nút Back của trình duyệt lùi về mục trước
+  const params = useSearchParams();
+  const fromUrl = tabOfSlug(params.get("muc"));
+  const picked: Tab = isMaintenance ? (MAINTENANCE_TABS.some(([key]) => key === fromUrl) ? fromUrl! : "maintenance") : fromUrl === null || fromUrl === "maintenance" ? "overview" : fromUrl;
+  const setTab = useCallback((next: Tab) => pushUrl(`${projectPath(project.id)}?muc=${TAB_SLUGS[next]}`), [project.id]);
+  // Đang mở một hồ sơ, đơn hàng, phiếu trong mục: bấm lại chính mục đó thì về danh sách
+  const nested = params.has("nguoi") || params.has("don") || params.has("phieu");
   // Ô đầu khung bên phải: đơn hàng đang mở đưa chuỗi ký vào đây
   const [asideSlot, setAsideSlot] = useState<HTMLDivElement | null>(null);
 
@@ -282,11 +276,11 @@ Gõ lại mã dự án để xác nhận:`);
           {groups.map((item) => {
             const Icon = GROUP_ICONS[item.key];
             const count = waiting(item.key);
-            return <button key={item.key} type="button" role="tab" aria-selected={item.key === group?.key} onClick={() => { if (item.key !== group?.key) setTab(item.items[0]!.tab); }}><Icon size={18} aria-hidden="true" /> {item.label}{count > 0 && <span className="pj-group-count" title={`${count} phiếu chờ bạn ký`}>{count}</span>}</button>;
+            return <button key={item.key} type="button" role="tab" aria-selected={item.key === group?.key} onClick={() => { if (item.key !== group?.key) setTab(item.items[0]!.tab); else if (nested) setTab(tab); }}><Icon size={18} aria-hidden="true" /> {item.label}{count > 0 && <span className="pj-group-count" title={`${count} phiếu chờ bạn ký`}>{count}</span>}</button>;
           })}
         </div>
         {group && group.items.length > 1 && <div className="pj-subtabs" role="tablist" aria-label={group.label}>
-          {group.items.map((item) => <button key={item.tab} type="button" role="tab" aria-selected={itemHas(item, tab)} onClick={() => { if (!itemHas(item, tab)) setTab(item.tab); }}>{item.label}</button>)}
+          {group.items.map((item) => <button key={item.tab} type="button" role="tab" aria-selected={itemHas(item, tab)} onClick={() => { if (!itemHas(item, tab) || nested) setTab(item.tab); }}>{item.label}</button>)}
         </div>}
       </div>}
       {!data || !viewer ? <SkeletonDetail label="Đang tải dữ liệu dự án…" /> : (() => {

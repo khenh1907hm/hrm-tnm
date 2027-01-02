@@ -47,3 +47,10 @@ export function resolveReportTab(tab: ProjectTab, can: { daily: boolean; workday
   if ((tab === "daily" || tab === "weekly") && !can.daily) return can.workdays ? "reports" : "monthly";
   return tab;
 }
+
+/** Mở thẳng một mục qua đường dẫn ?muc=ngan-sach (từ "Chờ tôi ký", thông báo). */
+export const TAB_SLUGS: Record<ProjectTab, string> = {
+  maintenance: "bao-tri", overview: "tong-quan", contract: "hop-dong", budget: "ngan-sach", explanatory: "bao-cao-giai-thich", materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan", people: "nhan-su", members: "so-do", chat: "trao-doi", daily: "bao-cao-ngay", weekly: "bao-cao-tuan",
+  timesheets: "cham-cong", checks: "cham-cong-gps", tools: "kiem-tra-dung-cu", monthly: "bao-cao-thang", reports: "bao-cao", documents: "tai-lieu", settings: "cai-dat",
+};
+export const tabOfSlug = (slug: string | null): ProjectTab | null => (Object.keys(TAB_SLUGS) as ProjectTab[]).find((tab) => TAB_SLUGS[tab] === slug) ?? null;

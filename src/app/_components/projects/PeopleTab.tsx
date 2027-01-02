@@ -7,6 +7,8 @@ import { isPersonIn, projectPeople, type ProjectPerson } from "../../../modules/
 import { MEMBER_ROLE_LABELS } from "../../../modules/projects/types";
 import { formatWorkdays, toWorkdays } from "../../../modules/projects/workdays";
 import { Avatar, initialsOf } from "../Avatar";
+import { SkeletonDetail } from "../Skeleton";
+import { useUrlParam } from "../urlParams";
 import { PersonProfile } from "./PersonProfile";
 import { formatDateVn } from "./ProjectsPage";
 import type { TabProps } from "./ProjectDetail";
@@ -22,7 +24,8 @@ export function PeopleTab({ store, data, viewer, actor, employees, setNotice }: 
   const [title, setTitle] = useState("");
   const [team, setTeam] = useState("*");
   const [state, setState] = useState<"" | "in" | "out">("");
-  const [opened, setOpened] = useState<string | null>(null);
+  const [opened, setOpened] = useUrlParam("nguoi");
+  const [ready, setReady] = useState(false);
   const [chart, setChart] = useState<OrgChart | null>(null);
 
   useEffect(() => {
@@ -37,7 +40,7 @@ export function PeopleTab({ store, data, viewer, actor, employees, setNotice }: 
       const links = new Map(await Promise.all(shown.people.filter((box) => !box.employeeId && box.name.trim()).map(async (box) => [box.id, matchByName(box.name, await search(box.name).catch(() => []))?.id ?? null] as const)));
       if (active && [...links.values()].some(Boolean)) setChart({ ...shown, people: shown.people.map((box) => ({ ...box, employeeId: box.employeeId ?? links.get(box.id) ?? null })) });
     };
-    void load().catch((error: unknown) => { if (active) setNotice(errorMessage(error), "error"); });
+    void load().catch((error: unknown) => { if (active) setNotice(errorMessage(error), "error"); }).finally(() => { if (active) setReady(true); });
     return () => { active = false; };
   }, [store, project, members, today, employees, setNotice]);
 
@@ -49,7 +52,9 @@ export function PeopleTab({ store, data, viewer, actor, employees, setNotice }: 
   }, [data.timesheets]);
   const workdays = (person: ProjectPerson) => person.member ? formatWorkdays(toWorkdays(days.get(person.member.employeeId) ?? 0, project.stdHours)) : "—";
 
-  const person = people.find((item) => item.key === opened);
+  const person = opened ? people.find((item) => item.key === opened) ?? people.find((item) => `o:${item.name.toLocaleUpperCase("vi")}` === opened) : undefined;
+  // Mở thẳng bằng đường dẫn: chờ sơ đồ tải xong mới biết có người này không
+  if (opened && !person && !ready) return <SkeletonDetail label="Đang tải hồ sơ…" />;
   if (person) {
     const facts: [string, string][] = [
       ["Chức vụ", person.title],
