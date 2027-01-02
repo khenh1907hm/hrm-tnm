@@ -421,3 +421,49 @@
 @media print { .pj-dock, .pj-dock-button { display: none; } }
 @media (max-width: 768px) { body:has(.emp-tabbar) .pj-dock-button { bottom: calc(76px + env(safe-area-inset-bottom)); } }
 .field.rt-select { max-width: 360px; margin: 0; }
+
+/* Khung 4 nhóm của dự án: nhóm lớn, mục con ngay dưới */
+.pj-nav { display: grid; gap: 10px; min-width: 0; }
+.pj-nav .pj-groups button { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; font-size: 16px; }
+.pj-nav .pj-groups button:hover { color: var(--ink); }
+.pj-nav .pj-groups button[aria-selected="true"]:hover { color: var(--brand); }
+.pj-nav .pj-subtabs { margin: 0; justify-self: start; max-width: 100%; overflow-x: auto; }
+.pj-nav .pj-subtabs button { white-space: nowrap; }
+.pj-group-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); font-size: 12px; font-weight: 700; }
+.pj-head-actions, .pj-head-tools { display: flex; align-items: center; gap: 8px; }
+.pj-find, .pj-gear { position: relative; }
+.pj-find > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.pj-find input { width: 230px; max-width: 100%; min-height: 40px; padding: 8px 10px 8px 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.pj-head-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: 260px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-pop); }
+.pj-head-pop button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 6px; background: none; text-align: left; }
+.pj-head-pop button:hover, .pj-head-pop button:focus-visible { background: var(--soft); }
+.pj-head-pop button.danger { color: var(--bad); }
+.pj-head-pop small { display: block; }
+.pj-head-pop p { margin: 0; padding: 8px 10px; font-size: 14px; }
+@media (max-width: 768px) {
+  .pj-head-actions { flex-wrap: wrap; width: 100%; }
+  .pj-head-tools, .pj-find { flex: 1; min-width: 0; }
+  .pj-find input { width: 100%; }
+  .pj-find .pj-head-pop { left: 0; right: auto; }
+  .pj-nav .pj-groups { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; }
+  .pj-nav .pj-groups button { position: relative; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 2px; font-size: 13px; }
+  .pj-group-count { position: absolute; top: 0; right: 12%; }
+}
+/* Nhân sự → Danh sách */
+.pj-people { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
+.pj-people > section:last-child:not(:first-child) { position: sticky; top: 16px; }
+.pj-person { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; text-align: left; white-space: nowrap; }
+.pj-person small { display: block; }
+.pj-person-face { flex: none; display: grid; place-items: center; width: 36px; height: 36px; overflow: hidden; border-radius: 50%; background: var(--info-bg); color: var(--info); font-size: 12px; font-weight: 700; }
+.pj-people tr.is-picked td { background: var(--brand-soft); }
+.pj-passed { margin: 0; padding: 0; list-style: none; }
+.pj-passed li { position: relative; margin-left: 5px; padding: 0 0 14px 18px; border-left: 2px solid var(--line); }
+.pj-passed li:last-child { border-color: transparent; }
+.pj-passed li::before { content: ""; position: absolute; left: -7px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: #94a3b8; }
+.pj-passed li.is-now::before { background: var(--brand); }
+.pj-passed b { overflow-wrap: anywhere; }
+.pj-passed small { display: block; color: var(--muted); }
+@media (max-width: 1180px) { .pj-people { grid-template-columns: minmax(0, 1fr); } .pj-people > section:last-child:not(:first-child) { position: static; } }
+.pj-people .pj-toolbar select { flex: 0 1 auto; width: auto; max-width: 190px; }
+.pj-people .pj-table td small { display: block; }
+.pj-people .pj-table th, .pj-people .pj-table td { padding-left: 7px; padding-right: 7px; }

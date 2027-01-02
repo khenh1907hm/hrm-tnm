@@ -15,6 +15,7 @@ import { formatSize, type Attachment, type AttachmentApi } from "../purchases/pu
 import { projectPath, VIEW_PATHS } from "../routes";
 import { SkeletonLines } from "../Skeleton";
 import type { Notify } from "../Toast";
+import { CHAT_READ_EVENT } from "../bellApi";
 import type { TabProps } from "./ProjectDetail";
 import { noteLabel } from "./ChatPeople";
 import { CHAT_PAGE, chatApi } from "./projectChatApi";
@@ -59,7 +60,7 @@ export function ProjectChatTab({ data, viewer, setNotice, active = true }: Pick<
       if (mine !== turn.current) return;
       setPage(next); setFailed("");
       const last = next.messages.at(-1)?.id ?? "none";
-      if (document.visibilityState === "visible" && readUpTo.current !== last) { readUpTo.current = last; void api.markRead(projectId).catch(() => { readUpTo.current = ""; }); }
+      if (document.visibilityState === "visible" && readUpTo.current !== last) { readUpTo.current = last; void api.markRead(projectId).then(() => { window.dispatchEvent(new Event(CHAT_READ_EVENT)); }).catch(() => { readUpTo.current = ""; }); }
     } catch (error) { if (mine === turn.current) setFailed(text(error)); }
   }, [api, projectId, limit]);
   useEffect(() => {

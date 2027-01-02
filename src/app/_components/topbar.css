@@ -48,3 +48,14 @@
 .bug-msg { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .top-avatar-face { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 50%; }
 .top-avatar:has(.has-photo) { padding: 0; overflow: hidden; }
+/* Chuông: lọc theo dự án, mã - tên dự án cạnh tên khâu, phần đã xử lý tách ở dưới */
+.top-filter { display: block; margin: 8px 0 0; }
+.top-filter select { width: 100%; min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); text-overflow: ellipsis; }
+.top-item .top-item-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: inherit; }
+.top-item .top-item-project { font-weight: 600; color: var(--brand); }
+.top-item .top-item-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.top-item.done { color: var(--muted); }
+.top-item.done b { font-weight: 600; }
+.top-item.done .top-item-project { color: inherit; }
+.top-done { margin-top: 14px; padding-top: 2px; border-top: 1px solid var(--line); }
+.top-count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }

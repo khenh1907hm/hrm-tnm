@@ -2,7 +2,7 @@
 import dynamic from "next/dynamic";
 import { SkeletonDetail } from "../Skeleton";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowLeft, Eye, EyeOff, MapPin, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, BarChart3, LayoutDashboard, MapPin, ShoppingCart, Users, type LucideIcon } from "lucide-react";
 import { isLink, siteMapUrl } from "../../../lib/mapsLink";
 import { systemClock, todayVN } from "../../../lib/clock";
 import type { Actor } from "../../../modules/auth/permissions";
@@ -26,11 +26,17 @@ import type { ProcurementStage } from "../purchases/ProjectProcurement";
 import { confirmDialog, promptDialog } from "../dialogs";
 import { ChatDock } from "./ChatDock";
 import { chatApi } from "./projectChatApi";
+import { myPendingApprovals } from "../bellApi";
+import type { PendingApproval } from "../bellItems";
+import { ProjectHeaderTools } from "./ProjectHeaderTools";
+import { groupOfDoc, groupOfTab, itemHas, resolveReportTab, visibleGroups, type ProjectGroupKey, type ProjectTab as Tab } from "./projectNav";
 
 /** Mỗi tab tải khi mở (Excel, PDF, sơ đồ… không nằm trong lần mở dự án đầu tiên). */
 const TabLoading = () => <SkeletonDetail />;
 const SettingsTab = dynamic(() => import("./SettingsTab").then((mod) => mod.SettingsTab), { loading: TabLoading });
 const ChecksTab = dynamic(() => import("./ChecksTab").then((mod) => mod.ChecksTab), { loading: TabLoading });
+const PeopleTab = dynamic(() => import("./PeopleTab").then((mod) => mod.PeopleTab), { loading: TabLoading });
+const DailySummary = dynamic(() => import("./DailySummary").then((mod) => mod.DailySummary), { loading: TabLoading });
 const OrgChartTab = dynamic(() => import("./OrgChartTab").then((mod) => mod.OrgChartTab), { loading: TabLoading });
 const BudgetSheetTab = dynamic(() => import("./BudgetSheetTab").then((mod) => mod.BudgetSheetTab), { loading: TabLoading });
 const ContractTab = dynamic(() => import("./ContractTab").then((mod) => mod.ContractTab), { loading: TabLoading });
@@ -91,22 +97,15 @@ async function fetchProjectData(store: ProjectStore, project: Project): Promise<
   return { project, members, memberRates: memberRates ?? [], budgets: budgets ?? [], timesheets, costs: costs ?? [], subcontracts, payments: payments ?? [], expenses: expenses ?? [], locks, holidays, settings, myEmployeeId, finance, checks, today };
 }
 
-type Tab = "maintenance" | "overview" | "contract" | "budget" | "explanatory" | "materials" | "podraft" | "purchases" | "payments" | "members" | "chat" | "daily" | "timesheets" | "checks" | "tools" | "monthly" | "reports" | "documents" | "settings";
-/** Theo thứ tự quy trình vận hành: Confirmed Contract → Budget → Material Request → PO Draft → PO → Request for Payment → thi công. */
-const TABS: readonly [Tab, string, string?][] = [
-  // Org Chart & Members ngay sau Confirmed Contract: xếp người cho dự án trước khi lập ngân sách, mua hàng
-  ["overview", "Overview"], ["contract", "Confirmed Contract", "P-COST-01"], ["members", "Org Chart & Members"], ["chat", "Messages & Tasks", "Trao đổi chung và giao việc"],
-  ["budget", "Budget Sheet", "P-COST-03"], ["explanatory", "Explanatory Report", "P-COST-05"],
-  ["materials", "Purchasing", "Material Request → PO Draft → Purchase Order → Request for Payment"],
-  ["timesheets", "Timesheets"], ["checks", "GPS Check-in"], ["reports", "Reports"], ["documents", "Documents", "Drawing & Document numbering"], ["settings", "Settings"],
-];
+/** Thanh 4 nhóm của dự án Thi công: xem projectNav.ts. */
+const GROUP_ICONS: Record<ProjectGroupKey, LucideIcon> = { overview: LayoutDashboard, reports: BarChart3, purchasing: ShoppingCart, people: Users };
 /** Dự án Bảo trì: không hợp đồng, ngân sách, mua hàng, chấm công; tab đầu là báo cáo bảo trì (xem, sửa, tải Word). */
 const MAINTENANCE_TABS: readonly [Tab, string, string?][] = [["maintenance", "Báo cáo bảo trì"], ["members", "Org Chart & Members"], ["chat", "Messages & Tasks", "Trao đổi chung và giao việc"], ["documents", "Documents"], ["settings", "Settings"]];
 /** Giai đoạn mua hàng: một tab "Purchasing", bên trong là sub-nav 4 bước. */
 const PROCUREMENT = new Set<string>(["materials", "podraft", "purchases", "payments"]);
 /** Mở thẳng một mục qua đường dẫn ?muc=ngan-sach (từ "Chờ tôi ký", thông báo). */
 export const TAB_SLUGS: Record<Tab, string> = {
-  maintenance: "bao-tri", overview: "tong-quan", contract: "hop-dong", budget: "ngan-sach", explanatory: "bao-cao-giai-thich", materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan", members: "so-do", chat: "trao-doi", daily: "bao-cao-ngay",
+  maintenance: "bao-tri", overview: "tong-quan", contract: "hop-dong", budget: "ngan-sach", explanatory: "bao-cao-giai-thich", materials: "yeu-cau-vat-tu", podraft: "don-nhap", purchases: "dat-hang", payments: "de-nghi-thanh-toan", people: "nhan-su", members: "so-do", chat: "trao-doi", daily: "bao-cao-ngay", weekly: "bao-cao-tuan",
   timesheets: "cham-cong", checks: "cham-cong-gps", tools: "kiem-tra-dung-cu", monthly: "bao-cao-thang", reports: "bao-cao", documents: "tai-lieu", settings: "cai-dat",
 };
 const tabFromUrl = (): Tab => {
@@ -181,7 +180,9 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
   }, [store.mode, project.id]);
   // Mục không được xem (kể cả mở bằng đường dẫn) thì về Org Chart & Members
   const allowed = (key: Tab) => key === "overview" ? seesOverview : !viewer || isMaintenance || projectTabAllowed(key, viewer, { seesOverview, signsHere, preparesContract });
-  const tab: Tab = allowed(picked) ? picked : "members";
+  const canDaily = Boolean(viewer?.isLead || viewer?.canEditProject || viewer?.isSafety);
+  const opened: Tab = allowed(picked) ? picked : "members";
+  const tab: Tab = viewer && !isMaintenance ? resolveReportTab(opened, { daily: canDaily, workdays: viewer.seesWorkdays }) : opened;
   // Tin mới trong Trao đổi & giao việc (mở tab là coi như đã đọc)
   const [unread, setUnread] = useState(0);
   const [chatOpen, setChatOpen] = useState(false);
@@ -202,10 +203,20 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
   }, [store.mode, project.id, data]);
   const stateUi = contractState && !isMaintenance ? CONTRACT_STATE_UI[contractState] : null;
   // Dự án Bảo trì: người làm bảo trì (Org Chart & Members) chỉ PM (và người quản lý dự án) thấy
-  const visibleTabs = isMaintenance ? MAINTENANCE_TABS.filter(([key]) => key !== "members" || viewer?.isPm || viewer?.canEditProject) : TABS.filter(([key]) => viewer !== null && allowed(key));
-  /** Daily Report, Monthly Report nằm trong tab Reports (đường dẫn cũ ?muc=bao-cao-ngay, ?muc=kiem-tra-dung-cu vẫn mở đúng). */
-  const REPORT_TABS = new Set<Tab>(["reports", "daily", "monthly", "tools"]);
-  const canDaily = Boolean(viewer?.isLead || viewer?.canEditProject || viewer?.isSafety);
+  const maintenanceTabs = MAINTENANCE_TABS.filter(([key]) => key !== "members" || viewer?.isPm || viewer?.canEditProject);
+  const groups = isMaintenance || !viewer ? [] : visibleGroups((key) => allowed(key) && resolveReportTab(key, { daily: canDaily, workdays: viewer.seesWorkdays }) === key);
+  const currentKey = groupOfTab(tab)?.key;
+  const group = groups.find((item) => item.key === currentKey) ?? null;
+  // Số cam cạnh tên nhóm: phiếu chờ chính người này ký, phiếu công chờ duyệt
+  const [toSign, setToSign] = useState<PendingApproval[]>([]);
+  useEffect(() => {
+    if (store.mode !== "live" || isMaintenance || !data) return;
+    let active = true;
+    void myPendingApprovals().then((list) => { if (active) setToSign(list.filter((item) => item.projectId === project.id)); });
+    return () => { active = false; };
+  }, [store.mode, isMaintenance, project.id, data]);
+  const waiting = (key: ProjectGroupKey) => key === "people" ? (viewer?.isLead && viewer.seesWorkdays ? (data?.timesheets ?? []).filter((sheet) => sheet.status === "submitted").length : 0)
+    : toSign.filter((item) => groupOfDoc(item.docType) === key).length;
   const duration = data ? projectDuration(project, data.holidays, data.today) : null;
 
   const mapUrl = siteMapUrl(project);
@@ -214,6 +225,10 @@ export function ProjectDetail(props: { store: ProjectStore; actor: Actor; employ
     setHiding(true);
     try { await store.saveProject({ ...project, status }); setNotice(done, "success"); props.onChanged(); if (status === "archived") props.onBack(); }
     catch (error) { setNotice(errorMessage(error), "error"); } finally { setHiding(false); }
+  };
+  const toggleHidden = async () => {
+    if (project.status === "archived") { await setStatus("done", "Đã hiện lại dự án (trạng thái Hoàn thành)."); return; }
+    if (await confirmDialog(`Ẩn dự án ${project.code}? Dự án chuyển sang Lưu trữ, không hiện ở danh sách đang mở (xem lại ở thanh lọc "Đã ẩn").`)) await setStatus("archived", "Đã ẩn dự án (Lưu trữ).");
   };
   // Xóa hẳn: chỉ Admin, gõ lại mã dự án để xác nhận; dự án đã có chấm công / đơn hàng thì máy chủ từ chối
   const removeProject = async () => {
@@ -242,26 +257,39 @@ Gõ lại mã dự án để xác nhận:`);
               {project.actualStart && ` · Thực tế từ ${formatDateVn(project.actualStart)}${project.actualEnd ? ` đến ${formatDateVn(project.actualEnd)}` : ""}${duration?.actual ? ` (${duration.actual.working} ngày làm việc)` : ""}`}
             </p>}
           </div>
-          <div className="button-row">
-            {viewer?.canEditProject && <button type="button" className="button" onClick={props.onEdit}><Pencil className="ico" size={16} aria-hidden="true" /> Sửa dự án</button>}
+          <div className="pj-head-actions">
             {/* Ẩn = chuyển sang Lưu trữ: không hiện ở danh sách "Đang mở", xem lại ở thanh lọc "Đã ẩn" */}
-            {viewer?.canEditProject && (project.status === "archived"
-              ? <button type="button" className="button" disabled={hiding} onClick={() => void setStatus("done", "Đã hiện lại dự án (trạng thái Hoàn thành).")}><Eye className="ico" size={16} aria-hidden="true" /> Hiện lại</button>
-              : <button type="button" className="button" disabled={hiding} onClick={async () => { if (await confirmDialog(`Ẩn dự án ${project.code}? Dự án chuyển sang Lưu trữ, không hiện ở danh sách đang mở (xem lại ở thanh lọc "Đã ẩn").`)) void setStatus("archived", "Đã ẩn dự án (Lưu trữ)."); }}><EyeOff className="ico" size={16} aria-hidden="true" /> Ẩn dự án</button>)}
-            {actor.role === "admin" && <button type="button" className="button danger" disabled={hiding} onClick={() => void removeProject()}><Trash2 className="ico" size={16} aria-hidden="true" /> Xóa dự án</button>}
+            <ProjectHeaderTools groups={groups} onTab={setTab} busy={hiding} archived={project.status === "archived"}
+              onSettings={!isMaintenance && viewer ? () => setTab("settings") : undefined}
+              onEdit={viewer?.canEditProject ? props.onEdit : undefined}
+              onToggleHidden={viewer?.canEditProject ? () => void toggleHidden() : undefined}
+              onRemove={actor.role === "admin" ? () => void removeProject() : undefined} />
           </div>
         </div>
       </div>
       {stateUi && stateUi.tone !== "ok" && <div className={`cc-banner cc-${stateUi.tone}`} role="status">
-        {stateUi.tone === "bad" ? "Confirm Contract bị từ chối: sửa lại ở tab Confirm Contract rồi gửi ký lại. Dự án chưa được tạo thành công." : "Dự án đang chờ: chỉ được tạo thành công khi Confirm Contract được duyệt (tab Confirm Contract, cần đính kèm Báo giá có ký)."}
-        {tab !== "contract" && allowed("contract") && <button type="button" className="link-button" onClick={() => setTab("contract")}>Mở Confirm Contract</button>}
+        {stateUi.tone === "bad" ? "Confirm Contract bị từ chối: sửa lại ở mục Hợp đồng rồi gửi ký lại. Dự án chưa được tạo thành công." : "Dự án đang chờ: chỉ được tạo thành công khi Confirm Contract được duyệt (mục Hợp đồng, cần đính kèm Báo giá có ký)."}
+        {tab !== "contract" && allowed("contract") && <button type="button" className="link-button" onClick={() => setTab("contract")}>Mở Hợp đồng</button>}
       </div>}
       {/* Mở dự án là gửi ký được ngay; ở tab Confirm Contract / Ngân sách đã có nút riêng */}
       {!isMaintenance && viewer && tab !== "contract" && tab !== "budget" && <SubmitForSigning store={store} projectId={project.id} setNotice={setNotice} onOpen={setTab} onSent={() => void reload()}
         canContract={(viewer.isLead && viewer.canSeeMoney) || viewer.canEditProject || preparesContract} canBudget={(viewer.isLead && viewer.canSeeMoney) || viewer.canEditProject} />}
-      <div className="pj-tabs" role="tablist" aria-label="Mục của dự án">
-        {visibleTabs.map(([key, label, form]) => <button key={key} type="button" role="tab" aria-selected={tab === key || (key === "reports" && REPORT_TABS.has(tab)) || (key === "materials" && PROCUREMENT.has(tab))} aria-label={label} title={form ? `${label} · ${form}` : undefined} onClick={() => setTab(key === "materials" && PROCUREMENT.has(tab) ? tab : key)}>{label}{key === "chat" && unread > 0 && picked !== "chat" && <span className="pj-tab-count" title={`${unread} tin mới`}>{unread > 99 ? "99+" : unread}</span>}</button>)}
-      </div>
+      {isMaintenance ? (
+        <div className="pj-tabs" role="tablist" aria-label="Mục của dự án">
+          {maintenanceTabs.map(([key, label, form]) => <button key={key} type="button" role="tab" aria-selected={tab === key} aria-label={label} title={form ? `${label} · ${form}` : undefined} onClick={() => setTab(key)}>{label}{key === "chat" && unread > 0 && picked !== "chat" && <span className="pj-tab-count" title={`${unread} tin mới`}>{unread > 99 ? "99+" : unread}</span>}</button>)}
+        </div>
+      ) : <div className="pj-nav">
+        <div className="pj-tabs pj-groups" role="tablist" aria-label="Mục của dự án">
+          {groups.map((item) => {
+            const Icon = GROUP_ICONS[item.key];
+            const count = waiting(item.key);
+            return <button key={item.key} type="button" role="tab" aria-selected={item.key === group?.key} onClick={() => { if (item.key !== group?.key) setTab(item.items[0]!.tab); }}><Icon size={18} aria-hidden="true" /> {item.label}{count > 0 && <span className="pj-group-count" title={item.key === "people" ? `${count} phiếu công chờ duyệt` : `${count} phiếu chờ bạn ký`}>{count}</span>}</button>;
+          })}
+        </div>
+        {group && group.items.length > 1 && <div className="pj-subtabs" role="tablist" aria-label={group.label}>
+          {group.items.map((item) => <button key={item.tab} type="button" role="tab" aria-selected={itemHas(item, tab)} onClick={() => { if (!itemHas(item, tab)) setTab(item.tab); }}>{item.label}</button>)}
+        </div>}
+      </div>}
       {!data || !viewer ? <SkeletonDetail label="Đang tải dữ liệu dự án…" /> : (() => {
         const tabProps: TabProps = { store, data, viewer, showBudget: actor.role === "admin" || approverAccess.isDirector, actor, employees: props.employees, reload: async () => { await reload(); props.onChanged(); }, setNotice };
         if (tab === "maintenance") return <MaintenanceReportTool fixedProjectId={project.id} />;
@@ -278,7 +306,8 @@ Gõ lại mã dự án để xác nhận:`);
         );
         if (tab === "budget") return withApprovers(<BudgetSheetTab {...tabProps} />, "budget");
         if (tab === "contract") return withApprovers(<ContractTab {...tabProps} />, "contract");
-        if (tab === "members" && !visibleTabs.some(([key]) => key === "members")) return <MaintenanceReportTool fixedProjectId={project.id} />;
+        if (tab === "members" && isMaintenance && !maintenanceTabs.some(([key]) => key === "members")) return <MaintenanceReportTool fixedProjectId={project.id} />;
+        if (tab === "people") return <PeopleTab {...tabProps} />;
         if (tab === "members") return <OrgChartTab {...tabProps} />;
         if (tab === "chat") return <ProjectChatTab {...tabProps} />;
         if (tab === "timesheets") return <TimesheetsTab {...tabProps} />;
@@ -291,17 +320,10 @@ Gõ lại mã dự án để xác nhận:`);
           // Thanh quy trình đầy đủ; khung Người duyệt theo loại phiếu của khối đang chọn
           return withApprovers(<ProjectProcurement {...tabProps} stage={stage} onStage={setTab} />, stage === "materials" ? "material" : stage === "payments" ? "payment" : "purchase");
         }
-        return (
-          <>
-            <div className="pj-subtabs" role="tablist" aria-label="Loại báo cáo">
-              {canDaily && <button type="button" role="tab" aria-selected={tab === "daily" || (tab === "reports" && !viewer.seesWorkdays)} onClick={() => setTab("daily")}>Daily Report</button>}
-              {viewer.seesWorkdays && <button type="button" role="tab" aria-selected={tab === "reports" || (tab === "daily" && !canDaily)} onClick={() => setTab("reports")}>Timesheet Report</button>}
-              <button type="button" role="tab" aria-selected={tab === "monthly" || tab === "tools"} onClick={() => setTab("monthly")}>Monthly Report</button>
-            </div>
-            {tab === "monthly" || tab === "tools" ? <MonthlyReportTab {...tabProps} section={tab === "tools" ? "tools" : "site"} />
-              : (tab === "daily" || !viewer.seesWorkdays) && canDaily ? <DailyReportTab {...tabProps} /> : <ReportsTab {...tabProps} />}
-          </>
-        );
+        if (tab === "monthly" || tab === "tools") return <MonthlyReportTab {...tabProps} section={tab === "tools" ? "tools" : "site"} />;
+        if (tab === "daily") return <DailyReportTab {...tabProps} />;
+        if (tab === "weekly") return <div className="pj-page dr-page"><DailySummary {...tabProps} refreshKey={0} /></div>;
+        return <ReportsTab {...tabProps} />;
       })()}
       {data && viewer && tab !== "chat" && <ChatDock data={data} viewer={viewer} setNotice={setNotice} open={chatOpen} unread={unread} onOpen={(open) => { setChatOpen(open); setUnread(0); }} onFull={() => { setChatOpen(false); setTab("chat"); }} />}
       {props.children}

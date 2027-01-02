@@ -10,6 +10,7 @@ import type { DailyReport } from "../../../modules/projects/dailyReport";
 import { periodRange, periodTitle, shiftPeriod, summarizeDailyReports, type PeriodKind } from "../../../modules/projects/dailyReportSummary";
 import { buildDailySummaryWorkbook } from "../../../modules/projects/dailySummaryWorkbook";
 import { downloadXlsx } from "../profileExport";
+import "./dailyReport.css";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage } from "./projectShared";
 

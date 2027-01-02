@@ -12,7 +12,6 @@ import {
 } from "../../../modules/projects/dailyReport";
 import type { TabProps } from "./ProjectDetail";
 import { errorMessage, projectText } from "./projectShared";
-import { DailySummary } from "./DailySummary";
 import "./dailyReport.css";
 import { confirmDialog, promptDialog } from "../dialogs";
 
@@ -43,7 +42,7 @@ async function shrink(file: File, side = 1600): Promise<File> {
  * Tab Báo cáo ngày (mẫu "BC ngày"): chụp bảng phân công → máy đọc (Python) → chỉ huy trưởng kiểm tra, sửa →
  * thêm ảnh thi công nếu có (tối đa 12) → lưu dữ liệu và gửi file Excel vào nhóm Telegram. Không lưu ảnh.
  */
-export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabProps) {
+export function DailyReportTab({ store, data, viewer, setNotice }: TabProps) {
   const { project, today, members } = data;
   const [reports, setReports] = useState<DailyReport[] | null>(null);
   // Bảng đang nhập lưu tạm trên máy (theo dự án): tải lại trang không mất, Kho công trình chia nhóm ngay theo bảng này
@@ -194,7 +193,6 @@ export function DailyReportTab({ store, data, viewer, setNotice, reload }: TabPr
       </div>
 
       {download && <p className="dr-download"><a className="button dr-wide" href={download.url} download={download.name}><Download className="ico" size={16} aria-hidden="true" /> Tải file {download.name}</a></p>}
-      <DailySummary store={store} data={data} viewer={viewer} setNotice={setNotice} refreshKey={attempt} reload={reload} />
       <ReportHistory reports={reports} stdHours={project.stdHours} showWorkdays={viewer.seesWorkdays} onCopy={copy} />
     </div>
   );
